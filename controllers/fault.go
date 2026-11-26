@@ -230,8 +230,17 @@ func faultOfStatus(status int, err error) fault {
 		// 401 does and is counted by the same announce().
 		return faultProvider
 
+	case http.StatusNotFound: // 404
+		// OpenRouter answers 404 "No endpoints match your active credit pool
+		// restrictions" when our API key / account credit pool filters out every
+		// upstream endpoint for a request. That is an upstream key/funding-pool
+		// fault rather than a missing model, so fail over to the next key or vendor.
+		if creditPoolRestricted(strings.ToLower(err.Error())) {
+			return faultProvider
+		}
+		return faultRequest
+
 	case http.StatusBadRequest, // 400 — malformed; every vendor says the same
-		http.StatusNotFound,              // 404 — the route names a model this vendor has not got
 		http.StatusRequestEntityTooLarge, // 413
 		http.StatusUnprocessableEntity:   // 422 — content refused
 		return faultRequest
@@ -330,6 +339,14 @@ var (
 		"model is not available",
 		"does not have access to model",
 	}
+	// creditPoolText is an upstream account/key credit-pool filter eliminating
+	// every candidate endpoint for a request (OpenRouter answers HTTP 404
+	// "No endpoints match your active credit pool restrictions"). It is a fact
+	// about OUR upstream account/key pool, not a missing model.
+	creditPoolText = []string{
+		"credit pool restriction",
+		"active credit pool",
+	}
 )
 
 // has reports whether msg contains one of the phrases AS a phrase, rather than
@@ -389,7 +406,7 @@ func faultOfText(msg string) fault {
 	// says so with a status — DigitalOcean's agreement gate reaches us both
 	// ways — so the same question is asked here as in the 403 branch, from the
 	// same definition.
-	if lacksModel(msg) {
+	if lacksModel(msg) || creditPoolRestricted(msg) {
 		return faultProvider
 	}
 	for _, set := range [][]string{moneyText, busyText, reachText} {
@@ -404,6 +421,29 @@ func faultOfText(msg string) fault {
 // this model for this account", as opposed to "this credential is not welcome".
 // msg must already be lowercased.
 func lacksModel(msg string) bool { return has(msg, absentText) }
+
+// creditPoolRestricted reports an upstream key/account credit-pool restriction
+// refusal (e.g. OpenRouter HTTP 404 "No endpoints match your active credit pool
+// restrictions"). msg must already be lowercased.
+func creditPoolRestricted(msg string) bool { return has(msg, creditPoolText) }
+
+// creditPoolRestrictedBody reports whether an upstream error JSON body states
+// a credit-pool restriction, reading the error sentence before sayable() drops
+// vendor names or console links.
+func creditPoolRestrictedBody(body []byte) bool {
+	return creditPoolRestricted(strings.ToLower(rawUpstreamErrorMessage(body)))
+}
+
+// refusalMessage returns the customer-safe sentence from an upstream refusal
+// body while preserving credit-pool classification when sayable() drops a
+// message that also names a vendor or console link.
+func refusalMessage(status int, body []byte) string {
+	said := upstreamErrorMessage(body)
+	if status == http.StatusNotFound && !creditPoolRestricted(strings.ToLower(said)) && creditPoolRestrictedBody(body) {
+		return "active credit pool restrictions"
+	}
+	return said
+}
 
 // cooldownFor says how long the provider that answered this way should be
 // sorted to the back, or 0 to leave it where it is.
@@ -465,7 +505,11 @@ func broke(err error, msg string) bool {
 	switch upstreamHTTPStatus(err) {
 	case http.StatusPaymentRequired:
 		return true
-	case 0, http.StatusTooManyRequests:
+	case http.StatusNotFound:
+		return creditPoolRestricted(msg)
+	case 0:
+		return has(msg, moneyText) || creditPoolRestricted(msg)
+	case http.StatusTooManyRequests:
 		return has(msg, moneyText)
 	}
 	return false
@@ -542,7 +586,7 @@ func billingNotice(body []byte) bool {
 // The upstream's own body never travels — only the sentence read out of it — for
 // the same reason exhausted() quotes one line rather than the whole envelope.
 func relay(model, provider string, status int, body []byte) error {
-	err := &apiError{status: status, msg: upstreamErrorMessage(body)}
+	err := &apiError{status: status, msg: refusalMessage(status, body)}
 
 	// Ours, spoken through a service that fronts for us. Nobody upstream refused,
 	// so there is nothing here for an operator to act on.

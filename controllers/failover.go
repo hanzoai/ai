@@ -278,6 +278,11 @@ func announce(model string, a attempt) {
 		emptied(a.provider, "", model, a.status)
 		log.Error("provider=%s is out of money (402) serving model=%s — top it up; failing over: %v",
 			a.provider, model, a.err)
+	case a.status == http.StatusNotFound && a.err != nil && creditPoolRestricted(strings.ToLower(a.err.Error())):
+		supplyRefused.WithLabelValues(a.provider, reasonFunding).Inc()
+		emptied(a.provider, "", model, a.status)
+		log.Error("provider=%s rejected request due to credit pool restrictions (404) serving model=%s — check account credit pool / rotate key; failing over: %v",
+			a.provider, model, a.err)
 	default:
 		supplyRefused.WithLabelValues(a.provider, reasonRefused).Inc()
 		log.Warn("failover: model=%s provider=%s refused status=%d fault=%s: %v",

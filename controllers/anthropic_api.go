@@ -1826,6 +1826,36 @@ func upstreamErrorMessage(body []byte) string {
 	return "upstream error"
 }
 
+// rawUpstreamErrorMessage extracts the upstream's error sentence from the JSON
+// shapes vendors write without scrubbing vendor names or console links. Use it
+// only for internal fault classification — NEVER return it to a caller (use
+// upstreamErrorMessage for customer-facing messages).
+func rawUpstreamErrorMessage(body []byte) string {
+	var nested struct {
+		Error struct {
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if json.Unmarshal(body, &nested) == nil {
+		if s := strings.TrimSpace(nested.Error.Message); s != "" {
+			return s
+		}
+	}
+	var flat struct {
+		Error   string `json:"error"`
+		Message string `json:"message"`
+		Detail  string `json:"detail"`
+	}
+	if json.Unmarshal(body, &flat) == nil {
+		for _, raw := range []string{flat.Error, flat.Message, flat.Detail} {
+			if s := strings.TrimSpace(raw); s != "" {
+				return s
+			}
+		}
+	}
+	return ""
+}
+
 // repeatable reports whether a sentence is one we may hand a caller: non-empty,
 // and naming no provider we buy from — by name, or by a link into their console.
 func sayable(msg string) string {

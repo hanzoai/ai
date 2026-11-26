@@ -361,7 +361,7 @@ func (d draft) body(upstreamModel string, row *object.Provider) []byte {
 // Our own spend gate, relayed by a service that fronts for us, keeps its code and its
 // words: that refusal is the caller's debt, and it reaches them as it was written.
 func declined(status int, body []byte) error {
-	said := upstreamErrorMessage(body)
+	said := refusalMessage(status, body)
 	if billingNotice(body) {
 		return &apiError{status: status, msg: said, code: object.CodeInsufficientBalance}
 	}
