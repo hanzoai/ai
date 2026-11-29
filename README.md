@@ -45,6 +45,33 @@ CGO_ENABLED=0 go build -o aid ./cmd/aid
 
 `compose.yml` brings up the server with its Postgres.
 
+### Verify fallback to a local Engine
+
+Run the deterministic test with a pair of local HTTP fixtures:
+
+```bash
+go test -race ./controllers -run '^TestEngineStreamsAfterPrimary503$' -count=1 -v
+```
+
+For a live smoke test, start [Hanzo Engine](https://github.com/hanzoai/engine)
+on port `1234` with its default model set to Zen Nano:
+
+```bash
+hanzo engine serve zenlm/zen-nano-0.6b
+```
+
+Once Engine is listening, run the same fallback scenario against the live
+backend. Use the Engine origin without `/v1`. AI adds the API prefix and sends
+the `default` model ID. The test assumes an Engine listener with no API key.
+
+```bash
+HANZO_ENGINE_SMOKE_URL=http://127.0.0.1:1234 \
+  go test -race ./controllers -run '^TestEngineStreamsAfterPrimary503Live$' -count=1 -v
+```
+
+The primary fixture returns HTTP 503. The test verifies that AI falls back to
+Engine and returns SSE content, a completion finish reason, and `[DONE]`.
+
 ## Models
 
 The gateway owns the catalog; this service does not keep a second list. Ask it:
