@@ -785,6 +785,45 @@ written before the OpenRouter rung for the same model. No rung in either product
 catalog names a Claude model today (universe `charts/app/files/{zen,enso}/catalog.yaml`),
 so there is nothing to reorder.
 
+## Placement — where an org's calls may run (`placement/`, `controllers/placement.go`)
+
+hanzoai/ai#195, against HIP-0510 "Sovereign placement profile", HIP-0043 (local-only
+fails closed), HIP-1414 §7 and the WorkspaceBlueprint `placement` block of
+hanzoai/hips#33. Four modes, shared with the app and CLI (package `placement`, a
+leaf): `cloud` (default, today's behaviour), `hybrid` (the org's own endpoints, and a
+remote provider only where a grant names it for the call's workload and data class),
+`private` (own endpoints only; no grant opens a remote one), `sovereign` (private,
+and every HOP — the family service, the decision service, the index — must be listed
+too). An endpoint the org lists must be a non-public host (loopback, private or
+link-local address, LAN or cluster name); a vendor's address is refused at the write.
+
+- **Store**: `object.PlacementPolicy` (one row an org, its own table so only the
+  validating handler writes it) and `object.PlacementReceipt` (one row a decision
+  outside cloud). `GET /v1/ai/placement` (members), `PUT` (org admins, `administers`),
+  `GET /v1/ai/placement/receipts[?request=&limit=]` (org admins).
+- **Request**: `X-Hanzo-Placement` tightens the org's mode, never widens it;
+  `X-Hanzo-Data-Class` is public | internal | confidential (default) | restricted.
+  Answers carry `X-Hanzo-Placement`, `-Digest`, `-Receipt`.
+- **Two filters**: `PlacementFilter` (ahead of the alias, auto and balance filters,
+  whether or not billing is configured) reads the policy and refuses an unreadable
+  one 503 `placement_unavailable`; `PlacementCheckFilter` (after the gate, so on the
+  model the gate settled) resolves EVERY place the model could reach — Enso's route
+  from the engine's admin catalog (each arm at its provider's `base`), each row and
+  fallback of a route-table entry at its `ProviderUrl`, a resale SKU's maker then
+  OpenRouter, Kai, the platform embedder and index for retrieval — and refuses 403
+  `placement_refused` unless all are admitted. A route is admitted whole because the
+  engine walks its own rungs: that is what makes a local outage a refusal.
+- **At send**: each family dispatch (`fam.placed`), each route-row cascade and hedge
+  attempt (`placedRow`) re-reads the policy, so a revoked grant stops a call in flight;
+  no stand-in model outside cloud (`standInsPlaced`); the Enso router asks Kai only
+  where the hop is admitted (`hopPlaced`). An answer on an arm the admitted route did
+  not hold is a `violation` receipt and a log error (after the fact: the data left).
+- **ZAP**: a placed org's gateway call is served through the router (its filters
+  hold it, `servePlacedViaRouter`), and the native wire refuses it 403.
+- **Not covered**: Zen's route is not readable here, so Zen is refused outside cloud;
+  the legacy answer doors (`GetMessageAnswer`, `GetAnswer`) are refused outside cloud;
+  the route as read can be up to `routeEvery` old. Tests: `controllers/placement_accept_test.go`.
+
 ## Strict mode — served unchanged or refused (`controllers/strict.go`)
 
 `X-Hanzo-Strict: 1` on `/v1/chat/completions` asks for the request to reach the
