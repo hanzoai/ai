@@ -36,6 +36,7 @@ package controllers
 //
 //	402  the account cannot pay          → next key; this key cools for priced routes
 //	401  the key is not accepted         → next key; this key cools for every route
+//	404  active credit pool restrictions → next key; this key cools (priced or all)
 //	429  the account's free quota is out → next key; this key cools for free routes
 //	     until the vendor says it resets
 //	429  any other, on a priced route    → next key; nothing cools
@@ -466,6 +467,19 @@ func sendKeyed(r *http.Request, p *object.Provider, names []string, list string,
 			}
 		case http.StatusUnauthorized:
 			cool(k, scopeAll)
+		case http.StatusNotFound:
+			if !creditPoolRefusal(resp) {
+				if last != nil {
+					last.Body.Close()
+				}
+				return resp, nil
+			}
+			emptied(p.Name, object.AccountOf(names, list, k), askedModel(r), resp.StatusCode)
+			if free {
+				cool(k, scopeAll)
+			} else {
+				cool(k, scopePriced)
+			}
 		case http.StatusTooManyRequests:
 			until, spent := freeQuota(resp, keyNow())
 			switch {
@@ -515,6 +529,20 @@ func askedModel(r *http.Request) string {
 	}
 	_ = json.NewDecoder(io.LimitReader(b, 1<<20)).Decode(&m)
 	return m.Model
+}
+
+// creditPoolRefusal reports whether a 404 response is an upstream key/account
+// credit-pool restriction (e.g. OpenRouter "No endpoints match your active
+// credit pool restrictions") rather than a missing model. The body is read and
+// put back so whoever answers with this response still has all of it.
+func creditPoolRefusal(resp *http.Response) bool {
+	if resp == nil || resp.Body == nil {
+		return false
+	}
+	b, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+	resp.Body.Close()
+	resp.Body = io.NopCloser(bytes.NewReader(b))
+	return creditPoolRestrictedBody(b)
 }
 
 // freeQuota reads a 429 for the one refusal that is about the ACCOUNT's free

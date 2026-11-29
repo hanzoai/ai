@@ -17,6 +17,7 @@ package controllers
 import (
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/hanzoai/ai/object"
 
@@ -95,6 +96,11 @@ func statusForModelError(err error) int {
 		return http.StatusInternalServerError
 	case http.StatusPaymentRequired:
 		return http.StatusServiceUnavailable
+	case http.StatusNotFound:
+		if err != nil && creditPoolRestricted(strings.ToLower(err.Error())) {
+			return http.StatusServiceUnavailable
+		}
+		return s
 	default:
 		return s
 	}

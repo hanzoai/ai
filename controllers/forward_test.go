@@ -1080,3 +1080,50 @@ func TestTheFreeTierAnswersAsEnsoWhereEnsoCarriesIt(t *testing.T) {
 		t.Errorf("freeDoor = %s/%s, want enso/enso-flash", fam.name, id)
 	}
 }
+
+// Through forward(): an upstream 404 with OpenRouter credit pool restrictions
+// fails over to the next healthy provider on the route (200 OK), while a genuine
+// 404 ("model not found") stops immediately and returns 404 to the caller.
+func TestForwardCreditPool404FailsOverWhileGenuine404Stops(t *testing.T) {
+	t.Run("credit pool 404 fails over to fallback provider", func(t *testing.T) {
+		w := newRelayWorld(t,
+			func(rw http.ResponseWriter, _ int) {
+				rw.Header().Set("Content-Type", "application/json")
+				rw.WriteHeader(http.StatusNotFound)
+				_, _ = rw.Write([]byte(`{"error":{"message":"No endpoints match your active credit pool restrictions","code":404}}`))
+			},
+			completes("served by fallback", 10, 0, 5),
+		)
+		c := w.chat(`{"model":"` + relaySku + `","messages":[{"role":"user","content":"hi"}]}`)
+		if st := answered(c); st != http.StatusOK || !strings.Contains(sent(c), "served by fallback") {
+			t.Fatalf("status=%d body=%s, want 200 from fallback provider", st, sent(c))
+		}
+		if w.a.asked() != 1 || w.b.asked() != 1 {
+			t.Fatalf("asked primary=%d fallback=%d, want 1 and 1", w.a.asked(), w.b.asked())
+		}
+		if !cooled.cooling(credential{"relayco", "relay-a"}) {
+			t.Error("primary must cool after credit pool 404 so subsequent requests route around it")
+		}
+	})
+
+	t.Run("genuine model-not-found 404 returns 404 without calling fallback", func(t *testing.T) {
+		w := newRelayWorld(t,
+			func(rw http.ResponseWriter, _ int) {
+				rw.Header().Set("Content-Type", "application/json")
+				rw.WriteHeader(http.StatusNotFound)
+				_, _ = rw.Write([]byte(`{"error":{"message":"model not found: gpt-99","code":404}}`))
+			},
+			completes("should not run", 10, 0, 5),
+		)
+		c := w.chat(`{"model":"` + relaySku + `","messages":[{"role":"user","content":"hi"}]}`)
+		if st := answered(c); st != http.StatusNotFound {
+			t.Fatalf("status=%d body=%s, want 404", st, sent(c))
+		}
+		if w.a.asked() != 1 || w.b.asked() != 0 {
+			t.Fatalf("asked primary=%d fallback=%d, want 1 and 0 — genuine 404 must not fail over", w.a.asked(), w.b.asked())
+		}
+		if cooled.cooling(credential{"relayco", "relay-a"}) {
+			t.Error("genuine 404 must not cool primary")
+		}
+	})
+}

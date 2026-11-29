@@ -51,6 +51,12 @@ func TestFaultOf(t *testing.T) {
 			"the measured outage: enso-flash, 402, whole request died"},
 		{"402 untyped text", errors.New(`status code 402, Payment Required, "Insufficient credits."`), faultProvider,
 			"the same refusal from a client that stringifies its errors"},
+		{"404 active credit pool restrictions typed", apiErr(404, "No endpoints match your active credit pool restrictions"), faultProvider,
+			"OpenRouter emits HTTP 404 when our API key's credit pool filters out all candidate endpoints — an upstream key/funding-pool fault, not a missing model"},
+		{"404 active credit pool untyped", errors.New("No endpoints match your active credit pool restrictions"), faultProvider,
+			"same credit-pool refusal when stringified without a typed status"},
+		{"404 active credit pool variant", apiErr(404, "No endpoints match your active credit pool"), faultProvider,
+			"credit-pool refusal phrasing variant"},
 		{"insufficient_quota", errors.New("You exceeded your current quota, code: insufficient_quota"), faultProvider,
 			"OpenAI's spelling of the same thing"},
 		{"insufficient balance", errors.New("Insufficient Balance"), faultProvider, "DeepSeek's spelling"},
@@ -107,6 +113,8 @@ func TestFaultOf(t *testing.T) {
 		{"403 insufficient permissions", apiErr(403, "insufficient permissions for this operation"), faultProvider,
 			"still not `insufficient funds` — the point of that trap was never to stop the cascade but to keep this out of broke(), which it still is: it demotes nobody and spends no money leg"},
 		{"400 bad request", apiErr(400, "invalid 'messages': empty"), faultRequest, "malformed everywhere"},
+		{"400 quoting active credit pool stays request fault", apiErr(400, "invalid prompt mentioning active credit pool"), faultRequest,
+			"only 404 (or untyped text) reads credit pool restrictions; a 400 echoing caller prose must not cascade"},
 		{"404 unknown model", apiErr(404, "model not found: gpt-99"), faultRequest,
 			"a bad route entry we need to SEE, not paper over"},
 		{"413 too large", apiErr(413, "payload too large"), faultRequest, "the request is the problem"},
@@ -158,6 +166,8 @@ func TestCooldownFor(t *testing.T) {
 		want time.Duration
 	}{
 		{"402 rests long", apiErr(402, "Insufficient credits."), coolBroke},
+		{"404 credit pool restrictions rests long", apiErr(404, "No endpoints match your active credit pool restrictions"), coolBroke},
+		{"404 unknown model does NOT rest", apiErr(404, "model not found: gpt-99"), 0},
 		{"quota rests long", errors.New("insufficient_quota"), coolBroke},
 		{"429 rests briefly", apiErr(429, "overloaded"), coolBusy},
 		{"503 rests briefly", apiErr(503, "unavailable"), coolBusy},
@@ -173,6 +183,7 @@ func TestCooldownFor(t *testing.T) {
 		// absent or genuinely two-valued.
 		{"429 saying quota rests long", apiErr(429, "You exceeded your current quota"), coolBroke},
 		{"a 503 quoting the caller does NOT rest long", apiErr(503, `upstream said: {"prompt":"what does insufficient balance mean?"}`), coolBusy},
+		{"a 503 quoting active credit pool does NOT rest long", apiErr(503, `upstream said: {"prompt":"active credit pool"}`), coolBusy},
 		{"a 500 quoting a payment code does NOT rest long", apiErr(500, "internal error handling invoice 402"), coolBusy},
 	}
 	for _, tc := range cases {
@@ -665,6 +676,78 @@ func TestAProxiedRequestFaultKeepsItsStatus(t *testing.T) {
 	if answered(c) != http.StatusBadRequest {
 		t.Errorf("status=%d, want 400 — the request itself is wrong and the caller can fix it", answered(c))
 	}
+
+	c404, asked404 := proxied(t, http.StatusNotFound, `{"error":{"message":"model not found: gpt-99"}}`)
+	if !asked404 {
+		t.Fatal("the upstream was never dialled")
+	}
+	if answered(c404) != http.StatusNotFound {
+		t.Errorf("genuine 404 status=%d, want 404", answered(c404))
+	}
+}
+
+// OpenRouter emits HTTP 404 "No endpoints match your active credit pool restrictions"
+// when an upstream key's credit pool eliminates every endpoint. On a proxied surface
+// it must never reach the caller as 404: it is a supply/funding fault (503) and moves
+// cloud_supply_refused{reason="funding"}, even if the vendor message also carries a
+// link that sayable() scrubs.
+func TestAProxiedCreditPool404IsASupplyFaultAndAlertsFunding(t *testing.T) {
+	const (
+		funding = `cloud_supply_refused{provider="do-ai",reason="funding"}`
+		generic = `cloud_supply_refused{provider="do-ai",reason="refused"}`
+	)
+	for _, tc := range []struct {
+		name string
+		body string
+	}{
+		{"plain", `{"error":{"message":"No endpoints match your active credit pool restrictions","code":404}}`},
+		{"with vendor link", `{"error":{"message":"No endpoints match your active credit pool restrictions. Configure at https://openrouter.ai/settings/credits","code":404}}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			was := scrape(t)
+			wasFunding, wasGeneric := reading(t, was, funding), reading(t, was, generic)
+
+			c, asked := proxied(t, http.StatusNotFound, tc.body)
+			if !asked {
+				t.Fatal("the upstream was never dialled")
+			}
+			if answered(c) != http.StatusServiceUnavailable {
+				t.Errorf("status=%d, want 503 — credit pool restriction is our upstream pool fault, not a caller 404 (body=%s)", answered(c), sent(c))
+			}
+			if !strings.Contains(sent(c), codeExhausted) {
+				t.Errorf("body %q does not carry %q", sent(c), codeExhausted)
+			}
+			if strings.Contains(strings.ToLower(sent(c)), "openrouter") {
+				t.Errorf("body %q leaked vendor name", sent(c))
+			}
+
+			now := scrape(t)
+			if got := reading(t, now, funding) - wasFunding; got != 1 {
+				t.Errorf("%s moved by %v, want 1", funding, got)
+			}
+			if got := reading(t, now, generic) - wasGeneric; got != 0 {
+				t.Errorf("%s moved by %v, want 0", generic, got)
+			}
+
+			// Direct relay() helper obeys the same rule.
+			rerr := relay("enso-auto", "openrouter", http.StatusNotFound, []byte(tc.body))
+			if statusOf(rerr) != http.StatusServiceUnavailable {
+				t.Errorf("relay() status=%d, want 503", statusOf(rerr))
+			}
+		})
+	}
+
+	// Genuine 404 stays 404 through relay() and statusForModelError().
+	genuine := relay("enso-auto", "openrouter", http.StatusNotFound, []byte(`{"error":{"message":"model not found: gpt-99"}}`))
+	if statusOf(genuine) != http.StatusNotFound {
+		t.Errorf("genuine relay() 404 status=%d, want 404", statusOf(genuine))
+	}
+	if st := statusForModelError(&apiError{status: http.StatusNotFound, msg: "No endpoints match your active credit pool restrictions"}); st != http.StatusServiceUnavailable {
+		t.Errorf("statusForModelError(credit pool 404) = %d, want 503", st)
+	}
+	if st := statusForModelError(&apiError{status: http.StatusNotFound, msg: "model not found: gpt-99"}); st != http.StatusNotFound {
+		t.Errorf("statusForModelError(genuine 404) = %d, want 404", st)
+	}
 }
 
 // catalogOf points the family at a stub catalog carrying exactly these ids and
@@ -751,6 +834,8 @@ func TestRanAndFaultOfAnswerDifferentQuestions(t *testing.T) {
 		{"a stream that broke with bytes already sent", errPartiallyWritten, true, false},
 		{"a dead key of ours", apiErr(401, "invalid api key"), false, true},
 		{"an account with no money", apiErr(402, "insufficient credits"), false, true},
+		{"an account with active credit pool restrictions", apiErr(404, "No endpoints match your active credit pool restrictions"), false, true},
+		{"an unknown model 404", apiErr(404, "model not found: gpt-99"), false, false},
 		{"a prompt longer than the context", apiErr(413, "payload too large"), false, false},
 		{"the vendor broke while running it", apiErr(500, "internal server error"), true, true},
 		{"nothing was ever dialled", errors.New("failed to get model provider: unsupported type"), false, false},

@@ -2013,7 +2013,7 @@ func (c *ApiController) pipeToFamily(fam *modelFamily, apiPath, dialect, model s
 	}
 
 	fill = func(status int, body []byte) (*http.Response, string) {
-		routes := fallback(fam, sku, &apiError{status: status, msg: upstreamErrorMessage(body)}, body)
+		routes := fallback(fam, sku, &apiError{status: status, msg: refusalMessage(status, body)}, body)
 		if len(routes) == 0 {
 			return nil, ""
 		}
@@ -2201,7 +2201,7 @@ func (c *ApiController) pipeToFamily(fam *modelFamily, apiPath, dialect, model s
 	// stream's status here is what its opening frames said (dispatch → opening).
 	if resp.StatusCode != http.StatusOK {
 		b, _ := io.ReadAll(resp.Body)
-		status, said := resp.StatusCode, upstreamErrorMessage(b)
+		status, said := resp.StatusCode, refusalMessage(resp.StatusCode, b)
 		if status == http.StatusUnauthorized && by.ours() {
 			// Our own family refusing our credential is OUR outage: the caller's own
 			// credential was checked at our edge. It moves like a family that is down,

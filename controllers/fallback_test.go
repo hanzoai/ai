@@ -29,6 +29,7 @@ func TestDownIsAFactAboutTheVendor(t *testing.T) {
 		want bool
 	}{
 		{"our account with them is spent", &apiError{status: http.StatusPaymentRequired, msg: "Insufficient credits."}, true},
+		{"our account has active credit pool restrictions", &apiError{status: http.StatusNotFound, msg: "No endpoints match your active credit pool restrictions"}, true},
 		{"they fell over", &apiError{status: http.StatusInternalServerError, msg: "internal server error"}, true},
 		{"a gateway in front of them fell over", &apiError{status: http.StatusBadGateway, msg: "bad gateway"}, true},
 		{"they are unavailable", &apiError{status: http.StatusServiceUnavailable, msg: "service unavailable"}, true},
@@ -125,6 +126,15 @@ func TestFallbackNamesWhereARefusalMayGo(t *testing.T) {
 		missing := &apiError{status: http.StatusNotFound, msg: "no such model"}
 		if got := fallback(fam, "enso", missing, nil); len(got) != 0 {
 			t.Errorf("routes=%v, want none — a model they have not got is not an outage", ids(got))
+		}
+	})
+
+	t.Run("a credit pool 404 on a Hanzo SKU moves onto the pool", func(t *testing.T) {
+		stage(t, true)
+		fam := otherFamily(t, "http://vendor.invalid")
+		restricted := &apiError{status: http.StatusNotFound, msg: "No endpoints match your active credit pool restrictions"}
+		if got := fallback(fam, "enso-auto", restricted, nil); len(got) != 2 {
+			t.Errorf("routes=%v, want the borrowed route and our own — credit pool restriction is an upstream pool fault", ids(got))
 		}
 	})
 

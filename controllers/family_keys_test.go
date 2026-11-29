@@ -408,3 +408,259 @@ func TestAKeyRefusedOnAFreeRouteSitsOutFreeRoutes(t *testing.T) {
 		t.Fatalf("k1 asked %d times over three free requests, want once", n)
 	}
 }
+
+// An upstream HTTP 404 carrying OpenRouter's credit-pool restriction message is an
+// account/key pool fault: sendKeyed rotates to the next healthy key and cools the
+// restricted key, while a genuine 404 ("model not found") stops on the first key.
+func TestCreditPool404RotatesKeysWhileGenuine404Stops(t *testing.T) {
+	const (
+		creditPoolBody = `{"error":{"message":"No endpoints match your active credit pool restrictions","code":404}}`
+		modelNotFound  = `{"error":{"message":"model not found: gpt-99","code":404}}`
+	)
+
+	makeServer := func(t *testing.T, bodies map[string]string, sse map[string]bool) (*httptest.Server, *[]string) {
+		t.Helper()
+		var mu sync.Mutex
+		var asked []string
+		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			key := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+			_, _ = io.ReadAll(r.Body)
+			mu.Lock()
+			asked = append(asked, key)
+			mu.Unlock()
+			if errBody, fail := bodies[key]; fail {
+				if sse[key] {
+					w.Header().Set("Content-Type", "text/event-stream")
+					w.WriteHeader(http.StatusOK)
+					_, _ = w.Write([]byte(": OPENROUTER PROCESSING\n\ndata: " + errBody + "\n\n"))
+					return
+				}
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusNotFound)
+				_, _ = w.Write([]byte(errBody))
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"id":"gen-1","model":"vendor/paid","choices":[{"index":0,"message":{"role":"assistant","content":"ok"}}],"usage":{"prompt_tokens":3,"completion_tokens":1,"total_tokens":4}}`))
+		}))
+		t.Cleanup(s.Close)
+		return s, &asked
+	}
+
+	t.Run("priced route rotates off restricted key and cools it for priced routes", func(t *testing.T) {
+		forgetKeys()
+		s, asked := makeServer(t, map[string]string{"k1": creditPoolBody}, nil)
+		resp, err := sendKeyed(keyedRequest(t, s.URL), orProvider, nil, "", threeKeys, false, http.DefaultClient.Do)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("status=%d, want 200 from k2", resp.StatusCode)
+		}
+		if !slices.Equal(*asked, []string{"k1", "k2"}) {
+			t.Fatalf("asked=%v, want [k1 k2]", *asked)
+		}
+		if !cooling("k1", false) {
+			t.Error("k1 must cool for priced routes after credit pool 404")
+		}
+		if cooling("k1", true) {
+			t.Error("a priced credit pool 404 must not prematurely cool k1 for free routes")
+		}
+		// Next priced request skips k1 and goes straight to k2.
+		*asked = nil
+		resp2, err := sendKeyed(keyedRequest(t, s.URL), orProvider, nil, "", threeKeys, false, http.DefaultClient.Do)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp2.Body.Close()
+		if resp2.StatusCode != http.StatusOK || !slices.Equal(*asked, []string{"k2"}) {
+			t.Fatalf("second priced call: status=%d asked=%v, want 200 [k2]", resp2.StatusCode, *asked)
+		}
+	})
+
+	t.Run("streamed SSE-in-200 credit pool 404 rotates to next key", func(t *testing.T) {
+		forgetKeys()
+		s, asked := makeServer(t, map[string]string{"k1": creditPoolBody}, map[string]bool{"k1": true})
+		do := func(r *http.Request) (*http.Response, error) {
+			resp, err := http.DefaultClient.Do(r)
+			if err != nil {
+				return nil, err
+			}
+			return opening(resp), nil
+		}
+		resp, err := sendKeyed(keyedRequest(t, s.URL), orProvider, nil, "", threeKeys, false, do)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusOK || !slices.Equal(*asked, []string{"k1", "k2"}) {
+			t.Fatalf("streamed credit pool 404: status=%d asked=%v, want 200 [k1 k2]", resp.StatusCode, *asked)
+		}
+	})
+
+	t.Run("free route rotates off restricted key without marking free-quota exhausted", func(t *testing.T) {
+		forgetKeys()
+		s, asked := makeServer(t, map[string]string{"k1": creditPoolBody, "k2": creditPoolBody, "k3": creditPoolBody}, nil)
+		resp, err := sendKeyed(keyedRequest(t, s.URL), orProvider, nil, "", threeKeys, true, http.DefaultClient.Do)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusNotFound || !strings.Contains(string(b), "active credit pool restrictions") {
+			t.Fatalf("all keys restricted: status=%d body=%s, want last 404 with body restored", resp.StatusCode, b)
+		}
+		if len(*asked) != 3 {
+			t.Fatalf("asked=%v, want all 3 keys tried", *asked)
+		}
+		if quotaBenched(threeKeys, keyNow()) {
+			t.Error("credit pool 404 must not mark quotaBenched (free-model quota)")
+		}
+		// Subsequent call while all cooling returns synthetic supply 402, not free-quota 429.
+		*asked = nil
+		resp2, err := sendKeyed(keyedRequest(t, s.URL), orProvider, nil, "", threeKeys, true, http.DefaultClient.Do)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp2.Body.Close()
+		if resp2.StatusCode != http.StatusPaymentRequired || len(*asked) != 0 {
+			t.Fatalf("all cooling: status=%d asked=%v, want 402 []", resp2.StatusCode, *asked)
+		}
+	})
+
+	t.Run("genuine model-not-found 404 stops on first key and cools nothing", func(t *testing.T) {
+		forgetKeys()
+		s, asked := makeServer(t, map[string]string{"k1": modelNotFound}, nil)
+		resp, err := sendKeyed(keyedRequest(t, s.URL), orProvider, nil, "", threeKeys, false, http.DefaultClient.Do)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusNotFound || !strings.Contains(string(b), "model not found: gpt-99") {
+			t.Fatalf("status=%d body=%s, want 404 model not found", resp.StatusCode, b)
+		}
+		if !slices.Equal(*asked, []string{"k1"}) {
+			t.Fatalf("asked=%v, want [k1] only — genuine 404 must not rotate keys", *asked)
+		}
+		if cooling("k1", false) || cooling("k1", true) {
+			t.Error("genuine 404 must not cool k1")
+		}
+	})
+}
+
+// Through pipeToFamily: an enso-auto upstream 404 with OpenRouter credit pool
+// restrictions fails over to the next healthy provider rung (200 OK) rather than
+// returning 404 to the caller, whereas a genuine 404 returns 404 directly.
+func TestPipeToFamilyFailsOverCreditPool404OnEnsoAuto(t *testing.T) {
+	const (
+		creditPoolBody = `{"error":{"message":"No endpoints match your active credit pool restrictions","code":404}}`
+		modelNotFound  = `{"error":{"message":"model not found: enso-missing","code":404}}`
+	)
+
+	t.Run("credit pool 404 on enso-auto fails over to healthy pool rung", func(t *testing.T) {
+		restore(t, engineFam)
+		engineFam.urlKey = "TEST_ENGINE_URL_UNSET"
+		engineFam.providerFn = nil
+		t.Setenv("OPENROUTER_API_KEY", "k1")
+		t.Setenv("OPENROUTER_API_KEY_2", "")
+		t.Setenv("OPENROUTER_API_KEY_3", "")
+		forgetKeys()
+		cooled.forget()
+
+		healthy := &accounts{}
+		healthySrv := healthy.serve(t)
+		spareFamily(t, healthySrv.URL, "vendor/big:free")
+
+		restrictedSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(creditPoolBody))
+		}))
+		t.Cleanup(restrictedSrv.Close)
+
+		fam := otherFamily(t, restrictedSrv.URL)
+		fam.byID = map[string]zenModel{"enso-auto": {ID: "enso-auto"}}
+		fam.ids = []string{"enso-auto"}
+
+		body := []byte(`{"model":"enso-auto","messages":[{"role":"user","content":"hi"}]}`)
+		c := visit(http.MethodPost, "/v1/chat/completions")
+		c.Fiber().Request().SetBody(body)
+		if out := c.pipeToFamily(fam, "chat/completions", "openai", "enso-auto", body, false, 0, "acme", nil, false, nil, time.Now()); out != nil {
+			t.Fatalf("attempts=%+v, want failover rung to serve 200 OK", out)
+		}
+		if st := answered(c); st != http.StatusOK || !strings.Contains(sent(c), `"ok"`) {
+			t.Fatalf("status=%d body=%s, want 200 OK from failover rung", st, sent(c))
+		}
+	})
+
+	t.Run("credit pool 404 with no stand-ins hands provider fault back for route failover", func(t *testing.T) {
+		restore(t, engineFam)
+		engineFam.urlKey = "TEST_ENGINE_URL_UNSET"
+		engineFam.providerFn = nil
+		restore(t, freeFamily())
+		freeFamily().spares = nil
+		freeFamily().loaded = true
+		forgetKeys()
+		cooled.forget()
+
+		restrictedSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(creditPoolBody))
+		}))
+		t.Cleanup(restrictedSrv.Close)
+
+		fam := otherFamily(t, restrictedSrv.URL)
+		fam.byID = map[string]zenModel{"enso-auto": {ID: "enso-auto"}}
+		fam.ids = []string{"enso-auto"}
+
+		body := []byte(`{"model":"enso-auto","messages":[{"role":"user","content":"hi"}]}`)
+		c := visit(http.MethodPost, "/v1/chat/completions")
+		c.Fiber().Request().SetBody(body)
+		out := c.pipeToFamily(fam, "chat/completions", "openai", "enso-auto", body, false, 0, "acme", nil, false, nil, time.Now())
+		if len(out) != 1 || out[0].fault != faultProvider || out[0].status != http.StatusNotFound {
+			t.Fatalf("attempts=%+v, want one faultProvider attempt (not raw 404 written to caller)", out)
+		}
+		if st := statusOf(exhausted("enso-auto", out)); st != http.StatusServiceUnavailable {
+			t.Fatalf("exhausted status=%d, want 503", st)
+		}
+	})
+
+	t.Run("genuine 404 model not found returns 404 without failover", func(t *testing.T) {
+		restore(t, engineFam)
+		engineFam.urlKey = "TEST_ENGINE_URL_UNSET"
+		engineFam.providerFn = nil
+		forgetKeys()
+		cooled.forget()
+
+		healthy := &accounts{}
+		healthySrv := healthy.serve(t)
+		spareFamily(t, healthySrv.URL, "vendor/big:free")
+
+		missingSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(modelNotFound))
+		}))
+		t.Cleanup(missingSrv.Close)
+
+		fam := otherFamily(t, missingSrv.URL)
+		fam.byID = map[string]zenModel{"enso-missing": {ID: "enso-missing"}}
+		fam.ids = []string{"enso-missing"}
+
+		body := []byte(`{"model":"enso-missing","messages":[{"role":"user","content":"hi"}]}`)
+		c := visit(http.MethodPost, "/v1/chat/completions")
+		c.Fiber().Request().SetBody(body)
+		if out := c.pipeToFamily(fam, "chat/completions", "openai", "enso-missing", body, false, 0, "acme", nil, false, nil, time.Now()); out != nil {
+			t.Fatalf("attempts=%+v, want nil (genuine 404 ends the request)", out)
+		}
+		if st := answered(c); st != http.StatusNotFound || !strings.Contains(sent(c), "model not found") {
+			t.Fatalf("status=%d body=%s, want 404 model not found", st, sent(c))
+		}
+		if len(healthy.calls()) != 0 {
+			t.Fatalf("failover pool asked %v on genuine 404, want none", healthy.calls())
+		}
+	})
+}
