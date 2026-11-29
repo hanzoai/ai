@@ -92,6 +92,13 @@ func handleCloudService(ctx context.Context, from string, msg *zap.Message) (res
 		return object.BuildCloudResponse(401, nil, zapConfinedRefusal)
 	}
 
+	// Placement: the native wire has no URL for a router to resolve, so an org
+	// outside cloud is served its listing and balance here and nothing else — its
+	// calls go by HTTP, the gateway or the forward bridge, whose filters hold them.
+	if method != "models.list" && method != "balance" && zapPlaced(ctx, auth) {
+		return object.BuildCloudResponse(403, nil, zapPlacedRefusal)
+	}
+
 	switch method {
 	case "models.list":
 		// R-04: require auth for model listing
@@ -149,6 +156,16 @@ func gateway(router http.Handler) zap.Handler {
 		// The request's headers travel with it, so a handler resolves who pays the way
 		// the HTTP surface does (X-Org-Id) and answers under the caller's X-Request-Id.
 		ctx = context.WithValue(ctx, gatewayHeaders{}, root.Bytes(16))
+
+		// Placement: a call from an org outside cloud is served through the router,
+		// the one path whose filters hold it, never by a fast handler that has none.
+		if !isRead(method) && PlacedPath(path) && zapPlaced(ctx, auth) {
+			if msg, handled, err := servePlacedViaRouter(ctx, router, method, path, query, auth, body); handled {
+				return msg, err
+			}
+			errBody, _ := json.Marshal(map[string]string{"error": zapPlacedRefusal})
+			return object.BuildGatewayResponse(403, errBody, nil)
+		}
 
 		switch {
 		case path == "/v1/chat" || path == "/v1/chat/completions" || path == "/v1/completions":

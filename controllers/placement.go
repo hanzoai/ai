@@ -169,8 +169,7 @@ func Placing(c *zip.Ctx) bool {
 		return false
 	}
 	p := &placing{org: (&ApiController{Ctx: c}).GetOrg(), asked: asked, class: class, workload: workloadOf(path)}
-	lp := strings.ToLower(strings.TrimRight(path, "/"))
-	p.retrieval = retrievalPaths[lp] || (ChatPath(lp) && retrieval.Asked(c.Header, c.Body()))
+	p.retrieval = retrievalPaths[strings.ToLower(strings.TrimRight(path, "/"))]
 	if _, err := p.policy(); err != nil {
 		log.Error("placement: %v", err)
 		placementRefusal(c, http.StatusServiceUnavailable, "placement_unavailable", "this organization's placement policy cannot be read right now; nothing is sent until it can")
@@ -366,9 +365,11 @@ func admit(pol placement.Policy, ask placement.Ask, ts []placement.Target) ([]ta
 	return views, first
 }
 
-// Placed is the second placement filter: the call of model is admitted only if
-// every place it could reach is. It answers false when it wrote a refusal.
-func Placed(c *zip.Ctx, model string) bool {
+// Placed is the second placement filter: the call of the model named is admitted
+// only if every place it could reach is. It answers false when it wrote a refusal.
+// The body is read (named) only for a call outside cloud: a request nothing places
+// is never decoded here, ahead of its credential.
+func Placed(c *zip.Ctx, named func() string) bool {
 	p, ok := placingOf(c.Context())
 	if !ok {
 		return true
@@ -381,6 +382,10 @@ func Placed(c *zip.Ctx, model string) bool {
 	}
 	if pol.Mode == placement.Cloud {
 		return true
+	}
+	model := named()
+	if ChatPath(c.Path()) && retrieval.Asked(c.Header, c.Body()) {
+		p.retrieval = true
 	}
 	ask := placement.Ask{Workload: p.workload, Class: p.class}
 	var ts []placement.Target
@@ -667,4 +672,38 @@ func (c *ApiController) refusedOffPlacement() bool {
 	}
 	c.ResponseErrorWithStatus(http.StatusForbidden, msg)
 	return true
+}
+
+// zapPlacedRefusal is what a ZAP door answers a placed call it cannot hold.
+const zapPlacedRefusal = "this organization's placement is held on HTTP; this ZAP door does not serve its calls"
+
+// zapPlaced reports whether a ZAP request may be one placement holds: it asks for a
+// mode past cloud, or any org it could act in — the one it selects, the caller's own,
+// any its signed set opens — is outside cloud, or one of their policies cannot be
+// read. Generous on purpose: an answer of true only sends the call by the router,
+// which decides it exactly.
+func zapPlaced(ctx context.Context, auth string) bool {
+	if m, ok := placement.ParseMode(gatewayHeader(ctx, PlacementHeader)); !ok || m != placement.Cloud {
+		return true
+	}
+	orgs := []string{gatewayHeader(ctx, "X-Org-Id")}
+	if u := zapPrincipal(ctx, auth); u != nil {
+		orgs = append(orgs, u.Owner)
+	}
+	if token := strings.TrimSpace(strings.TrimPrefix(auth, "Bearer ")); isJwtToken(token) {
+		if claims, err := object.ParseAndValidateJWT(token); err == nil {
+			for _, o := range claims.Orgs {
+				orgs = append(orgs, o.Org)
+			}
+		}
+	}
+	for _, org := range orgs {
+		if org == "" {
+			continue
+		}
+		if pol, err := object.PlacementOf(org); err != nil || pol.Mode != placement.Cloud {
+			return true
+		}
+	}
+	return false
 }

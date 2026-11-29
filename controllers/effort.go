@@ -201,6 +201,14 @@ var askKai = func(ctx context.Context, org, rid string, body []byte) ([]byte, bo
 	return d.body, true
 }
 
+// kaiAt is the decision service's address, "" when none is configured.
+func kaiAt(kai *object.Provider) string {
+	if kai == nil {
+		return ""
+	}
+	return kai.ProviderUrl
+}
+
 // kaiEffort is Kai's effort decision for a request: the ladder word it chose, ok only
 // when it answered within kaiBudget at kaiFloor or above with one of the question's
 // labels.
@@ -211,7 +219,7 @@ func kaiEffort(ctx context.Context, org, rid string, a asked, task string) (stri
 	// Kai is shown the request's last turn, so it is a hop its placement must admit:
 	// sovereign holds it to the organization's own endpoints. Refused, the router
 	// decides without it.
-	if kai := object.KaiProvider(); kai == nil || !hopPlaced(ctx, placement.Target{Provider: object.KaiName, Endpoint: kai.ProviderUrl}) {
+	if kai := object.KaiProvider(); !hopPlaced(ctx, placement.Target{Provider: object.KaiName, Endpoint: kaiAt(kai)}) {
 		return "", false
 	}
 	ctx, cancel := context.WithTimeout(ctx, kaiBudget)

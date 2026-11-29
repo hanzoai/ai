@@ -41,16 +41,19 @@ func PlacementCheckFilter(c *zip.Ctx) error {
 	if !controllers.PlacedPath(c.Path()) || isReadMethod(c.Method()) {
 		return c.Continue()
 	}
-	model := requestedModel(c)
-	if model == "" {
-		if m, ok := sessionModel(c.Method(), c.Path(), c.Header("Authorization")); ok {
-			model = m
-		} else if strings.EqualFold(strings.TrimRight(c.Path(), "/"), "/v1/voice/session") {
-			model = "zen-voice-mini"
+	model := func() string {
+		m := requestedModel(c)
+		if m == "" {
+			if s, ok := sessionModel(c.Method(), c.Path(), c.Header("Authorization")); ok {
+				m = s
+			} else if strings.EqualFold(strings.TrimRight(c.Path(), "/"), "/v1/voice/session") {
+				m = "zen-voice-mini"
+			}
 		}
-	}
-	if controllers.DecisionPath(c.Path()) {
-		model = controllers.DecisionAs(model)
+		if controllers.DecisionPath(c.Path()) {
+			m = controllers.DecisionAs(m)
+		}
+		return m
 	}
 	if !controllers.Placed(c, model) {
 		return nil
