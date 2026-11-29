@@ -77,12 +77,18 @@ func InstallFilters(app *zip.App) {
 	// cert was ever established — and the two are indistinguishable at the parse.
 	// Refusing here with 503 keeps that ambiguity out of the chain.
 	app.Use(zip.H(AuthAvailableFilter))
+	// Placement is read before anything reads the model or shows the request to a
+	// service (the Enso router asks Kai), and checked once the gate has settled the
+	// model (PlacementCheckFilter, below).
+	app.Use(zip.H(PlacementFilter))
 	// An alias is named as the id it stands for before anything reads the model.
 	app.Use(zip.H(AliasFilter))
 	// The virtual `auto` model is resolved to the SKU that serves it before the gate
 	// prices the request, so the gate prices that SKU.
 	app.Use(zip.H(AutoRouteFilter))
 	app.Use(zip.H(BalanceGateFilter))
+	// Every place the settled model could reach must be one the placement admits.
+	app.Use(zip.H(PlacementCheckFilter))
 	// The gate seats the lane; a request it did not seat is labelled free after it.
 	app.Use(zip.H(LaneFilter))
 	app.Use(zip.H(TenantContextFilter))

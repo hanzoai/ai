@@ -376,6 +376,10 @@ func (p pass) call(ctx context.Context, org string, row *object.Provider, c cand
 	ctx = withOverrideActor(ctx, p.user)
 	body := func(u *object.Provider) []byte { return d.body(c.upstream, u) }
 	err = retryTransient(ctx, currentRetryPolicy(), func() error {
+		// Placement, held at each attempt: a grant revoked mid-cascade is not dialled.
+		if e := placedRow(ctx, org, c.provider); e != nil {
+			return e
+		}
 		r, u, e := dial(ctx, org, row, c, body)
 		used = u
 		if e != nil {

@@ -312,9 +312,12 @@ func (c costs) rate() Rate {
 // price past a long prompt where the provider charges one.
 type rung struct {
 	provider, upstream string
-	cost               costs
-	long               *costs
-	above              int64
+	// base is the provider's address as the catalog states it (providers.<name>.base),
+	// "" when it states none: what placement holds the arm to.
+	base  string
+	cost  costs
+	long  *costs
+	above int64
 }
 
 // paid is what a token of the rung costs us: its price, the reseller's fee on top.
@@ -519,6 +522,9 @@ func (p adminPrice) costs() costs {
 // adminCatalog is the part of the family's admin catalog (GET /v1/admin/catalog,
 // hanzo-inc/engine admin.rs) the guard reads: each model's route.
 type adminCatalog struct {
+	Providers map[string]struct {
+		Base string `json:"base"`
+	} `json:"providers"`
 	Models map[string]struct {
 		Disabled bool `json:"disabled"`
 		Route    []struct {
@@ -546,7 +552,7 @@ func rungsOf(body []byte) (map[string][]rung, error) {
 		}
 		var rs []rung
 		for _, t := range m.Route {
-			r := rung{provider: t.Provider, upstream: t.Upstream, cost: t.Cost.costs()}
+			r := rung{provider: t.Provider, upstream: t.Upstream, base: strings.TrimSpace(c.Providers[t.Provider].Base), cost: t.Cost.costs()}
 			if t.Long != nil && t.Long.Above > 0 {
 				l := t.Long.costs()
 				r.long, r.above = &l, t.Long.Above

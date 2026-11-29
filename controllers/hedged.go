@@ -124,6 +124,10 @@ func (a ask) race() (*model.ModelResult, served, []attempt, error) {
 			// Its OWN translating writer over its OWN share of the stream. The
 			// buffers this fills are what the ledger reads if it loses.
 			out := a.fan.fork(w)
+			if err := placedRow(a.context(), a.org, c.provider); err != nil {
+				done <- shot{i: i, c: c, out: out, err: err}
+				return err
+			}
 			res, row, err := callProvider(a.org, rowFor(a.primary, c), c, a.question, out, a.history, a.knowledge, a.lang)
 			// Reported before returning, so the winner's outcome is always on the
 			// channel by the time Race hands its index back.

@@ -87,8 +87,13 @@ func runCacheBus(url string) {
 // kinds are ignored so an older pod tolerates a newer sender.
 func applyInvalidation(kind string) {
 	switch kind {
-	case "org_settings", "*":
+	case "org_settings":
 		invalidateOrgSettingsCacheLocal()
+	case placementCacheKind:
+		invalidatePlacementLocal()
+	case "*":
+		invalidateOrgSettingsCacheLocal()
+		invalidatePlacementLocal()
 	}
 }
 

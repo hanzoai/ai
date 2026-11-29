@@ -68,6 +68,10 @@ func registerAPI(app *zip.App) {
 	// surface over object.Provider — authenticated org user (NOT super-admin);
 	// keys are sealed into KMS, never returned. See controllers/connections_api.go.
 	route(app, "/v1/ai/connections", "GET:GetAIConnections;POST:AddAIConnection")
+	// Placement: where the org's calls may run (cloud, hybrid, private, sovereign) and
+	// the receipt of every decision outside cloud. See controllers/placement.go.
+	route(app, "/v1/ai/placement", "GET:GetPlacement;PUT:SetPlacement")
+	route(app, "/v1/ai/placement/receipts", "GET:GetPlacementReceipts")
 	route(app, "/v1/ai/connections/:provider", "DELETE:DeleteAIConnection;POST:DeleteAIConnection")
 	// OAuth "connect your provider login": authorize sends the org (from the
 	// session) to the provider; callback seals the returned token into KMS exactly

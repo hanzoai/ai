@@ -40,6 +40,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/hanzoai/ai/object"
+	"github.com/hanzoai/ai/placement"
 	"github.com/hanzoai/ai/router"
 )
 
@@ -204,6 +206,12 @@ var askKai = func(ctx context.Context, org, rid string, body []byte) ([]byte, bo
 // labels.
 func kaiEffort(ctx context.Context, org, rid string, a asked, task string) (string, bool) {
 	if strings.TrimSpace(a.req.Text) == "" {
+		return "", false
+	}
+	// Kai is shown the request's last turn, so it is a hop its placement must admit:
+	// sovereign holds it to the organization's own endpoints. Refused, the router
+	// decides without it.
+	if kai := object.KaiProvider(); kai == nil || !hopPlaced(ctx, placement.Target{Provider: object.KaiName, Endpoint: kai.ProviderUrl}) {
 		return "", false
 	}
 	ctx, cancel := context.WithTimeout(ctx, kaiBudget)
