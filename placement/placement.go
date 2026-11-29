@@ -150,6 +150,24 @@ type Policy struct {
 	Endpoints []string `json:"endpoints,omitempty"`
 	// Grants open remote providers, in hybrid only.
 	Grants []Grant `json:"grants,omitempty"`
+	// Floor is the least sensitive data class a caller may label its call with: a
+	// label below it is read as the floor, so any member or key cannot open a grant
+	// written for public data by saying its data is public. "" is DefaultClass; an
+	// org that trusts its callers' labels sets "public".
+	Floor Class `json:"floor,omitempty"`
+}
+
+// ClassFor is the class a call labelled stated is held at: stated, or the floor
+// when stated is less sensitive than it.
+func (p Policy) ClassFor(stated Class) Class {
+	floor := p.Floor
+	if floor == "" {
+		floor = DefaultClass
+	}
+	if slices.Index(Classes, stated) < slices.Index(Classes, floor) {
+		return floor
+	}
+	return stated
 }
 
 // Parse reads a stored or submitted policy and puts it in its one form (Normal).
@@ -177,6 +195,15 @@ func (p Policy) Normal() (Policy, error) {
 		return Policy{}, fmt.Errorf("placement: mode %q is not one of cloud, hybrid, private, sovereign", p.Mode)
 	}
 	out := Policy{Mode: m}
+	if p.Floor != "" {
+		f, ok := ParseClass(string(p.Floor))
+		if !ok {
+			return Policy{}, fmt.Errorf("placement: floor %q is not a data class", p.Floor)
+		}
+		if f != DefaultClass {
+			out.Floor = f
+		}
+	}
 	for _, e := range p.Endpoints {
 		o, err := Origin(e)
 		if err != nil {
@@ -277,9 +304,13 @@ func Origin(endpoint string) (string, error) {
 	return scheme + "://" + net.JoinHostPort(host, port), nil
 }
 
-// local refuses an origin whose host is public: what an organization lists as its
-// own must be somewhere only it reaches, so naming a vendor's address as "local"
+// local refuses an origin whose host is public: naming a vendor's address as "local"
 // is a refusal at the write, not a policy that quietly sends data to a vendor.
+//
+// NON-PUBLIC IS NOT OWNERSHIP. A cluster name or a private address is reachable
+// only from inside a network, but in a shared cluster that network is the
+// platform's, not the organization's: the check keeps vendors out of the list, and
+// whoever writes the list (an org admin) answers for what each entry is.
 func local(origin string) error {
 	u, _ := url.Parse(origin)
 	host := u.Hostname()

@@ -157,9 +157,10 @@ func gateway(router http.Handler) zap.Handler {
 		// the HTTP surface does (X-Org-Id) and answers under the caller's X-Request-Id.
 		ctx = context.WithValue(ctx, gatewayHeaders{}, root.Bytes(16))
 
-		// Placement: a call from an org outside cloud is served through the router,
-		// the one path whose filters hold it, never by a fast handler that has none.
-		if !isRead(method) && PlacedPath(path) && zapPlaced(ctx, auth) {
+		// Placement: a write from an org outside cloud — whatever its path, since the
+		// registry matches by prefix — and a read that embeds are served through the
+		// router, the one path whose filters hold them, never by a fast handler.
+		if PlacedMethod(method, path) && zapPlaced(ctx, auth) {
 			if msg, handled, err := servePlacedViaRouter(ctx, router, method, path, query, auth, body); handled {
 				return msg, err
 			}

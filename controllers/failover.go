@@ -200,7 +200,7 @@ func (a ask) call(c candidate) (*model.ModelResult, *object.Provider, error) {
 		}
 		var e error
 		// Placement, held at each attempt: a grant revoked mid-cascade is not dialled.
-		if e = placedRow(a.context(), a.org, c.provider); e != nil {
+		if e = placedRow(a.context(), a.org, c); e != nil {
 			return e
 		}
 		res, row, e = callProvider(a.org, rowFor(a.primary, c), c, a.question, a.writer, a.history, a.knowledge, a.lang)

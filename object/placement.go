@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/hanzoai/ai/log"
 	"github.com/hanzoai/ai/placement"
 	"github.com/hanzoai/ai/util"
 	"github.com/hanzoai/dbx"
@@ -109,6 +110,13 @@ func PlacementOf(org string) (placement.Policy, error) {
 	row := PlacementPolicy{Owner: org}
 	found, err := getOne(adapter.db, "placement_policy", &row, dbx.HashExp{"owner": org})
 	if err != nil {
+		// A read that fails keeps the last policy read for org, however old: a store
+		// blip neither refuses an org known to be cloud nor opens one known to be
+		// placed. Never read, it is an error, which outside cloud admits nothing.
+		if ok {
+			log.Warn("placement: read %s failed, keeping the policy last read: %v", org, err)
+			return e.p, nil
+		}
 		return placement.Policy{}, fmt.Errorf("placement: read %s: %w", org, err)
 	}
 	p := placement.Policy{Mode: placement.Cloud}

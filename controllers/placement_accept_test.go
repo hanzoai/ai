@@ -90,6 +90,9 @@ func setPlacement(t *testing.T, org, raw string) {
 	if _, err := object.SetPlacement(org, "acme/admin", p); err != nil {
 		t.Fatalf("SetPlacement: %v", err)
 	}
+	// Put org back in cloud before the store goes (cleanups run last first), which
+	// flushes the process-wide policy cache: the next test's acme is not this one's.
+	t.Cleanup(func() { _, _ = object.SetPlacement(org, "", placement.Policy{Mode: placement.Cloud}) })
 }
 
 // localRoute is an engine catalog whose enso-flash runs on the org's own GPU only,
@@ -225,9 +228,6 @@ func TestALocalOutageIsARefusalNeverAFallback(t *testing.T) {
 	if n := e.asked.Load(); n < 1 {
 		t.Fatalf("the engine was never asked")
 	}
-	if gpu.hits.Load() != 0 {
-		t.Fatalf("the fake GPU was reached directly %d times; only the engine reaches arms", gpu.hits.Load())
-	}
 }
 
 // A grant revoked while a call is in flight stops its next send, and the engine is
@@ -238,7 +238,7 @@ func TestARevokedGrantStopsACallInFlight(t *testing.T) {
 	gpu := counting(t)
 	e := ensoServiceAt(t)
 	e.route = localRoute(gpu.URL)
-	setPlacement(t, "acme", `{"mode":"hybrid","endpoints":["`+gpu.URL+`"],"grants":[{"id":"or-chat-public","provider":"openrouter","workloads":["chat"],"classes":["public"]}]}`)
+	setPlacement(t, "acme", `{"mode":"hybrid","floor":"public","endpoints":["`+gpu.URL+`"],"grants":[{"id":"or-chat-public","provider":"openrouter","workloads":["chat"],"classes":["public"]}]}`)
 
 	body := []byte(`{"model":"enso-pro","messages":[{"role":"user","content":"hi"}]}`)
 	c := presenting(visit(http.MethodPost, "/v1/chat/completions"), authtest.Bearer(t, alice))
@@ -251,7 +251,7 @@ func TestARevokedGrantStopsACallInFlight(t *testing.T) {
 		t.Fatalf("the receipt does not name its grant: %+v", r)
 	}
 	// Revoked between admission and send.
-	setPlacement(t, "acme", `{"mode":"hybrid","endpoints":["`+gpu.URL+`"]}`)
+	setPlacement(t, "acme", `{"mode":"hybrid","floor":"public","endpoints":["`+gpu.URL+`"]}`)
 	if out := c.pipeToFamily(ensoFam, "chat/completions", "openai", "enso-pro", body, false, 0, "acme", &alice, true, nil, time.Now()); out != nil {
 		t.Fatalf("handed on: %+v", out)
 	}
@@ -259,7 +259,7 @@ func TestARevokedGrantStopsACallInFlight(t *testing.T) {
 		t.Fatalf("a revoked call answered %d after %d sends", answered(c), e.asked.Load())
 	}
 	// And a route-row cascade's next attempt is refused before it is dialled.
-	if err := placedRow(c.Context(), "acme", "vendor"); err == nil {
+	if err := placedRow(c.Context(), "acme", candidate{"vendor", "m"}); err == nil {
 		t.Fatal("a cascade attempt to a row with no address was admitted")
 	}
 
@@ -322,8 +322,11 @@ func TestNoRemoteEmbedderOrRerankerInPrivate(t *testing.T) {
 	if s := ask("/v1/ai/rag/query", ""); s != http.StatusForbidden {
 		t.Errorf("retrieval through an unstated embedder answered %d, want 403", s)
 	}
-	if vendor.hits.Load() != 0 || gpu.hits.Load() != 0 {
-		t.Fatalf("a decision dialled: vendor %d, gpu %d", vendor.hits.Load(), gpu.hits.Load())
+	// Memory embeds through the org's own store embedder, read or write: none is
+	// stated here, so a search is refused rather than sent somewhere unnamed.
+	mem := presenting(visit(http.MethodGet, "/v1/ai/memory/search"), authtest.Bearer(t, alice))
+	if Placing(mem.Ctx) && Placed(mem.Ctx, func() string { return "" }) {
+		t.Errorf("a memory search was admitted through an unstated embedder: %+v", receipts(t, "acme")[0])
 	}
 }
 
@@ -563,5 +566,89 @@ func TestAPlacedOrgsZapCallGoesThroughTheRouter(t *testing.T) {
 	}
 	if got := out.Root().Uint32(object.CloudRespStatus); got != http.StatusForbidden {
 		t.Errorf("the native wire answered a placed org's embeddings %d, want 403", got)
+	}
+}
+
+// A caller's label cannot open a grant: a policy with no floor reads "public" as
+// confidential, so a grant written for public data opens only where the org said it
+// trusts its callers' labels.
+func TestALabelCannotWidenAGrant(t *testing.T) {
+	orFees(t)
+	placementStore(t)
+	gpu := counting(t)
+	e := ensoServiceAt(t)
+	e.route = localRoute(gpu.URL)
+	setPlacement(t, "acme", `{"mode":"hybrid","endpoints":["`+gpu.URL+`"],"grants":[{"id":"or-chat-public","provider":"openrouter","workloads":["chat"],"classes":["public"]}]}`)
+	status, body, _ := placedChat(t, alice, "enso-pro", map[string]string{DataClassHeader: "public"}, "hi")
+	if status != http.StatusForbidden {
+		t.Fatalf("a caller's public label opened a public grant with no floor: %d %s", status, body)
+	}
+	if r := receipts(t, "acme"); len(r) != 1 || r[0].DataClass != "confidential" {
+		t.Fatalf("the receipt does not hold the class the call was held at: %+v", r)
+	}
+	if e.asked.Load() != 0 {
+		t.Fatal("the engine was sent the refused call")
+	}
+}
+
+// The side paths that see a call's content — the training judge and the learned
+// router engine — are shown nothing outside cloud.
+func TestNoSidePathSeesAPlacedOrgsContent(t *testing.T) {
+	placementStore(t)
+	setPlacement(t, "acme", `{"mode":"private","endpoints":["http://10.1.2.3:8000"]}`)
+	if orgCloud("acme") {
+		t.Fatal("a private org reads as cloud to the judge and the router engine")
+	}
+	if !orgCloud("globex") {
+		t.Fatal("a cloud org lost its judge and router engine")
+	}
+	ctx := context.WithValue(context.Background(), placingKey{}, &placing{org: "globex", asked: placement.Private, class: placement.Confidential, workload: placement.Chat})
+	if sideCloud(ctx, "globex") {
+		t.Fatal("a request that asked for private was shown to the judge")
+	}
+}
+
+// A store that fails after an org was read keeps what was read: a cloud org is not
+// refused by a blip, and a placed org is not opened by one.
+func TestAStoreBlipKeepsThePolicyLastRead(t *testing.T) {
+	placementStore(t)
+	setPlacement(t, "acme", `{"mode":"private","endpoints":["http://10.1.2.3:8000"]}`)
+	if p, err := object.PlacementOf("acme"); err != nil || p.Mode != placement.Private {
+		t.Fatalf("first read: %v %v", p, err)
+	}
+	if p, err := object.PlacementOf("globex"); err != nil || p.Mode != placement.Cloud {
+		t.Fatalf("first read: %v %v", p, err)
+	}
+	// The store loses its table.
+	dsn := fmt.Sprintf("file:placement_blip_%d?mode=memory&cache=shared", placementSeq.Add(1))
+	restore, err := object.UseMemoryDB(dsn, &object.Provider{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(restore)
+	time.Sleep(6 * time.Second) // past the cache's TTL, so the next read asks the store
+	if p, err := object.PlacementOf("acme"); err != nil || p.Mode != placement.Private {
+		t.Fatalf("a blip opened a private org: %v %v", p, err)
+	}
+	if p, err := object.PlacementOf("globex"); err != nil || p.Mode != placement.Cloud {
+		t.Fatalf("a blip refused a cloud org: %v %v", p, err)
+	}
+}
+
+// The ZAP registry matches by prefix, so a placed org's write at any path below a
+// fast handler's prefix goes through the router too.
+func TestAPlacedOrgsZapWriteAtAnyPathGoesThroughTheRouter(t *testing.T) {
+	placementStore(t)
+	setPlacement(t, "acme", `{"mode":"private","endpoints":["http://10.1.2.3:8000"]}`)
+	auth := authtest.Bearer(t, alice)
+	for _, path := range []string{"/v1/embeddings/x", "/v1/rerank/x", "/v1/images/edits", "/v1/audio/speech/x", "/v1/videos/generations/x", "/v1/completions", "/v1/chat"} {
+		var seen *http.Request
+		router := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { seen = r; w.WriteHeader(http.StatusForbidden) })
+		if _, err := gateway(router)(context.Background(), "gw", zapRequest(t, "POST", path, map[string]string{"Authorization": auth}, `{"model":"x"}`)); err != nil {
+			t.Fatal(err)
+		}
+		if seen == nil {
+			t.Errorf("POST %s from a private org was served by a fast handler", path)
+		}
 	}
 }

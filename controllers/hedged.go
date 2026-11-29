@@ -124,7 +124,7 @@ func (a ask) race() (*model.ModelResult, served, []attempt, error) {
 			// Its OWN translating writer over its OWN share of the stream. The
 			// buffers this fills are what the ledger reads if it loses.
 			out := a.fan.fork(w)
-			if err := placedRow(a.context(), a.org, c.provider); err != nil {
+			if err := placedRow(a.context(), a.org, c); err != nil {
 				done <- shot{i: i, c: c, out: out, err: err}
 				return err
 			}

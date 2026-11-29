@@ -253,6 +253,11 @@ func resolveAutoModel(requested, orgId, userId, requestId string, authUser *iam.
 		Strategy:  effectiveRouterStrategy(orgId),
 		Overrides: effectiveRouterOverrides(orgId),
 	}
+	// The learned engine is shown the prompt: an org outside cloud placement is
+	// routed by the rules alone (placement.go), never by a hop its policy did not list.
+	if client.Endpoint != "" && !orgCloud(orgId) {
+		client.Endpoint = ""
+	}
 	dec := client.RouteDecisionFor(context.Background(), rreq, slo, rp)
 	if dec.Model == "" {
 		// The org's allowlist admitted no model its prefer table offers for this task.

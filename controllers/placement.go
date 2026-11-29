@@ -80,7 +80,10 @@ type placing struct {
 	// retrieval: the call embeds the org's documents or its query (a retrieval path,
 	// or a chat that asks for retrieval), so the embedder and the index are its places too.
 	retrieval bool
-	receipt   string // the receipt Placed filed, once it has
+	// memory: a memory door, which embeds through the org's store embedder.
+	memory  bool
+	also    string // a second org the call is held to: the principal's own
+	receipt string // the receipt Placed filed, once it has
 }
 
 type placingKey struct{}
@@ -100,8 +103,24 @@ func (p *placing) policy() (placement.Policy, error) {
 	if err != nil {
 		return placement.Policy{}, err
 	}
+	if p.also != "" {
+		other, err := object.PlacementOf(p.also)
+		if err != nil {
+			return placement.Policy{}, err
+		}
+		if placement.Stricter(pol.Mode, other.Mode) != pol.Mode {
+			pol = other
+		}
+	}
 	pol.Mode = placement.Stricter(pol.Mode, p.asked)
 	return pol, nil
+}
+
+// ask is the call as a policy admits it: its workload, and its data class read
+// against the policy's floor (a caller may label its data more sensitive than the
+// floor, never less).
+func (p *placing) ask(pol placement.Policy) placement.Ask {
+	return placement.Ask{Workload: p.workload, Class: pol.ClassFor(p.class)}
 }
 
 // retrievalPaths embed an org's documents or its query: the index's write and read
@@ -117,18 +136,40 @@ var retrievalPaths = map[string]bool{
 	"/v1/ai/rag/query-multiple": true,
 }
 
+// chatAliases are ChatCompletions' other addresses (routers/router.go), which the
+// usage policy does not name as chat paths but which generate all the same.
+var chatAliases = map[string]bool{"/v1/chat": true, "/v1/completions": true}
+
+// memoryPaths embed the text a memory is written or searched with, through the
+// org's store embedder (object.embedMemoryText) — on a read as well as a write.
+var memoryPaths = map[string]bool{
+	"/v1/ai/memory/remember": true,
+	"/v1/ai/memory/search":   true,
+	"/v1/ai/memory/update":   true,
+}
+
 // PlacedPath reports whether path's calls are held to placement: every priced
-// endpoint (Entitled) and every retrieval door.
+// endpoint (Entitled), ChatCompletions' aliases, and every door that embeds.
+// TestEveryInferenceRouteIsPlaced (routers) holds it to the route table.
 func PlacedPath(path string) bool {
-	return Entitled(path) || retrievalPaths[strings.ToLower(strings.TrimRight(path, "/"))]
+	p := strings.ToLower(strings.TrimRight(path, "/"))
+	return Entitled(p) || chatAliases[p] || retrievalPaths[p] || memoryPaths[p]
+}
+
+// PlacedMethod reports whether a request of method at path is held: anything but
+// a read, and a read that embeds (a memory search).
+func PlacedMethod(method, path string) bool {
+	return !isRead(method) || memoryPaths[strings.ToLower(strings.TrimRight(path, "/"))]
 }
 
 // workloadOf is the workload a path's calls are.
 func workloadOf(path string) placement.Workload {
 	p := strings.ToLower(strings.TrimRight(path, "/"))
 	switch {
-	case retrievalPaths[p]:
+	case retrievalPaths[p], memoryPaths[p]:
 		return placement.Embeddings
+	case chatAliases[p]:
+		return placement.Chat
 	case ChatPath(p):
 		return placement.Chat
 	case DecisionPath(p):
@@ -155,7 +196,7 @@ func placementRefusal(c *zip.Ctx, status int, code, msg string) {
 // Placing is the first placement filter. It answers false when it wrote a refusal.
 func Placing(c *zip.Ctx) bool {
 	path := c.Path()
-	if !PlacedPath(path) || isRead(c.Method()) {
+	if !PlacedPath(path) || !PlacedMethod(c.Method(), path) {
 		return true
 	}
 	asked, ok := placement.ParseMode(c.Header(PlacementHeader))
@@ -168,8 +209,22 @@ func Placing(c *zip.Ctx) bool {
 		placementRefusal(c, http.StatusBadRequest, "invalid_placement", DataClassHeader+" is one of public, internal, confidential, restricted")
 		return false
 	}
-	p := &placing{org: (&ApiController{Ctx: c}).GetOrg(), asked: asked, class: class, workload: workloadOf(path)}
-	p.retrieval = retrievalPaths[strings.ToLower(strings.TrimRight(path, "/"))]
+	ctl := &ApiController{Ctx: c}
+	p := &placing{org: ctl.GetOrg(), asked: asked, class: class, workload: workloadOf(path)}
+	// The org a request is SCOPED to and the one it is BILLED to can differ (GetOrg
+	// answers no org for a token whose signed set opens none; billingOrg its owner):
+	// placement holds the call to the stricter of the two, so a placed org's call is
+	// never decided as another's.
+	if u := ctl.principalUser(); u != nil && u.Owner != "" && u.Owner != p.org {
+		if p.org == "" {
+			p.org = u.Owner
+		} else {
+			p.also = u.Owner
+		}
+	}
+	lp := strings.ToLower(strings.TrimRight(path, "/"))
+	p.retrieval = retrievalPaths[lp]
+	p.memory = memoryPaths[lp]
 	if _, err := p.policy(); err != nil {
 		log.Error("placement: %v", err)
 		placementRefusal(c, http.StatusServiceUnavailable, "placement_unavailable", "this organization's placement policy cannot be read right now; nothing is sent until it can")
@@ -287,12 +342,13 @@ func decisionTargets(model string) []placement.Target {
 	return []placement.Target{{Provider: object.KaiName, Endpoint: at, Hop: true}, arm}
 }
 
-// retrievalTargets are the places a retrieval call's text reaches: the platform's
-// embedder, which embeds what is indexed and what is asked, and the index itself,
-// Hanzo Search and Hanzo Vector, as hops.
-func retrievalTargets() []placement.Target {
+// retrievalTargets are the places a retrieval call's text reaches: owner's embedder
+// (the platform's, "admin", for the document index; the org's own for memory), which
+// embeds what is written and what is asked, and the index itself, Hanzo Search and
+// Hanzo Vector, as hops.
+func retrievalTargets(owner string) []placement.Target {
 	emb := placement.Target{Provider: "embedder"}
-	if row, _, err := object.GetEmbeddingProviderFromContext("admin", "", "en"); err == nil && row != nil {
+	if row, _, err := object.GetEmbeddingProviderFromContext(owner, "", "en"); err == nil && row != nil {
 		emb = placement.Target{Provider: row.Name, Endpoint: strings.TrimSpace(row.ProviderUrl)}
 	}
 	search, vector := object.IndexEndpoints()
@@ -387,14 +443,18 @@ func Placed(c *zip.Ctx, named func() string) bool {
 	if ChatPath(c.Path()) && retrieval.Asked(c.Header, c.Body()) {
 		p.retrieval = true
 	}
-	ask := placement.Ask{Workload: p.workload, Class: p.class}
+	ask := p.ask(pol)
 	var ts []placement.Target
 	var terr error
-	if !retrievalPaths[strings.ToLower(strings.TrimRight(c.Path(), "/"))] {
+	if !p.retrieval && !p.memory {
 		ts, terr = targetsOf(c.Context(), p.org, model)
 	}
 	if p.retrieval {
-		ts = append(ts, retrievalTargets()...)
+		ts = append(ts, retrievalTargets("admin")...)
+	}
+	if p.memory {
+		ts = retrievalTargets(p.org)
+		terr = nil
 	}
 	views, v := admit(pol, ask, ts)
 	if terr != nil {
@@ -402,7 +462,7 @@ func Placed(c *zip.Ctx, named func() string) bool {
 	}
 	r := &object.PlacementReceipt{
 		Owner: p.org, RequestId: RequestID(c.Header("X-Request-Id")), Mode: string(pol.Mode), Digest: pol.Digest(),
-		Workload: string(p.workload), DataClass: string(p.class), Model: model, Decision: "allowed", Reason: v.Reason,
+		Workload: string(p.workload), DataClass: string(ask.Class), Model: model, Decision: "allowed", Reason: v.Reason,
 	}
 	if !v.Allowed {
 		r.Decision = "refused"
@@ -457,7 +517,7 @@ func placedSend(ctx context.Context, model string, ts []placement.Target) error 
 	if pol.Mode == placement.Cloud {
 		return nil
 	}
-	if _, v := admit(pol, placement.Ask{Workload: p.workload, Class: p.class}, ts); !v.Allowed || len(ts) == 0 {
+	if _, v := admit(pol, p.ask(pol), ts); !v.Allowed || len(ts) == 0 {
 		log.Warn("placement: %s refused at send for %s (%s)", model, p.org, v.Reason)
 		return errPlaced{model + " is no longer admitted by this organization's " + string(pol.Mode) + " placement"}
 	}
@@ -476,16 +536,21 @@ func (f *modelFamily) placed(ctx context.Context, model string) error {
 	return placedSend(ctx, model, ts)
 }
 
-// placedRow is placedSend for one attempt of a route-row cascade at row (nil when
-// the row did not resolve).
-func placedRow(ctx context.Context, org, name string) error {
+// placedRow is placedSend for one attempt of a route-row cascade at candidate c.
+func placedRow(ctx context.Context, org string, c candidate) error {
 	if _, ok := placingOf(ctx); !ok {
 		return nil
 	}
-	if f := familyNamed(name); f != nil {
-		return nil // a family attempt is held at its own dispatch
+	if f := familyNamed(c.provider); f != nil {
+		// A family a cascade dials itself (the OpenRouter tail) is held at its own
+		// places, as its dispatch would hold it.
+		ts, err := familyTargets(ctx, f, c.upstream)
+		if err != nil {
+			ts = nil
+		}
+		return placedSend(ctx, c.provider, ts)
 	}
-	return placedSend(ctx, name, []placement.Target{rowTarget(org, name)})
+	return placedSend(ctx, c.provider, []placement.Target{rowTarget(org, c.provider)})
 }
 
 // standInsPlaced reports whether a model may be asked in another's place: in cloud only.
@@ -513,7 +578,7 @@ func hopPlaced(ctx context.Context, t placement.Target) bool {
 		return false
 	}
 	t.Hop = true
-	return pol.Admit(placement.Ask{Workload: placement.Decision, Class: p.class}, t).Allowed
+	return pol.Admit(placement.Ask{Workload: placement.Decision, Class: pol.ClassFor(p.class)}, t).Allowed
 }
 
 // servedPlaced checks after the fact that the arm a family answered on is one the
@@ -522,7 +587,9 @@ func hopPlaced(ctx context.Context, t placement.Target) bool {
 // its own receipt, and the route is read again on the next request.
 func servedPlaced(ctx context.Context, f *modelFamily, model string, sv serving) {
 	p, ok := placingOf(ctx)
-	if !ok || sv.arm == "" {
+	if !ok || sv.arm == "" || f != ensoFam {
+		// Only Enso's route is read arm by arm; any other family was admitted at
+		// its own address as a whole.
 		return
 	}
 	pol, err := p.policy()
@@ -538,7 +605,7 @@ func servedPlaced(ctx context.Context, f *modelFamily, model string, sv serving)
 		}
 	}
 	t := placement.Target{Provider: sv.vendor, Endpoint: base}
-	views, v := admit(pol, placement.Ask{Workload: p.workload, Class: p.class}, []placement.Target{t})
+	views, v := admit(pol, p.ask(pol), []placement.Target{t})
 	if held && v.Allowed {
 		return
 	}
@@ -546,7 +613,7 @@ func servedPlaced(ctx context.Context, f *modelFamily, model string, sv serving)
 	f.ladder.stale()
 	b, _ := json.Marshal(views)
 	if err := object.AddPlacementReceipt(&object.PlacementReceipt{
-		Owner: p.org, Mode: string(pol.Mode), Digest: pol.Digest(), Workload: string(p.workload), DataClass: string(p.class),
+		Owner: p.org, Mode: string(pol.Mode), Digest: pol.Digest(), Workload: string(p.workload), DataClass: string(pol.ClassFor(p.class)),
 		Model: model, Decision: "violation", Reason: "served-off-route", Targets: string(b), Served: sv.arm, Vendor: sv.vendor,
 	}); err != nil {
 		log.Error("placement: violation receipt for %s: %v", p.org, err)
@@ -706,4 +773,22 @@ func zapPlaced(ctx context.Context, auth string) bool {
 		}
 	}
 	return false
+}
+
+// orgCloud reports whether org's placement is cloud: what a platform side path that
+// sees a call's content (the training judge, the learned router engine) asks before
+// it does. A policy that cannot be read is not cloud.
+func orgCloud(org string) bool {
+	pol, err := object.PlacementOf(org)
+	return err == nil && pol.Mode == placement.Cloud
+}
+
+// sideCloud is orgCloud for a request: its org and anything the request asked.
+func sideCloud(ctx context.Context, org string) bool {
+	if p, ok := placingOf(ctx); ok {
+		if pol, err := p.policy(); err != nil || pol.Mode != placement.Cloud {
+			return false
+		}
+	}
+	return orgCloud(org)
 }

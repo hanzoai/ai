@@ -38,7 +38,7 @@ func PlacementFilter(c *zip.Ctx) error {
 // model limited mode handed the call to — and a refusal here gives back what the
 // gate took.
 func PlacementCheckFilter(c *zip.Ctx) error {
-	if !controllers.PlacedPath(c.Path()) || isReadMethod(c.Method()) {
+	if !controllers.PlacedPath(c.Path()) || !controllers.PlacedMethod(c.Method(), c.Path()) {
 		return c.Continue()
 	}
 	model := func() string {

@@ -2245,7 +2245,9 @@ func (c *ApiController) chatCompletions(from caller, to *sink) {
 		// as it did before; a tool call or an image is not what it scores. Every
 		// value it reads is taken now, because it runs where a stream is finished.
 		var score func(string)
-		if routingRecorded && !tooled && !media {
+		// Outside cloud placement no judge is shown the turn (placement.go); decided
+		// now, while the request is the handler's.
+		if routingRecorded && !tooled && !media && sideCloud(c.Context(), orgId) {
 			agent, country, org := strings.Clone(c.Header("User-Agent")), strings.Clone(Country(c.Ctx)), strings.Clone(orgId)
 			sku, task := request.Model, routedTask
 			score = func(answer string) {
@@ -2592,8 +2594,9 @@ func (c *ApiController) chatCompletions(from caller, to *sink) {
 	// ROUTER_JUDGE_ENABLED. The prompt and response are passed transiently — never
 	// persisted (see router_judge.go).
 	agent, country := c.Header("User-Agent"), Country(c.Ctx)
+	judged := sideCloud(c.Context(), orgId)
 	judge := func() {
-		if answered && routingRecorded {
+		if answered && routingRecorded && judged {
 			judgeRoutedResponse(agent, orgId, requestId, country, request.Model, routedTask, question, writer.MessageString())
 		}
 	}
