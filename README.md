@@ -89,6 +89,10 @@ HANZO_ENGINE_SMOKE_URL=http://127.0.0.1:1234 \
 The primary fixture returns HTTP 503. The test verifies that AI falls back to
 Engine and returns SSE content, a completion finish reason, and `[DONE]`.
 
+Run the full suite with `go test -race ./...`. If the tokenizer origin is
+unreachable, set `TIKTOKEN_CACHE_DIR` to a cache with the `cl100k_base`
+vocabulary available. [tiktoken-go cache documentation](https://github.com/pkoukk/tiktoken-go#bpe-loader)
+
 ## Models
 
 The gateway owns the catalog; this service does not keep a second list. Ask it:
