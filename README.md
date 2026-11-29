@@ -47,22 +47,39 @@ CGO_ENABLED=0 go build -o aid ./cmd/aid
 
 ### Verify fallback to a local Engine
 
-Run the deterministic test with a pair of local HTTP fixtures:
+Use the Go version in `go.mod` with CGO enabled for the race detector. If
+`go mod download` cannot find the pinned Lux modules on the default proxy,
+use a fallback proxy with the existing checksums in `go.sum`.
+
+```bash
+export GOPROXY='https://proxy.golang.org|https://goproxy.cn|direct'
+go mod download
+```
+
+Run the deterministic test with a pair of local HTTP fixtures.
 
 ```bash
 go test -race ./controllers -run '^TestEngineStreamsAfterPrimary503$' -count=1 -v
 ```
 
-For a live smoke test, start [Hanzo Engine](https://github.com/hanzoai/engine)
-on port `1234` with its default model set to Zen Nano:
+The live smoke test needs both the CLI and Engine binaries.
+[Hanzo CLI](https://github.com/hanzoai/cli) · [Hanzo Engine](https://github.com/hanzoai/engine)
+
+Put `hanzo-engine` on `PATH` or point `HANZO_ENGINE_BIN` at the binary. Serve
+Zen Nano on loopback under the model ID that AI uses for fallback.
 
 ```bash
-hanzo engine serve zenlm/zen-nano-0.6b
+hanzo engine serve zen-nano -- --host 127.0.0.1 --port 1234 --no-advertise \
+  --served-model-name default --max-tokens 64 --enable-thinking false
 ```
 
-Once Engine is listening, run the same fallback scenario against the live
-backend. Use the Engine origin without `/v1`. AI adds the API prefix and sends
-the `default` model ID. The test assumes an Engine listener with no API key.
+Use `--cpu` on a CPU-only runner. If Engine cannot fetch the model from
+Hugging Face, download the snapshot and pass its directory in place of
+`zen-nano`. [Zen Nano snapshot](https://huggingface.co/zenlm/zen-nano-0.6b)
+
+Once `curl -fsS http://127.0.0.1:1234/v1/models` lists `default`, run the
+smoke test. Use the Engine origin without `/v1`. The test expects an
+Engine listener without API key authentication.
 
 ```bash
 HANZO_ENGINE_SMOKE_URL=http://127.0.0.1:1234 \
