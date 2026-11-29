@@ -641,14 +641,16 @@ func TestAPlacedOrgsZapWriteAtAnyPathGoesThroughTheRouter(t *testing.T) {
 	placementStore(t)
 	setPlacement(t, "acme", `{"mode":"private","endpoints":["http://10.1.2.3:8000"]}`)
 	auth := authtest.Bearer(t, alice)
-	for _, path := range []string{"/v1/embeddings/x", "/v1/rerank/x", "/v1/images/edits", "/v1/audio/speech/x", "/v1/videos/generations/x", "/v1/completions", "/v1/chat"} {
-		var seen *http.Request
-		router := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { seen = r; w.WriteHeader(http.StatusForbidden) })
-		if _, err := gateway(router)(context.Background(), "gw", zapRequest(t, "POST", path, map[string]string{"Authorization": auth}, `{"model":"x"}`)); err != nil {
-			t.Fatal(err)
-		}
-		if seen == nil {
-			t.Errorf("POST %s from a private org was served by a fast handler", path)
+	for _, method := range []string{"POST", "GET", "HEAD", "OPTIONS", "PUT"} {
+		for _, path := range []string{"/v1/chat/completions", "/v1/embeddings", "/v1/embeddings/x", "/v1/rerank", "/v1/rerank/x", "/v1/images/generations", "/v1/images/edits", "/v1/audio/speech/x", "/v1/videos/generations/x", "/v1/completions", "/v1/chat"} {
+			var seen *http.Request
+			router := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { seen = r; w.WriteHeader(http.StatusForbidden) })
+			if _, err := gateway(router)(context.Background(), "gw", zapRequest(t, method, path, map[string]string{"Authorization": auth}, `{"model":"x"}`)); err != nil {
+				t.Fatal(err)
+			}
+			if seen == nil {
+				t.Errorf("%s %s from a private org was served by a fast handler", method, path)
+			}
 		}
 	}
 }

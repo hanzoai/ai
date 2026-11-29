@@ -32,7 +32,7 @@ var sendsContent = map[string]bool{
 	"AudioSpeech": true, "AudioTranscriptions": true, "AudioTranscript": true, "AudioMedia": true,
 	"RagEmbed": true, "IngestDocs": true, "RagQuery": true, "RagQueryMultiple": true,
 	"SearchDocs": true, "IndexDocs": true,
-	"MemoryRemember": true, "MemorySearch": true, "MemoryUpdate": true,
+	"MemoryRemember": true, "MemorySearch": true, "MemoryRecall": true, "MemoryUpdate": true,
 }
 
 func TestEveryInferenceRouteIsPlaced(t *testing.T) {

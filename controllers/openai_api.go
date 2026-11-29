@@ -2067,7 +2067,7 @@ func (c *ApiController) chatCompletions(from caller, to *sink) {
 			"",
 			r.task,
 		)
-	} else if routed, task, ok := resolveAutoModel(request.Model, orgId, routingUser, requestId, principal, &request, c.sloFromHeaders()); ok {
+	} else if routed, task, ok := resolveAutoModel(request.Model, orgId, routingUser, requestId, principal, &request, c.sloFromHeaders(), sideCloud(c.Context(), orgId)); ok {
 		request.Model = routed
 		routedTask, routingRecorded = task, true
 		c.SetHeader(RoutedModelHeader, routed)

@@ -145,6 +145,7 @@ var chatAliases = map[string]bool{"/v1/chat": true, "/v1/completions": true}
 var memoryPaths = map[string]bool{
 	"/v1/ai/memory/remember": true,
 	"/v1/ai/memory/search":   true,
+	"/v1/ai/memory/recall":   true, // with ?q=, a search
 	"/v1/ai/memory/update":   true,
 }
 
@@ -505,7 +506,7 @@ func (e errPlaced) Error() string { return e.msg }
 // placedSend re-holds a send of model to the policy as it reads now: a grant revoked
 // while the call was in flight refuses the next attempt. nil in cloud and for a
 // request no placement filter saw.
-func placedSend(ctx context.Context, model string, ts []placement.Target) error {
+func placedSend(ctx context.Context, model string, places func() []placement.Target) error {
 	p, ok := placingOf(ctx)
 	if !ok {
 		return nil
@@ -517,6 +518,7 @@ func placedSend(ctx context.Context, model string, ts []placement.Target) error 
 	if pol.Mode == placement.Cloud {
 		return nil
 	}
+	ts := places() // resolved only outside cloud: a cloud call pays for no route read
 	if _, v := admit(pol, p.ask(pol), ts); !v.Allowed || len(ts) == 0 {
 		log.Warn("placement: %s refused at send for %s (%s)", model, p.org, v.Reason)
 		return errPlaced{model + " is no longer admitted by this organization's " + string(pol.Mode) + " placement"}
@@ -529,11 +531,13 @@ func (f *modelFamily) placed(ctx context.Context, model string) error {
 	if _, ok := placingOf(ctx); !ok {
 		return nil
 	}
-	ts, err := familyTargets(ctx, f, model)
-	if err != nil {
-		ts = nil
-	}
-	return placedSend(ctx, model, ts)
+	return placedSend(ctx, model, func() []placement.Target {
+		ts, err := familyTargets(ctx, f, model)
+		if err != nil {
+			return nil
+		}
+		return ts
+	})
 }
 
 // placedRow is placedSend for one attempt of a route-row cascade at candidate c.
@@ -544,13 +548,15 @@ func placedRow(ctx context.Context, org string, c candidate) error {
 	if f := familyNamed(c.provider); f != nil {
 		// A family a cascade dials itself (the OpenRouter tail) is held at its own
 		// places, as its dispatch would hold it.
-		ts, err := familyTargets(ctx, f, c.upstream)
-		if err != nil {
-			ts = nil
-		}
-		return placedSend(ctx, c.provider, ts)
+		return placedSend(ctx, c.provider, func() []placement.Target {
+			ts, err := familyTargets(ctx, f, c.upstream)
+			if err != nil {
+				return nil
+			}
+			return ts
+		})
 	}
-	return placedSend(ctx, c.provider, []placement.Target{rowTarget(org, c.provider)})
+	return placedSend(ctx, c.provider, func() []placement.Target { return []placement.Target{rowTarget(org, c.provider)} })
 }
 
 // standInsPlaced reports whether a model may be asked in another's place: in cloud only.
