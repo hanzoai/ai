@@ -47,12 +47,16 @@ CGO_ENABLED=0 go build -o aid ./cmd/aid
 
 ### Verify fallback to a local Engine
 
-Use the Go version in `go.mod` with CGO enabled for the race detector. If
-`go mod download` cannot find the pinned Lux modules on the default proxy,
-use a fallback proxy with the existing checksums in `go.sum`.
+Use the Go version in `go.mod` with CGO enabled for the race detector. Use
+the official Go proxy, which falls back to direct repository access on HTTP
+404 or 410. The `GONOSUMDB` setting excludes Lux and Zap module paths from
+the public checksum database while keeping verification against `go.sum`.
+If the proxy does not have a pinned version, direct downloads require access
+to the module's Git repository.
 
 ```bash
-export GOPROXY='https://proxy.golang.org|https://goproxy.cn|direct'
+export GOPROXY='https://proxy.golang.org,direct'
+export GONOSUMDB='github.com/luxfi/*,github.com/zap-proto/*'
 go mod download
 ```
 
@@ -62,24 +66,21 @@ Run the deterministic test with a pair of local HTTP fixtures.
 go test -race ./controllers -run '^TestEngineStreamsAfterPrimary503$' -count=1 -v
 ```
 
-The live smoke test needs both the CLI and Engine binaries.
-[Hanzo CLI](https://github.com/hanzoai/cli) · [Hanzo Engine](https://github.com/hanzoai/engine)
-
-Put `hanzo-engine` on `PATH` or point `HANZO_ENGINE_BIN` at the binary. Serve
-Zen Nano on loopback under the model ID that AI uses for fallback.
+With the npm-installed Hanzo CLI and Engine, serve Zen Nano on loopback.
+[Hanzo Private AI guide](https://docs.hanzo.ai/docs/guides/private-ai)
 
 ```bash
-hanzo engine serve zen-nano -- --host 127.0.0.1 --port 1234 --no-advertise \
-  --served-model-name default --max-tokens 64 --enable-thinking false
+hanzo engine serve zen-nano -- --serve-ip 127.0.0.1 -p 1234
 ```
 
 Use `--cpu` on a CPU-only runner. If Engine cannot fetch the model from
 Hugging Face, download the snapshot and pass its directory in place of
 `zen-nano`. [Zen Nano snapshot](https://huggingface.co/zenlm/zen-nano-0.6b)
 
-Once `curl -fsS http://127.0.0.1:1234/v1/models` lists `default`, run the
-smoke test. Use the Engine origin without `/v1`. The test expects an
-Engine listener without API key authentication.
+Check the listener with `curl -fsS http://127.0.0.1:1234/v1/models`. The
+smoke test sends requests for the `default` model and requires an Engine
+listener that accepts that model ID without API key authentication. Use
+the Engine origin without `/v1`.
 
 ```bash
 HANZO_ENGINE_SMOKE_URL=http://127.0.0.1:1234 \
