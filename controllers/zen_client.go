@@ -1620,6 +1620,12 @@ func (c *ApiController) pipeToFamily(fam *modelFamily, apiPath, dialect, model s
 		c.zenError(dialect, err.Error(), http.StatusServiceUnavailable)
 		return done()
 	}
+	// Placement (placement.go), held again at the send: a grant revoked while the
+	// call was in flight refuses it here, and no other provider is asked instead.
+	if err := fam.placed(ctx, model); err != nil {
+		c.zenError(dialect, err.Error(), http.StatusForbidden)
+		return done()
+	}
 	// Forward the model ai RESOLVED, not the caller's raw model id. An
 	// `auto`/`zen-router` request rewrote request.Model to a concrete family SKU, but
 	// the raw body still carries "model":"auto" — and the family serves by the body's
@@ -1951,6 +1957,11 @@ func (c *ApiController) pipeToFamily(fam *modelFamily, apiPath, dialect, model s
 		// round trips of the caller's time to be told three times that a chat model
 		// does not embed.
 		if apiPath == "embeddings" {
+			return nil, spare{}
+		}
+		// Outside cloud placement no model stands in for another: the receipt
+		// admitted the one asked, and a local outage is a refusal, not a fallback.
+		if !standInsPlaced(ctx) {
 			return nil, spare{}
 		}
 		tried := 0
@@ -3205,6 +3216,9 @@ func recordFamilyUsage(w whence, fam *modelFamily, model, requested string, prov
 		if status == "success" {
 			fam.answered(model, sv)
 		}
+	}
+	if status == "success" {
+		servedPlaced(w.ctx, fam, model, sv)
 	}
 	hold.settleNano(nano)
 	if authUser == nil {

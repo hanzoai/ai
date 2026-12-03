@@ -246,6 +246,16 @@ func ResolveStore(owner, requested, def string) (string, error) {
 }
 
 func getSearchClient() (meilisearch.ServiceManager, error) {
+	apiKey := resolveSecretName("searchApiKey")
+	if apiKey == "" {
+		apiKey = os.Getenv("SEARCH_API_KEY")
+	}
+	client := meilisearch.New(searchEndpoint(), meilisearch.WithAPIKey(apiKey))
+	return client, nil
+}
+
+// searchEndpoint is the address of Hanzo Search, the keyword half of the index.
+func searchEndpoint() string {
 	host := conf.GetConfigString("searchHost")
 	if host == "" {
 		host = os.Getenv("SEARCH_HOST")
@@ -257,16 +267,18 @@ func getSearchClient() (meilisearch.ServiceManager, error) {
 	if port == "" {
 		port = "7700"
 	}
-	apiKey := resolveSecretName("searchApiKey")
-	if apiKey == "" {
-		apiKey = os.Getenv("SEARCH_API_KEY")
+	if strings.HasPrefix(host, "http") {
+		return host
 	}
-	url := host
-	if !strings.HasPrefix(host, "http") {
-		url = fmt.Sprintf("http://%s:%s", host, port)
-	}
-	client := meilisearch.New(url, meilisearch.WithAPIKey(apiKey))
-	return client, nil
+	return fmt.Sprintf("http://%s:%s", host, port)
+}
+
+// IndexEndpoints are the addresses an org's documents are written to and searched
+// at: Hanzo Search (keyword) and Hanzo Vector (semantic). Placement holds them as
+// hops of every retrieval call.
+func IndexEndpoints() (search, vector string) {
+	vector, _ = getVectorEndpoint()
+	return searchEndpoint(), vector
 }
 
 func getVectorEndpoint() (string, string) {

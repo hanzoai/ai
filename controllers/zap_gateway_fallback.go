@@ -70,6 +70,23 @@ import (
 // ONE caller with nothing to fall back to: RouterConfigBridge already runs inside
 // routers.App, so replaying there would re-enter itself forever.
 func serveGatewayViaRouter(ctx context.Context, router http.Handler, method, path, query, auth string, body []byte) (*zap.Message, bool, error) {
+	return serveViaRouter(ctx, router, method, path, query, auth, body, nil)
+}
+
+// servePlacedViaRouter is serveGatewayViaRouter for a call placement holds: the
+// request carries the headers placement and the acting org are read from, so the
+// router decides it as it would the same request over HTTP.
+func servePlacedViaRouter(ctx context.Context, router http.Handler, method, path, query, auth string, body []byte) (*zap.Message, bool, error) {
+	carry := map[string]string{}
+	for _, h := range []string{"X-Org-Id", PlacementHeader, DataClassHeader, "X-Request-Id"} {
+		if v := gatewayHeader(ctx, h); v != "" {
+			carry[h] = v
+		}
+	}
+	return serveViaRouter(ctx, router, method, path, query, auth, body, carry)
+}
+
+func serveViaRouter(ctx context.Context, router http.Handler, method, path, query, auth string, body []byte, carry map[string]string) (*zap.Message, bool, error) {
 	if router == nil {
 		return nil, false, nil
 	}
@@ -88,6 +105,9 @@ func serveGatewayViaRouter(ctx context.Context, router http.Handler, method, pat
 		req.Header.Set("Content-Type", "application/json")
 	}
 	req.Header.Set("Accept", "application/json")
+	for k, v := range carry {
+		req.Header.Set(k, v)
+	}
 
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)

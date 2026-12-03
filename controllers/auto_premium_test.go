@@ -50,7 +50,7 @@ func TestAutoPicksAPremiumModelOnlyWhenTheOrgAllowsIt(t *testing.T) {
 		t.Fatalf("fixture classes: opus %q zen5 %q", ClassOf("anthropic/claude-opus-4.7"), ClassOf("zen5"))
 	}
 	resolve := func(prompt string) string {
-		got, _, ok := resolveAutoModel("auto", "acme", "", "", nil, chatReq("auto", prompt), router.Slo{})
+		got, _, ok := resolveAutoModel("auto", "acme", "", "", nil, chatReq("auto", prompt), router.Slo{}, true)
 		if !ok {
 			t.Fatalf("resolveAutoModel(%q) not ok", prompt)
 		}

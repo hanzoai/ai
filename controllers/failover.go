@@ -199,6 +199,10 @@ func (a ask) call(c candidate) (*model.ModelResult, *object.Provider, error) {
 			r.Reset()
 		}
 		var e error
+		// Placement, held at each attempt: a grant revoked mid-cascade is not dialled.
+		if e = placedRow(a.context(), a.org, c); e != nil {
+			return e
+		}
 		res, row, e = callProvider(a.org, rowFor(a.primary, c), c, a.question, a.writer, a.history, a.knowledge, a.lang)
 		if e != nil && isTransientError(e) {
 			log.Warn("retry: provider=%s is busy (%v) — holding the request rather than bouncing it to the client", c.provider, e)

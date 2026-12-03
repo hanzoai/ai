@@ -251,6 +251,10 @@ func internalServiceToken() string {
 // (judge off) it costs a single atomic load and returns.
 func judgeRoutedResponse(userAgent, org, requestId, country, model, task, prompt, response string) {
 	cfg := judgeCfg.Load()
+	// An org outside cloud placement shows its content to no judge (placement.go).
+	if !orgCloud(org) {
+		return
+	}
 	if !shouldJudge(cfg, userAgent, org, requestId, country, prompt, response, rand.Float64()) {
 		return
 	}

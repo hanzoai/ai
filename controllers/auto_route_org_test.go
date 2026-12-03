@@ -80,7 +80,7 @@ func TestAutoRoutingPrecedenceMatrix(t *testing.T) {
 			}
 
 			// "please refactor this function" classifies to code → glm-5.2.
-			got, _, ok := resolveAutoModel("auto", org, "", "", nil, chatReq("auto", "please refactor this function"), router.Slo{})
+			got, _, ok := resolveAutoModel("auto", org, "", "", nil, chatReq("auto", "please refactor this function"), router.Slo{}, true)
 			if ok != tc.wantRouted {
 				t.Fatalf("resolveAutoModel routed=%v, want %v", ok, tc.wantRouted)
 			}
@@ -108,7 +108,7 @@ func TestAutoRoutingOrgEnabledNeedsConfig(t *testing.T) {
 	globalModelConfig = emptyRouterConfig()
 	orgAutoRoutingLookup = func(string) string { return object.AutoRoutingEnabled }
 
-	if _, _, ok := resolveAutoModel("auto", "acme", "", "", nil, chatReq("auto", "hi"), router.Slo{}); ok {
+	if _, _, ok := resolveAutoModel("auto", "acme", "", "", nil, chatReq("auto", "hi"), router.Slo{}, true); ok {
 		t.Error("resolveAutoModel routed with org-enabled but empty router config, want not-routed")
 	}
 }

@@ -186,7 +186,9 @@ func routable(id string, allow map[string]bool) bool {
 // which holds the request context (and thus the edge geo headers) — can fold the
 // region's task-mix into the live-traffic globe without geo ever entering this
 // routing logic. task is "" whenever ok is false.
-func resolveAutoModel(requested, orgId, userId, requestId string, authUser *iam.User, req *openai.ChatCompletionRequest, slo router.Slo) (string, string, bool) {
+// engine is whether the learned router engine may be shown the prompt: false for
+// a call placement holds outside cloud (sideCloud), which is routed by rules alone.
+func resolveAutoModel(requested, orgId, userId, requestId string, authUser *iam.User, req *openai.ChatCompletionRequest, slo router.Slo, engine bool) (string, string, bool) {
 	if !isAutoModel(requested) {
 		return "", "", false
 	}
@@ -252,6 +254,11 @@ func resolveAutoModel(requested, orgId, userId, requestId string, authUser *iam.
 	rp := router.RoutingPolicy{
 		Strategy:  effectiveRouterStrategy(orgId),
 		Overrides: effectiveRouterOverrides(orgId),
+	}
+	// The learned engine is shown the prompt: an org outside cloud placement is
+	// routed by the rules alone (placement.go), never by a hop its policy did not list.
+	if client.Endpoint != "" && (!engine || !orgCloud(orgId)) {
+		client.Endpoint = ""
 	}
 	dec := client.RouteDecisionFor(context.Background(), rreq, slo, rp)
 	if dec.Model == "" {
@@ -584,7 +591,7 @@ func (c *ApiController) RouteAuto() {
 		return
 	}
 	requestId := uuid.NewString()
-	routed, task, ok := resolveAutoModel(request.Model, c.GetOrg(), c.routingUserId(), requestId, c.principalUser(), &request, c.sloFromHeaders())
+	routed, task, ok := resolveAutoModel(request.Model, c.GetOrg(), c.routingUserId(), requestId, c.principalUser(), &request, c.sloFromHeaders(), sideCloud(c.Context(), c.GetOrg()))
 	if !ok {
 		return
 	}
