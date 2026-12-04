@@ -50,7 +50,6 @@ require (
 	github.com/hanzoai/go-openrouter v1.0.0
 	github.com/hanzoai/pdf v1.2.0
 	github.com/hanzoai/search-go v0.36.0
-	github.com/hanzoai/tasks v1.52.9
 	github.com/hanzoai/thinking v0.1.1
 	github.com/hanzoai/voice v0.1.1
 	github.com/hanzokv/go/v9 v9.22.0
@@ -100,6 +99,7 @@ require (
 	hanzo.ai/money v0.2.6
 	hanzo.ai/outbound v1.0.1
 	hanzo.ai/sqlite v0.5.12
+	hanzo.ai/tasks v1.53.13
 	hanzo.ai/types v0.1.2
 	k8s.io/api v0.36.2
 	k8s.io/apimachinery v0.36.2
