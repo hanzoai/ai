@@ -6,9 +6,9 @@ import (
 	"encoding/json"
 	"testing"
 
-	iam "github.com/hanzoai/ai/internal/iam"
+	iam "hanzo.ai/ai/internal/iam"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 // A store is added, listed, read, renamed and removed through its handlers.

@@ -21,8 +21,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/ai/address"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/ai/address"
+	"zap-proto.io/zip"
 )
 
 // askPublicly serves one POST /v1/chat/public through the real mounted router, stamped

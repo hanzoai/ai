@@ -20,7 +20,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/hanzoai/dbx"
+	"hanzo.ai/dbx"
 	_ "github.com/jackc/pgx/v5/stdlib" // pgx: the driver the host runs hanzo-sql on
 )
 

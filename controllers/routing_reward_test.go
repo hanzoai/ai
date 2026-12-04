@@ -24,10 +24,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/ai/internal/authtest"
-	iam "github.com/hanzoai/ai/internal/iam"
+	"hanzo.ai/ai/internal/authtest"
+	iam "hanzo.ai/ai/internal/iam"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 //go:fix inline

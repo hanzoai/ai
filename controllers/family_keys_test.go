@@ -28,7 +28,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 // accounts is a vendor that answers each request by the key it carries, and

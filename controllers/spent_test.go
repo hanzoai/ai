@@ -17,7 +17,7 @@ package controllers
 import (
 	"testing"
 
-	"github.com/hanzoai/ai/model"
+	"hanzo.ai/ai/model"
 )
 
 const spentModel = "gpt-4o"

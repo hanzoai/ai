@@ -20,7 +20,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/hanzoai/ai/model"
+	"hanzo.ai/ai/model"
 )
 
 // Compile-time proof that every Message slice-of-struct column satisfies the

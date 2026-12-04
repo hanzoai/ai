@@ -18,7 +18,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 // TestStreamCaptureUsageCapturesTokens is the #1 P0 assertion: a streaming

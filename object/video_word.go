@@ -18,8 +18,8 @@ import (
 	"fmt"
 	"unicode"
 
-	"github.com/hanzoai/ai/i18n"
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/i18n"
+	"hanzo.ai/ai/util"
 	"github.com/wangbin/jiebago"
 )
 

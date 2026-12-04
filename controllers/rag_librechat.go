@@ -35,7 +35,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/hanzoai/ai/txt"
+	"hanzo.ai/ai/txt"
 )
 
 // isKnownType reports whether the filename's extension is a parser-supported

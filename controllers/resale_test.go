@@ -17,7 +17,7 @@ package controllers
 import (
 	"testing"
 
-	"github.com/hanzoai/decimal"
+	"hanzo.ai/decimal"
 )
 
 // A stated cost of zero or less never credits the caller: a variable SKU bills its

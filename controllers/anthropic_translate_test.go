@@ -19,7 +19,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/ai/model"
+	"hanzo.ai/ai/model"
 	openai "github.com/hanzoai/go-openai"
 )
 

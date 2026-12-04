@@ -54,7 +54,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 // sealProviderSecret is the ONE seal path shared by the BYOK (AddAIConnection) and

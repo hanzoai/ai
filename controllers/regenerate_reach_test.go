@@ -19,9 +19,9 @@ import (
 	"strings"
 	"testing"
 
-	iam "github.com/hanzoai/ai/internal/iam"
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/util"
+	iam "hanzo.ai/ai/internal/iam"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/util"
 )
 
 // Regenerating a turn deletes the two messages it replaces. It found them with a

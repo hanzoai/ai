@@ -21,7 +21,7 @@ import (
 	"math"
 	"net"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // How a test in this package gets a controller. One way.

@@ -21,9 +21,9 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
-	"github.com/hanzoai/ai/cluster"
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/cluster"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/util"
 )
 
 // finetune.go is the `/v1/ai/finetune/*` broker surface — the ONE API the console's

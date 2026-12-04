@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	iam "github.com/hanzoai/ai/internal/iam"
-	"github.com/hanzoai/ai/object"
+	iam "hanzo.ai/ai/internal/iam"
+	"hanzo.ai/ai/object"
 )
 
 // An application's namespace is where its manifest is applied, and a manifest

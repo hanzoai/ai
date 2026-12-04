@@ -27,11 +27,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/decimal"
+	"hanzo.ai/decimal"
 
-	iam "github.com/hanzoai/ai/internal/iam"
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/proxy"
+	iam "hanzo.ai/ai/internal/iam"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/proxy"
 )
 
 // The route these tests call: the caller names the SKU, the upstream is sent the id

@@ -27,11 +27,11 @@ package controllers
 import (
 	"net/http"
 
-	"github.com/hanzoai/ai/log"
-	"github.com/hanzoai/authz"
+	"hanzo.ai/ai/log"
+	"hanzo.ai/authz"
 	"github.com/luxfi/zap/forward"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 // InitForwardBridge registers the canonical HTTP-over-ZAP terminal on the

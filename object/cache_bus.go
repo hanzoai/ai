@@ -34,7 +34,7 @@ import (
 
 	kv "github.com/hanzokv/go/v9"
 
-	"github.com/hanzoai/ai/log"
+	"hanzo.ai/ai/log"
 )
 
 // cacheBusChannel is the single fan-out channel; the payload names the cache to

@@ -18,7 +18,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/hanzoai/ai/stt"
+	"hanzo.ai/ai/stt"
 )
 
 // TestTimingsOfReadsEitherSpelling: the OpenAI SDKs bracket a multipart array

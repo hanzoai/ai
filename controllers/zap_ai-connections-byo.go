@@ -57,7 +57,7 @@ import (
 
 	"github.com/luxfi/zap"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 // connGetProvider is the org-connection read seam. It defaults to object.GetProvider

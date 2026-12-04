@@ -15,7 +15,7 @@
 package routers
 
 import (
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // InstallFilters puts the request chain in front of every route, in this order.

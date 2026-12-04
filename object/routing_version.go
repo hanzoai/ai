@@ -19,8 +19,8 @@ import (
 	"encoding/hex"
 	"fmt"
 
-	"github.com/hanzoai/ai/util"
-	"github.com/hanzoai/dbx"
+	"hanzo.ai/ai/util"
+	"hanzo.ai/dbx"
 )
 
 // RoutingVersion is one applied edit of a model family's routing catalog: the

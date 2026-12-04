@@ -22,7 +22,7 @@ import (
 
 	"github.com/luxfi/zap"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 // These pin the reason the fallback exists: the ad-hoc MsgType 200 registry

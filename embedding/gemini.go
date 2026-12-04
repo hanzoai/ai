@@ -18,8 +18,8 @@ package embedding
 import (
 	"context"
 
-	"github.com/hanzoai/ai/internal/gemini"
-	"github.com/hanzoai/ai/proxy"
+	"hanzo.ai/ai/internal/gemini"
+	"hanzo.ai/ai/proxy"
 )
 
 type GeminiEmbeddingProvider struct {

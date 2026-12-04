@@ -22,7 +22,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/util"
 )
 
 var organization = "hanzo"

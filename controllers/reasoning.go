@@ -20,7 +20,7 @@ import (
 	"encoding/json"
 	"io"
 
-	"github.com/hanzoai/ai/model"
+	"hanzo.ai/ai/model"
 )
 
 // Relay-side wrappers over the shared reasoning normalizer (package model). They

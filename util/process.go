@@ -23,7 +23,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/hanzoai/ai/log"
+	"hanzo.ai/ai/log"
 )
 
 func getPidByPort(port int) (int, error) {

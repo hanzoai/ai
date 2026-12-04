@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 // orSKU is the shape of an OpenRouter id: a vendor, a slash, and the vendor's name

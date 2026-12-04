@@ -54,8 +54,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/ai/conf"
-	"github.com/hanzoai/ai/log"
+	"hanzo.ai/ai/conf"
+	"hanzo.ai/ai/log"
 )
 
 // SecretStore is the in-process KMS seam: the read/write subset of

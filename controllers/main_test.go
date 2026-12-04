@@ -7,7 +7,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 // The paid lane is on for this package's tests, which exercise it, and every request

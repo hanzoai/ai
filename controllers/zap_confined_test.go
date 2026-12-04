@@ -26,7 +26,7 @@ import (
 	"github.com/golang-jwt/jwt/v4"
 	"github.com/luxfi/zap"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 // tokenScoped mints a token naming scope. Its signature is nobody's: the host

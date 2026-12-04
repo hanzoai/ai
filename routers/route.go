@@ -20,9 +20,9 @@ import (
 	"reflect"
 	"strings"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/ai/controllers"
+	"hanzo.ai/ai/controllers"
 )
 
 // How a path becomes a handler. One function, and this is the only one.

@@ -18,9 +18,9 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/hanzoai/ai/scan"
-	"github.com/hanzoai/ai/util"
-	"github.com/hanzoai/dbx"
+	"hanzo.ai/ai/scan"
+	"hanzo.ai/ai/util"
+	"hanzo.ai/dbx"
 )
 
 // ScanResult represents the result of a scan operation

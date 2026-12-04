@@ -36,12 +36,12 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	iam "github.com/hanzoai/ai/internal/iam"
-	"github.com/hanzoai/ai/log"
+	iam "hanzo.ai/ai/internal/iam"
+	"hanzo.ai/ai/log"
 	"github.com/luxfi/zap"
 
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/upstream"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/upstream"
 )
 
 // ── Group self-registration ───────────────────────────────────────────────

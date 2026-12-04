@@ -50,8 +50,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/decimal"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/decimal"
 )
 
 // openrouterFam is the OpenRouter catalog. Its address is configuration

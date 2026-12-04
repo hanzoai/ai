@@ -40,15 +40,15 @@ import (
 	"github.com/klauspost/compress/zlib"
 	"github.com/klauspost/compress/zstd"
 	"github.com/valyala/fasthttp"
-	fiber "github.com/zap-proto/fiber/v3"
-	"github.com/zap-proto/zip"
+	fiber "zap-proto.io/fiber/v3"
+	"zap-proto.io/zip"
 
-	iam "github.com/hanzoai/ai/internal/iam"
+	iam "hanzo.ai/ai/internal/iam"
 
-	"github.com/hanzoai/ai/conf"
-	"github.com/hanzoai/ai/log"
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/upstream"
+	"hanzo.ai/ai/conf"
+	"hanzo.ai/ai/log"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/upstream"
 )
 
 // POST /v1/decisions is Hanzo Decision's public API, on the Decisions API wire: a

@@ -22,9 +22,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/util"
 
-	"github.com/hanzoai/ai/model"
+	"hanzo.ai/ai/model"
 	"github.com/openai/openai-go/v2"
 )
 

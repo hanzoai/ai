@@ -19,7 +19,7 @@ import (
 	"encoding/json"
 	"mime/multipart"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 // UpdateTreeFile

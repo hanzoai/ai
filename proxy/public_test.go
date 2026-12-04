@@ -9,7 +9,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/hanzoai/outbound"
+	"hanzo.ai/outbound"
 )
 
 // The client a tenant's address is fetched with is outbound's: a server on this

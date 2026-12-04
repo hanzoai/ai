@@ -30,7 +30,7 @@ import (
 
 	"github.com/luxfi/zap"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 const zapConnRawKey = "sk-raw-native-zap-must-never-persist-0987654321"

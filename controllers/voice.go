@@ -22,8 +22,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/hanzoai/ai/conf"
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/conf"
+	"hanzo.ai/ai/object"
 	"github.com/hanzoai/voice"
 )
 

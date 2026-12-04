@@ -18,8 +18,8 @@ package controllers
 import (
 	"encoding/json"
 
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/util"
 )
 
 // GetGlobalFiles

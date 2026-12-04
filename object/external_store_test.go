@@ -19,7 +19,7 @@ package object_test
 import (
 	"testing"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 // requireStore skips the calling test when there is no seeded database.

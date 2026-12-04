@@ -18,7 +18,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/util"
 )
 
 // RegisterServedModel writes the Provider + ModelRoute that make a served fine-tune

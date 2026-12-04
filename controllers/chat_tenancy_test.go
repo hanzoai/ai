@@ -21,11 +21,11 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/hanzoai/ai/internal/authtest"
-	iam "github.com/hanzoai/ai/internal/iam"
+	"hanzo.ai/ai/internal/authtest"
+	iam "hanzo.ai/ai/internal/iam"
 
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/util"
 )
 
 // chatPlane stands up an in-memory chat plane and returns a reader for a chat under

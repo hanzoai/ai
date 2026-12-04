@@ -20,8 +20,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/ai/address"
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/address"
+	"hanzo.ai/ai/object"
 )
 
 // shared stands in for the host's store: counts every limiter instance reads, so a

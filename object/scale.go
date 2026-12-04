@@ -17,8 +17,8 @@ package object
 import (
 	"fmt"
 
-	"github.com/hanzoai/ai/util"
-	"github.com/hanzoai/dbx"
+	"hanzo.ai/ai/util"
+	"hanzo.ai/dbx"
 )
 
 // Scale state values for visibility (which scales are included in public lists).

@@ -19,7 +19,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // A resource that does not say what it holds publishes an untyped bag.

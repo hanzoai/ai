@@ -18,9 +18,9 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/hanzoai/ai/log"
-	scanpkg "github.com/hanzoai/ai/scan"
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/log"
+	scanpkg "hanzo.ai/ai/scan"
+	"hanzo.ai/ai/util"
 	"github.com/robfig/cron/v3"
 )
 

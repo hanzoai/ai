@@ -23,8 +23,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/ai/conf"
-	"github.com/hanzoai/ai/log"
+	"hanzo.ai/ai/conf"
+	"hanzo.ai/ai/log"
 )
 
 const (

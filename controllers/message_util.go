@@ -22,8 +22,8 @@ import (
 	"path/filepath"
 	"regexp"
 
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/txt"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/txt"
 )
 
 // noteFailure records a failure on the message and answers the text to tell the

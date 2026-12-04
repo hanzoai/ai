@@ -27,9 +27,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/hanzoai/ai/conf"
-	"github.com/hanzoai/ai/log"
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/conf"
+	"hanzo.ai/ai/log"
+	"hanzo.ai/ai/object"
 )
 
 // ── Router judge — LLM-as-a-judge dense quality rewards ───────────────────────

@@ -23,13 +23,13 @@ import (
 	"strings"
 	"time"
 
-	fiber "github.com/zap-proto/fiber/v3"
+	fiber "zap-proto.io/fiber/v3"
 
-	"github.com/hanzoai/ai/conf"
-	iam "github.com/hanzoai/ai/internal/iam"
-	"github.com/hanzoai/ai/log"
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/conf"
+	iam "hanzo.ai/ai/internal/iam"
+	"hanzo.ai/ai/log"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/util"
 )
 
 // iamTokenCookieName carries the caller's VERIFIED IAM access token (RS256 JWT)

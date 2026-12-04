@@ -21,7 +21,7 @@ import (
 
 	"github.com/luxfi/zap"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 // funcPtr returns the code pointer of a handler so two handler values can be

@@ -28,11 +28,11 @@ import (
 	"testing"
 	"time"
 
-	fiber "github.com/zap-proto/fiber/v3"
-	"github.com/zap-proto/zip"
+	fiber "zap-proto.io/fiber/v3"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/ai/controllers"
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/controllers"
+	"hanzo.ai/ai/object"
 )
 
 // A request naming an alias reaches everything after the filter naming the id the

@@ -24,9 +24,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/ai/log"
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/router"
+	"hanzo.ai/ai/log"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/router"
 	"gopkg.in/yaml.v3"
 )
 

@@ -15,7 +15,7 @@
 package object
 
 import (
-	"github.com/hanzoai/ai/embedding"
+	"hanzo.ai/ai/embedding"
 )
 
 type SearchProvider interface {

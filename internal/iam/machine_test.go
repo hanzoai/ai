@@ -19,7 +19,7 @@ import (
 	"testing"
 
 	"github.com/golang-jwt/jwt/v4"
-	"github.com/hanzoai/account"
+	"hanzo.ai/account"
 )
 
 // TestMachineTokenIsTyped pins the claim shape this reads, because it is the whole

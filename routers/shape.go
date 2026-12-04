@@ -22,7 +22,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/hanzoai/ai/controllers"
+	"hanzo.ai/ai/controllers"
 )
 
 // The envelope told the truth and said nothing.

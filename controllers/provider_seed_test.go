@@ -17,7 +17,7 @@ package controllers
 import (
 	"testing"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 // A model FAMILY is never a seeded provider row, and this is the one rule that

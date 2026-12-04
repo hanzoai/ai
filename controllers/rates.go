@@ -48,9 +48,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/ai/log"
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/decimal"
+	"hanzo.ai/ai/log"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/decimal"
 )
 
 // ensoPrices is what a million tokens of each Enso model the family charges for

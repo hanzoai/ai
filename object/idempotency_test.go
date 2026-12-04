@@ -24,7 +24,7 @@ import (
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
-	"github.com/hanzoai/dbx"
+	"hanzo.ai/dbx"
 	kv "github.com/hanzokv/go/v9"
 )
 

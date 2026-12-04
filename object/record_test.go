@@ -21,7 +21,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/util"
 	"github.com/schollz/progressbar/v3"
 )
 

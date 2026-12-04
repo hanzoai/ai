@@ -5,7 +5,7 @@
 
 package controllers
 
-import "github.com/hanzoai/ai/object"
+import "hanzo.ai/ai/object"
 
 // Read-only view of the LIVE Mean-Field Judge Panel (router_judge_panel.go) for the
 // world.hanzo.ai dashboard. Same class as /v1/ai/router/stats?scope=platform: PUBLIC,

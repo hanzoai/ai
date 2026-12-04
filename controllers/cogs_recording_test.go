@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/hanzoai/ai/object"
-	iam "github.com/hanzoai/ai/internal/iam"
+	"hanzo.ai/ai/object"
+	iam "hanzo.ai/ai/internal/iam"
 )
 
 func TestServingMergesCogsAndCacheTrailers(t *testing.T) {

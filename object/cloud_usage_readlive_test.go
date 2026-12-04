@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/types"
+	"hanzo.ai/types"
 )
 
 // TestCloudUsageOverviewLive exercises the REAL read path (GetCloudUsageOverview)

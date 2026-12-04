@@ -19,10 +19,10 @@ import (
 	"os"
 	"testing"
 
-	"github.com/hanzoai/ai/conf"
-	"github.com/hanzoai/ai/internal/authtest"
-	iam "github.com/hanzoai/ai/internal/iam"
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/conf"
+	"hanzo.ai/ai/internal/authtest"
+	iam "hanzo.ai/ai/internal/iam"
+	"hanzo.ai/ai/object"
 )
 
 // forcePreviewOn deterministically enables preview mode for the duration of a

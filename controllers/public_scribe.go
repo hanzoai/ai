@@ -41,12 +41,12 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/hanzoai/authz"
+	"hanzo.ai/authz"
 
-	"github.com/hanzoai/ai/conf"
-	"github.com/hanzoai/ai/log"
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/stt"
+	"hanzo.ai/ai/conf"
+	"hanzo.ai/ai/log"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/stt"
 )
 
 // publicScribeModel is the transcriber a visitor is served by. Not a choice the

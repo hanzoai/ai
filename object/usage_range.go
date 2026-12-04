@@ -18,8 +18,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/hanzoai/ai/i18n"
-	"github.com/hanzoai/ai/model"
+	"hanzo.ai/ai/i18n"
+	"hanzo.ai/ai/model"
 )
 
 func GetRangeUsages(rangeType string, count int, org string, user string, storeName string, lang string) ([]*Usage, error) {

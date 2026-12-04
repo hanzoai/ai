@@ -20,7 +20,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 // TestResolveModelRoute_Video proves the raw do-ai text-to-video id resolves to

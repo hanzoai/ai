@@ -5,7 +5,7 @@ package controllers
 import (
 	"testing"
 
-	iam "github.com/hanzoai/ai/internal/iam"
+	iam "hanzo.ai/ai/internal/iam"
 )
 
 // The double has to produce a credential the real verification accepts, or every

@@ -19,8 +19,8 @@ import (
 	"reflect"
 	"strings"
 
-	"github.com/hanzoai/ai/log"
-	"github.com/hanzoai/dbx"
+	"hanzo.ai/ai/log"
+	"hanzo.ai/dbx"
 )
 
 var scannerType = reflect.TypeFor[sql.Scanner]()

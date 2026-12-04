@@ -18,7 +18,7 @@ import (
 	"math"
 	"sort"
 
-	"github.com/hanzoai/ai/log"
+	"hanzo.ai/ai/log"
 )
 
 func dot(vec1, vec2 []float32) float32 {

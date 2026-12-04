@@ -28,7 +28,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // What is written before the stream exists is kept, goes out first when it is

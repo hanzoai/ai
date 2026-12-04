@@ -24,7 +24,7 @@ import (
 
 	"github.com/luxfi/zap"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 // The ad-hoc gateway registry (MsgType 200, zap_registry.go) is a SECOND router:

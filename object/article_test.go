@@ -21,8 +21,8 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/hanzoai/ai/proxy"
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/proxy"
+	"hanzo.ai/ai/util"
 )
 
 // TestTranslateArticle drives the real translation path: it reads an article

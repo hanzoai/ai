@@ -23,10 +23,10 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/router"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/router"
 	"github.com/hanzoai/thinking"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // DepthDefault is the router.depth key a request the router decides starts at: the

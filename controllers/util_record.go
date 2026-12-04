@@ -18,9 +18,9 @@ package controllers
 import (
 	"fmt"
 
-	"github.com/hanzoai/ai/i18n"
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/i18n"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/util"
 )
 
 func addRecord(c *ApiController, userName string, requestUri string, lang string) error {

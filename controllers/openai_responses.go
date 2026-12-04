@@ -26,8 +26,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/hanzoai/ai/log"
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/log"
+	"hanzo.ai/ai/object"
 	"github.com/hanzoai/go-openai"
 	"github.com/klauspost/compress/zstd"
 )

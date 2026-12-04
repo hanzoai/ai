@@ -2,7 +2,7 @@
 
 package iam
 
-import "github.com/hanzoai/account"
+import "hanzo.ai/account"
 
 // Payer is THE money address a credential spends from — the one place that turns
 // an authenticated identity into the (org, subject) pair a balance read, a spend

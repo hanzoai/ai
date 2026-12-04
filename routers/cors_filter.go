@@ -21,11 +21,11 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/hanzoai/ai/conf"
-	iam "github.com/hanzoai/ai/internal/iam"
-	"github.com/hanzoai/ai/log"
-	"github.com/hanzoai/ai/object"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/ai/conf"
+	iam "hanzo.ai/ai/internal/iam"
+	"hanzo.ai/ai/log"
+	"hanzo.ai/ai/object"
+	"zap-proto.io/zip"
 )
 
 const (

@@ -16,7 +16,7 @@
 package embedding
 
 import (
-	"github.com/hanzoai/ai/proxy"
+	"hanzo.ai/ai/proxy"
 	"github.com/hanzoai/go-openai"
 )
 

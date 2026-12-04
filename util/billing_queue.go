@@ -22,7 +22,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/ai/log"
+	"hanzo.ai/ai/log"
 )
 
 const (

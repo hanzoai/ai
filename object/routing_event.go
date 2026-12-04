@@ -14,10 +14,10 @@
 package object
 
 import (
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/util"
 
 	"github.com/google/uuid"
-	"github.com/hanzoai/dbx"
+	"hanzo.ai/dbx"
 )
 
 // RoutingEvent is a privacy-preserving record of one `auto`/`zen-router`

@@ -20,7 +20,7 @@ import (
 	"go/token"
 	"testing"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 // TestOwnerIsTheLedgerNamespace shows WHY a chat-plane row's Owner is load-bearing

@@ -14,7 +14,7 @@
 package routers
 
 import (
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // init registers the /v1/ai/finetune/* fine-tuning broker routes. They live in their

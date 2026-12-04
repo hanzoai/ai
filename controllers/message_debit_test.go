@@ -21,8 +21,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/hanzoai/ai/model"
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/model"
+	"hanzo.ai/ai/object"
 )
 
 // debit is one charge the ai module made against the host's money hook.

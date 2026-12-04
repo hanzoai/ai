@@ -25,7 +25,7 @@ import (
 	util2 "github.com/alibabacloud-go/tea-utils/v2/service"
 	"github.com/alibabacloud-go/tea/tea"
 	"github.com/google/uuid"
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/util"
 )
 
 // AlibabaCloudParser implements CloudParser for Alibaba Cloud

@@ -17,8 +17,8 @@ package controllers
 import (
 	"testing"
 
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/router"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/router"
 )
 
 func TestEffectiveRouterStrategy_OrgWinsOverGlobal(t *testing.T) {

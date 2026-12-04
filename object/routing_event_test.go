@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/dbx"
+	"hanzo.ai/dbx"
 )
 
 // TestRoutingEventPersistAndFilter exercises AddRoutingEvent + GetRoutingEvents

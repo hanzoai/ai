@@ -19,8 +19,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/ai/model"
-	"github.com/hanzoai/ai/stt"
+	"hanzo.ai/ai/model"
+	"hanzo.ai/ai/stt"
 	openai "github.com/hanzoai/go-openai"
 )
 

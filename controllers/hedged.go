@@ -18,10 +18,10 @@ import (
 	"context"
 	"io"
 
-	"github.com/hanzoai/ai/hedge"
-	"github.com/hanzoai/ai/log"
-	"github.com/hanzoai/ai/model"
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/hedge"
+	"hanzo.ai/ai/log"
+	"hanzo.ai/ai/model"
+	"hanzo.ai/ai/object"
 )
 
 // fan is how one request may be offered to several providers AT ONCE — the

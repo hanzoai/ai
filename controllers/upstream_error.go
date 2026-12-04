@@ -19,7 +19,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 
 	openai "github.com/hanzoai/go-openai"
 )

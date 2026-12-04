@@ -18,9 +18,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/hanzoai/ai/i18n"
-	"github.com/hanzoai/ai/util"
-	"github.com/hanzoai/dbx"
+	"hanzo.ai/ai/i18n"
+	"hanzo.ai/ai/util"
+	"hanzo.ai/dbx"
 )
 
 type FileStatus string

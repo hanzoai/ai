@@ -23,7 +23,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/util"
 )
 
 type LocalFileSystemStorageProvider struct {

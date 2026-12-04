@@ -42,14 +42,14 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/hanzoai/ai/log"
+	"hanzo.ai/ai/log"
 	openai "github.com/hanzoai/go-openai"
 	"github.com/klauspost/compress/zstd"
 	"github.com/luxfi/zap"
 
-	"github.com/hanzoai/ai/model"
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/model"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/util"
 )
 
 // ── ZAP dispatch tables (group-local, collision-free) ───────────────────

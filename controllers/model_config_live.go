@@ -21,7 +21,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/ai/log"
+	"hanzo.ai/ai/log"
 )
 
 // pricingRetry is how soon a failed refresh is tried again, doubling up to the TTL.

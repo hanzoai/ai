@@ -22,8 +22,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/ai/model"
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/model"
+	"hanzo.ai/ai/object"
 )
 
 // A RACE COSTS N COMPLETIONS AND SETTLES ONE, and the gap between those two

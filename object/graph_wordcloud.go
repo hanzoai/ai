@@ -20,7 +20,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/hanzoai/dbx"
+	"hanzo.ai/dbx"
 )
 
 // Common English stop words to filter out

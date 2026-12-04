@@ -19,10 +19,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/ai/i18n"
-	"github.com/hanzoai/ai/storage"
-	"github.com/hanzoai/ai/util"
-	"github.com/hanzoai/dbx"
+	"hanzo.ai/ai/i18n"
+	"hanzo.ai/ai/storage"
+	"hanzo.ai/ai/util"
+	"hanzo.ai/dbx"
 )
 
 type TreeFile struct {

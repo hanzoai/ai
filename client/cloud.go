@@ -14,7 +14,7 @@
 
 // Package client — canonical client interface for Hanzo Cloud.
 //
-//	import cloud "github.com/hanzoai/ai/client"
+//	import cloud "hanzo.ai/ai/client"
 //	var c cloud.Cloud = cloud.NewClient(cfg)
 
 package client

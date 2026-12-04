@@ -21,9 +21,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/ai/controllers"
-	"github.com/hanzoai/ai/object"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/ai/controllers"
+	"hanzo.ai/ai/object"
+	"zap-proto.io/zip"
 )
 
 // routesAutoTo stands in for the router: `auto` resolves to sku, rewritten into the

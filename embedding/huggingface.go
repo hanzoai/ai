@@ -18,7 +18,7 @@ package embedding
 import (
 	"context"
 
-	"github.com/hanzoai/ai/proxy"
+	"hanzo.ai/ai/proxy"
 	huggingfaceembedder "github.com/henomis/lingoose/embedder/huggingface"
 )
 

@@ -20,7 +20,7 @@ import (
 	"strings"
 	"time"
 
-	iam "github.com/hanzoai/ai/internal/iam"
+	iam "hanzo.ai/ai/internal/iam"
 )
 
 // fastWidth is how many providers a fast request is offered to at once.

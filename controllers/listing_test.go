@@ -15,9 +15,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/decimal"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/decimal"
+	"zap-proto.io/zip"
 )
 
 // vendor is an OpenRouter double whose list a test changes between syncs.

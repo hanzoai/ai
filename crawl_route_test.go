@@ -17,8 +17,8 @@ package ai
 import (
 	"testing"
 
-	"github.com/hanzoai/ai/routers"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/ai/routers"
+	"zap-proto.io/zip"
 )
 
 // WHAT THIS SERVICE SERVES IS THE ROUTE TABLE, and these two ask it directly.

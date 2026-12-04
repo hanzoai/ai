@@ -20,10 +20,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/ai/i18n"
-	"github.com/hanzoai/ai/model"
-	"github.com/hanzoai/authz"
-	"github.com/hanzoai/dbx"
+	"hanzo.ai/ai/i18n"
+	"hanzo.ai/ai/model"
+	"hanzo.ai/authz"
+	"hanzo.ai/dbx"
 )
 
 // GetProviderByProviderKey retrieves a provider using the Provider key

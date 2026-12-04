@@ -5,7 +5,7 @@ package util
 import (
 	"testing"
 
-	iam "github.com/hanzoai/ai/internal/iam"
+	iam "hanzo.ai/ai/internal/iam"
 )
 
 // The rule that decides which org a request acts on, asserted once because it now

@@ -31,9 +31,9 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/hanzoai/ai/controllers"
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/storage"
+	"hanzo.ai/ai/controllers"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/storage"
 )
 
 func TestStorage(t *testing.T) {

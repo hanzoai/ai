@@ -28,7 +28,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 // Reaching an upstream asks two questions, and they are separate questions.

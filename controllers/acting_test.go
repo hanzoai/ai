@@ -8,11 +8,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/account"
+	"hanzo.ai/account"
 	"github.com/luxfi/zap"
 
-	iam "github.com/hanzoai/ai/internal/iam"
-	"github.com/hanzoai/ai/object"
+	iam "hanzo.ai/ai/internal/iam"
+	"hanzo.ai/ai/object"
 )
 
 // The org a request acts in is the signed membership set's answer, by the one rule

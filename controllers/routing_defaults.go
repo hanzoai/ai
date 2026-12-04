@@ -19,7 +19,7 @@ import (
 	"encoding/json"
 	"io"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 // getRoutingEvents is the ledger source, indirected through a var so the export

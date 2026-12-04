@@ -20,7 +20,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 // gatedKnowledgeMethods are this group's native methods that require an

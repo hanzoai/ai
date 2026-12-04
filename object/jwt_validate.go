@@ -23,8 +23,8 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"github.com/hanzoai/ai/conf"
-	iam "github.com/hanzoai/ai/internal/iam"
+	"hanzo.ai/ai/conf"
+	iam "hanzo.ai/ai/internal/iam"
 )
 
 // defaultJWTIssuer is the canonical hanzo.id issuer. cloud-api only honors

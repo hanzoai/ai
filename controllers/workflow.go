@@ -18,7 +18,7 @@ package controllers
 import (
 	"encoding/json"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 // GetGlobalWorkflows

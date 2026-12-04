@@ -22,9 +22,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/ai/internal/authtest"
-	"github.com/hanzoai/ai/internal/iam"
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/internal/authtest"
+	"hanzo.ai/ai/internal/iam"
+	"hanzo.ai/ai/object"
 )
 
 // A PAYING CALLER IS NEVER READ AS FREE.

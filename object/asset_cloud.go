@@ -17,7 +17,7 @@ package object
 import (
 	"fmt"
 
-	"github.com/hanzoai/dbx"
+	"hanzo.ai/dbx"
 )
 
 func ScanAssetsFromProvider(owner string, providerName string) (bool, error) {

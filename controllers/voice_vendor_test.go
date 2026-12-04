@@ -24,8 +24,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/ai/internal/iam"
-	"github.com/hanzoai/decimal"
+	"hanzo.ai/ai/internal/iam"
+	"hanzo.ai/decimal"
 )
 
 // speechListing is two of OpenRouter's speech models as listed on 2026-10-16: one

@@ -24,12 +24,12 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/hanzoai/ai/agent"
-	"github.com/hanzoai/ai/embedding"
+	"hanzo.ai/ai/agent"
+	"hanzo.ai/ai/embedding"
 
-	"github.com/hanzoai/ai/model"
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/model"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/util"
 )
 
 // GetMessageAnswer

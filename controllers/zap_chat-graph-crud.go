@@ -57,12 +57,12 @@ import (
 	"encoding/json"
 	"slices"
 
-	iam "github.com/hanzoai/ai/internal/iam"
+	iam "hanzo.ai/ai/internal/iam"
 	"github.com/luxfi/zap"
 
-	"github.com/hanzoai/ai/conf"
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/conf"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/util"
 )
 
 func init() {

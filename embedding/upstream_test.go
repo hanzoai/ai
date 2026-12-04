@@ -17,7 +17,7 @@ package embedding
 import (
 	"testing"
 
-	"github.com/hanzoai/ai/model"
+	"hanzo.ai/ai/model"
 )
 
 // The upstreams here are model.Upstream because a vendor is a company, not a

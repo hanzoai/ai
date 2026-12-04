@@ -26,7 +26,7 @@ import (
 
 	openai "github.com/hanzoai/go-openai"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 // apiErr builds the typed error a provider HTTP failure arrives as, so these

@@ -23,9 +23,9 @@ import (
 	"testing"
 	"time"
 
-	iam "github.com/hanzoai/ai/internal/iam"
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/decimal"
+	iam "hanzo.ai/ai/internal/iam"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/decimal"
 )
 
 // billed sends one enso-pro request through the family pipe, its kinds marked by mark,

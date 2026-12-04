@@ -24,7 +24,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/util"
 )
 
 // WindowsPatch represents a Windows update patch

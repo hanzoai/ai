@@ -19,8 +19,8 @@ import (
 	"sort"
 	"time"
 
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/util"
 )
 
 // Router observability surface: aggregates-only over the RoutingEvent ledger, for

@@ -18,8 +18,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/util"
 )
 
 // Router IMPROVEMENT surface: the flywheel getting smarter OVER TIME, for the

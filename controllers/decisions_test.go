@@ -30,7 +30,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 // POST /v1/decisions against a fake decision service. The vehicle is an sk-

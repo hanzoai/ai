@@ -19,9 +19,9 @@ import (
 	"bytes"
 	"fmt"
 
-	"github.com/hanzoai/ai/conf"
-	"github.com/hanzoai/ai/i18n"
-	iam "github.com/hanzoai/ai/internal/iam"
+	"hanzo.ai/ai/conf"
+	"hanzo.ai/ai/i18n"
+	iam "hanzo.ai/ai/internal/iam"
 )
 
 type IamProvider struct {

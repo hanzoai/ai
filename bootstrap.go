@@ -20,16 +20,16 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/hanzoai/ai/log"
+	"hanzo.ai/ai/log"
 
-	webtools "github.com/hanzoai/ai/agent/builtin_tool/web"
-	"github.com/hanzoai/ai/conf"
-	"github.com/hanzoai/ai/controllers"
-	"github.com/hanzoai/ai/model"
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/proxy"
-	"github.com/hanzoai/ai/routers"
-	"github.com/hanzoai/ai/util"
+	webtools "hanzo.ai/ai/agent/builtin_tool/web"
+	"hanzo.ai/ai/conf"
+	"hanzo.ai/ai/controllers"
+	"hanzo.ai/ai/model"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/proxy"
+	"hanzo.ai/ai/routers"
+	"hanzo.ai/ai/util"
 )
 
 // Bootstrap performs the AI runtime initialization shared by BOTH

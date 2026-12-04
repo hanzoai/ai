@@ -23,8 +23,8 @@ import (
 
 	"github.com/luxfi/zap"
 
-	"github.com/hanzoai/ai/conf"
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/conf"
+	"hanzo.ai/ai/object"
 )
 
 // decodeCloudRPS pulls the (status, envelope) out of a native ZAP cloud response.

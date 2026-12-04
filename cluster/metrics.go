@@ -22,8 +22,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/hanzoai/ai/i18n"
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/i18n"
+	"hanzo.ai/ai/object"
 	appsv1 "k8s.io/api/apps/v1"
 	v1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"

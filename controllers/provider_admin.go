@@ -19,7 +19,7 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 // adminProviderView is the clean management projection of an object.Provider for

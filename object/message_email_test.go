@@ -20,8 +20,8 @@ package object_test
 import (
 	"testing"
 
-	"github.com/hanzoai/ai/controllers"
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/controllers"
+	"hanzo.ai/ai/object"
 )
 
 func TestSendErrorEmail(t *testing.T) {

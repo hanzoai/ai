@@ -26,10 +26,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/ai/controllers"
-	"github.com/hanzoai/ai/object"
-	fiber "github.com/zap-proto/fiber/v3"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/ai/controllers"
+	"hanzo.ai/ai/object"
+	fiber "zap-proto.io/fiber/v3"
+	"zap-proto.io/zip"
 )
 
 // paidSwitch turns the platform's paid lane on for one test.

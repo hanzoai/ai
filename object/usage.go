@@ -18,10 +18,10 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/hanzoai/ai/conf"
-	"github.com/hanzoai/ai/i18n"
-	iam "github.com/hanzoai/ai/internal/iam"
-	"github.com/hanzoai/ai/model"
+	"hanzo.ai/ai/conf"
+	"hanzo.ai/ai/i18n"
+	iam "hanzo.ai/ai/internal/iam"
+	"hanzo.ai/ai/model"
 )
 
 type Usage struct {

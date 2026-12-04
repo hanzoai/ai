@@ -27,9 +27,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/ai/internal/iam"
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/decimal"
+	"hanzo.ai/ai/internal/iam"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/decimal"
 )
 
 // videoListing is four entries of OpenRouter's GET /v1/videos/models as listed on

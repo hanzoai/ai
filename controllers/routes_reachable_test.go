@@ -18,7 +18,7 @@ import (
 	"sort"
 	"testing"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 // A provider the routes send models to is one a deployment can reach.

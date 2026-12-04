@@ -18,7 +18,7 @@ package proxy
 import (
 	"time"
 
-	"github.com/hanzoai/outbound"
+	"hanzo.ai/outbound"
 )
 
 // Public is the client for a URL chosen by whoever wrote the request — a document
