@@ -18,11 +18,11 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/hanzoai/account"
+	"hanzo.ai/account"
 
-	"github.com/hanzoai/ai/log"
+	"hanzo.ai/ai/log"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 // IngestDocs

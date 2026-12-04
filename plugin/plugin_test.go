@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/ai/plugin"
+	"hanzo.ai/ai/plugin"
 )
 
 // client is an http.Client whose transport answers plugin:// in process.

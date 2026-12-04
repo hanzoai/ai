@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	iam "github.com/hanzoai/ai/internal/iam"
-	"github.com/hanzoai/ai/object"
+	iam "hanzo.ai/ai/internal/iam"
+	"hanzo.ai/ai/object"
 )
 
 // shipped is the paid switch as the package ships it, read before TestMain pins it

@@ -23,10 +23,10 @@ import (
 	"testing"
 
 	"github.com/golang-jwt/jwt/v4"
-	"github.com/hanzoai/account"
+	"hanzo.ai/account"
 
-	"github.com/hanzoai/ai/internal/authtest"
-	"github.com/hanzoai/ai/internal/iam"
+	"hanzo.ai/ai/internal/authtest"
+	"hanzo.ai/ai/internal/iam"
 )
 
 // balanceProbe records the exact wire the balance gate puts on commerce: the

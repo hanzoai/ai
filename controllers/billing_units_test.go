@@ -18,7 +18,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 // A per-unit operation bills its unit price: three pages scraped at 1¢ each debit

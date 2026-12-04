@@ -24,8 +24,8 @@ import (
 	"testing"
 	"time"
 
-	iam "github.com/hanzoai/ai/internal/iam"
-	"github.com/hanzoai/ai/object"
+	iam "hanzo.ai/ai/internal/iam"
+	"hanzo.ai/ai/object"
 )
 
 // These tests pin the ADDITIVE enrichment of the /v1/models response shape

@@ -23,7 +23,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 // judgeResp builds a mock OpenAI chat-completion response whose choices[0] message

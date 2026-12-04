@@ -19,7 +19,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/util"
 )
 
 // answerable seeds one unanswered AI message on a fresh in-memory database and

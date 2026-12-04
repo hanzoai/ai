@@ -59,9 +59,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/hanzoai/account"
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/upstream"
+	"hanzo.ai/account"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/upstream"
 	"github.com/luxfi/zap"
 )
 

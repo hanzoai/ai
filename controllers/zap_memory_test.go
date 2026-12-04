@@ -20,7 +20,7 @@ import (
 
 	"github.com/luxfi/zap"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 // zapMemoryHandlers is the set migrated from controllers/memory.go — the same

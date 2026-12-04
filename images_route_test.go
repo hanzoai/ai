@@ -20,8 +20,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/ai/controllers"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/ai/controllers"
+	"zap-proto.io/zip"
 )
 
 // TestImagesGenerationsRouteIsRegistered proves POST /v1/images/generations is

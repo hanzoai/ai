@@ -49,7 +49,7 @@ import (
 
 	datastore "github.com/hanzo-ds/go"
 	"github.com/hanzo-ds/go/lib/driver"
-	"github.com/hanzoai/ai/log"
+	"hanzo.ai/ai/log"
 )
 
 // ── Package state ───────────────────────────────────────────────────────

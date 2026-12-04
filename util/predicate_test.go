@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	iam "github.com/hanzoai/ai/internal/iam"
+	iam "hanzo.ai/ai/internal/iam"
 )
 
 // A scan names the machine it should run on, and every instance asks this whether

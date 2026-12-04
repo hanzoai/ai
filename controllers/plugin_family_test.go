@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	iam "github.com/hanzoai/ai/internal/iam"
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/plugin"
+	iam "hanzo.ai/ai/internal/iam"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/plugin"
 )
 
 // A family answered in process is the family answered over HTTP: discovered,

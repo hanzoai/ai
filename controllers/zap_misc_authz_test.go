@@ -5,9 +5,9 @@ package controllers
 import (
 	"testing"
 
-	iam "github.com/hanzoai/ai/internal/iam"
+	iam "hanzo.ai/ai/internal/iam"
 
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/util"
 )
 
 // SUPER-ADMIN IS ORG MEMBERSHIP AND NOTHING ELSE.

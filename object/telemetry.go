@@ -37,7 +37,7 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"github.com/hanzoai/ai/log"
+	"hanzo.ai/ai/log"
 	luxtrace "github.com/luxfi/trace"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -47,7 +47,7 @@ import (
 )
 
 // genaiTracerName is the instrumentation scope for every GenAI span.
-const genaiTracerName = "github.com/hanzoai/ai/genai"
+const genaiTracerName = "hanzo.ai/ai/genai"
 
 var (
 	telemetryProvider *sdktrace.TracerProvider

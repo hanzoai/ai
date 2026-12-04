@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 // TestUsageRowMatchesSchema pins the row to the column list it claims to follow.

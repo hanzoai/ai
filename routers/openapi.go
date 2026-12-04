@@ -19,9 +19,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/ai/controllers"
+	"hanzo.ai/ai/controllers"
 )
 
 // The published API description of this service is DERIVED from the router that

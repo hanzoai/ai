@@ -22,7 +22,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/hanzoai/ai/log"
+	"hanzo.ai/ai/log"
 )
 
 func getImportedVideos(path string) ([]*Video, error) {

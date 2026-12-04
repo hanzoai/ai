@@ -24,7 +24,7 @@ import (
 
 	"github.com/luxfi/zap"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 // cloudRespStatus reads the status + error text back out of a native cloud

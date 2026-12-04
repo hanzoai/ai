@@ -21,7 +21,7 @@ import (
 	"strings"
 
 	"github.com/gage-technologies/mistral-go"
-	"github.com/hanzoai/ai/i18n"
+	"hanzo.ai/ai/i18n"
 )
 
 type MistralModelProvider struct {

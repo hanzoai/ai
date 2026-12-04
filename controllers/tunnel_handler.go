@@ -19,7 +19,7 @@ import (
 	"context"
 
 	"github.com/fasthttp/websocket"
-	"github.com/hanzoai/ai/util/guacamole"
+	"hanzo.ai/ai/util/guacamole"
 )
 
 type GuacamoleHandler struct {

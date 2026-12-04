@@ -20,8 +20,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/hanzoai/ai/conf"
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/conf"
+	"hanzo.ai/ai/util"
 )
 
 var (

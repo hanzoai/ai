@@ -20,7 +20,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 // threeDGenerationsRequest is the /v1/3d/generations create body.

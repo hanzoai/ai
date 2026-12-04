@@ -25,7 +25,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 // A tier is a claim about what someone pays for, and the rate limiter turns it

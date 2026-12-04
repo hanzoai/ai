@@ -14,9 +14,9 @@
 package object
 
 import (
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/util"
 
-	"github.com/hanzoai/dbx"
+	"hanzo.ai/dbx"
 )
 
 // RouterArtifactMeta is the published-state of a router-heads artifact: what the

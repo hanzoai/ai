@@ -17,7 +17,7 @@ package split
 import (
 	"strings"
 
-	"github.com/hanzoai/ai/model"
+	"hanzo.ai/ai/model"
 )
 
 // CodeSplitProvider chunks SOURCE CODE along structural boundaries — declarations

@@ -20,9 +20,9 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/hanzoai/ai/carrier"
-	"github.com/hanzoai/ai/model"
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/carrier"
+	"hanzo.ai/ai/model"
+	"hanzo.ai/ai/object"
 )
 
 func getCarrier(suggestionCount int, needTitle bool) (string, error) {

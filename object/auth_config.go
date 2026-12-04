@@ -8,9 +8,9 @@ import (
 	"sync"
 	"time"
 
-	iam "github.com/hanzoai/ai/internal/iam"
+	iam "hanzo.ai/ai/internal/iam"
 
-	"github.com/hanzoai/ai/conf"
+	"hanzo.ai/ai/conf"
 )
 
 // Establishing the IAM signing cert every bearer token is validated against.

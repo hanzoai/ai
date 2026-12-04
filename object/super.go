@@ -17,9 +17,9 @@ package object
 import (
 	"sync/atomic"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	iam "github.com/hanzoai/ai/internal/iam"
+	iam "hanzo.ai/ai/internal/iam"
 )
 
 // super is the host's SuperAdmin verdict (SetSuper).

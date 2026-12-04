@@ -25,8 +25,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/ai/model"
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/model"
+	"hanzo.ai/ai/object"
 )
 
 // fleet scripts a set of providers: each name answers with an error, or serves.

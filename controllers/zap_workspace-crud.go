@@ -39,9 +39,9 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/hanzoai/ai/conf"
-	iam "github.com/hanzoai/ai/internal/iam"
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/conf"
+	iam "hanzo.ai/ai/internal/iam"
+	"hanzo.ai/ai/util"
 	"github.com/luxfi/zap"
 )
 

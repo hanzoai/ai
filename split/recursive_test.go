@@ -18,7 +18,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/ai/split"
+	"hanzo.ai/ai/split"
 )
 
 // A zero-value construction must yield the retired rag-api parity defaults

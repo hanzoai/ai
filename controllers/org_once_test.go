@@ -17,7 +17,7 @@ package controllers
 import (
 	"testing"
 
-	iam "github.com/hanzoai/ai/internal/iam"
+	iam "hanzo.ai/ai/internal/iam"
 )
 
 // Which organization a request acts in is resolved once. Thirty-two handlers ask

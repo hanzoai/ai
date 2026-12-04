@@ -25,9 +25,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/authz"
+	"hanzo.ai/authz"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 // A refused completion has exactly one interesting property: whose fault it is.

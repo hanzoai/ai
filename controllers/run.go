@@ -41,8 +41,8 @@ import (
 	"strings"
 	"sync/atomic"
 
-	iam "github.com/hanzoai/ai/internal/iam"
-	"github.com/hanzoai/ai/object"
+	iam "hanzo.ai/ai/internal/iam"
+	"hanzo.ai/ai/object"
 )
 
 // runPrefix marks a run key, in the one place a human or a secret scanner sees

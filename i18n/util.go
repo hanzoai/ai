@@ -21,7 +21,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/util"
 )
 
 //go:embed locales/*/data.json

@@ -28,13 +28,13 @@ import (
 	"time"
 
 	"github.com/valyala/fasthttp"
-	fiber "github.com/zap-proto/fiber/v3"
-	"github.com/zap-proto/zip"
+	fiber "zap-proto.io/fiber/v3"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/ai/controllers"
-	"github.com/hanzoai/ai/internal/authtest"
-	iam "github.com/hanzoai/ai/internal/iam"
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/controllers"
+	"hanzo.ai/ai/internal/authtest"
+	iam "hanzo.ai/ai/internal/iam"
+	"hanzo.ai/ai/object"
 )
 
 // limited is a filter that refuses the way RateLimitFilter does.

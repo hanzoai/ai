@@ -17,7 +17,7 @@ package object
 import (
 	"fmt"
 
-	"github.com/hanzoai/dbx"
+	"hanzo.ai/dbx"
 )
 
 // MediaJob is one generation a vendor runs for a caller (a video clip): who asked

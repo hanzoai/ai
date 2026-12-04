@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	iam "github.com/hanzoai/ai/internal/iam"
+	iam "hanzo.ai/ai/internal/iam"
 )
 
 // This file proves the auth boundary fails CLOSED, against responses the live IAM

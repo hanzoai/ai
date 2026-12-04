@@ -21,7 +21,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 func TestRateLimiterAllow(t *testing.T) {

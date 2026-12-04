@@ -39,10 +39,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/account"
-	"github.com/hanzoai/ai/conf"
-	iam "github.com/hanzoai/ai/internal/iam"
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/account"
+	"hanzo.ai/ai/conf"
+	iam "hanzo.ai/ai/internal/iam"
+	"hanzo.ai/ai/object"
 )
 
 // ── the enso ladder (values, not places) ─────────────────────────────────────

@@ -23,8 +23,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/ai/controllers"
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/controllers"
+	"hanzo.ai/ai/object"
 )
 
 // policy installs a host that answers every ask with grant and hit, and records the

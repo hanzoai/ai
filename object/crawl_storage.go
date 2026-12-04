@@ -23,10 +23,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/util"
 
-	"github.com/hanzoai/ai/conf"
-	"github.com/hanzoai/ai/log"
+	"hanzo.ai/ai/conf"
+	"hanzo.ai/ai/log"
 	hs3 "github.com/hanzos3/go"
 	"github.com/hanzos3/go/pkg/credentials"
 )

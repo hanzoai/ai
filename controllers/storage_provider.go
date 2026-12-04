@@ -15,7 +15,7 @@
 
 package controllers
 
-import iam "github.com/hanzoai/ai/internal/iam"
+import iam "hanzo.ai/ai/internal/iam"
 
 func getStorageProviders() ([]*iam.Provider, error) {
 	providers, err := iam.GetProviders()

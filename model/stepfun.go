@@ -18,7 +18,7 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/hanzoai/ai/i18n"
+	"hanzo.ai/ai/i18n"
 )
 
 type StepFunModelProvider struct {

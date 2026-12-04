@@ -14,10 +14,10 @@
 package object
 
 import (
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/util"
 
 	"github.com/google/uuid"
-	"github.com/hanzoai/dbx"
+	"hanzo.ai/dbx"
 )
 
 // RouterTrainingLog is the APPEND-ONLY history of retrain runs — one immutable row

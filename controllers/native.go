@@ -65,10 +65,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/ai/conf"
-	"github.com/hanzoai/ai/log"
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/upstream"
+	"hanzo.ai/ai/conf"
+	"hanzo.ai/ai/log"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/upstream"
 )
 
 const (

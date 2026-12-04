@@ -17,7 +17,7 @@ package object
 import (
 	"fmt"
 
-	"github.com/hanzoai/ai/log"
+	"hanzo.ai/ai/log"
 )
 
 func getChatMessagesFromMessages(chat string, messages []*Message) []*Message {

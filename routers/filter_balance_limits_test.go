@@ -28,9 +28,9 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v4"
-	"github.com/hanzoai/ai/internal/authtest"
-	"github.com/hanzoai/ai/object"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/ai/internal/authtest"
+	"hanzo.ai/ai/object"
+	"zap-proto.io/zip"
 )
 
 type refusal struct {

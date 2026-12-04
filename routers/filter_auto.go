@@ -18,8 +18,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/hanzoai/ai/controllers"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/ai/controllers"
+	"zap-proto.io/zip"
 )
 
 // AutoRouteFilter resolves a completion that names the virtual `auto`/`zen-router`

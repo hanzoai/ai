@@ -21,8 +21,8 @@ import (
 	"mime/multipart"
 	"strings"
 
-	"github.com/hanzoai/ai/log"
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/log"
+	"hanzo.ai/ai/util"
 )
 
 func UpdateTreeFile(storeId string, key string, file *TreeFile) bool {

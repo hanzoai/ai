@@ -21,7 +21,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 // Zen's tokenizer reads a digit run one token a byte (Qwen3.8-27B: 12,000 digits

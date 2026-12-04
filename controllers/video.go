@@ -26,12 +26,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/ai/audio"
-	"github.com/hanzoai/ai/conf"
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/storage"
-	"github.com/hanzoai/ai/util"
-	"github.com/hanzoai/ai/video"
+	"hanzo.ai/ai/audio"
+	"hanzo.ai/ai/conf"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/storage"
+	"hanzo.ai/ai/util"
+	"hanzo.ai/ai/video"
 )
 
 // GetGlobalVideos

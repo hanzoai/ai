@@ -22,8 +22,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/hanzoai/ai/i18n"
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/i18n"
+	"hanzo.ai/ai/object"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	utilyaml "k8s.io/apimachinery/pkg/util/yaml"

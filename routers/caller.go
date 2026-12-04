@@ -15,8 +15,8 @@
 package routers
 
 import (
-	"github.com/hanzoai/ai/object"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/ai/object"
+	"zap-proto.io/zip"
 )
 
 // CallerFilter puts the caller a program in this process stated on its request

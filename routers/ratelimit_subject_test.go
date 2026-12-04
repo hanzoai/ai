@@ -24,12 +24,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/ai/address"
-	"github.com/hanzoai/ai/controllers"
-	"github.com/hanzoai/ai/internal/authtest"
-	iam "github.com/hanzoai/ai/internal/iam"
+	"hanzo.ai/ai/address"
+	"hanzo.ai/ai/controllers"
+	"hanzo.ai/ai/internal/authtest"
+	iam "hanzo.ai/ai/internal/iam"
 )
 
 // The two ceilings, armed on the free tier and watching.

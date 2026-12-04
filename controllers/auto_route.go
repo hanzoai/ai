@@ -25,10 +25,10 @@ import (
 	"sync"
 
 	"github.com/google/uuid"
-	iam "github.com/hanzoai/ai/internal/iam"
-	"github.com/hanzoai/ai/log"
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/router"
+	iam "hanzo.ai/ai/internal/iam"
+	"hanzo.ai/ai/log"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/router"
 	"github.com/hanzoai/go-openai"
 )
 

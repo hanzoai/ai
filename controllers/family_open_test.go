@@ -22,7 +22,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/decimal"
+	"hanzo.ai/decimal"
 )
 
 // busyStream is what OpenRouter streams when the :free model behind a route is

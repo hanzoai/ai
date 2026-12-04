@@ -18,8 +18,8 @@ import (
 	"strings"
 	"testing"
 
-	iam "github.com/hanzoai/ai/internal/iam"
-	"github.com/hanzoai/ai/object"
+	iam "hanzo.ai/ai/internal/iam"
+	"hanzo.ai/ai/object"
 )
 
 // A video row says whether it is public. The listing drew exactly the rows that

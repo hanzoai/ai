@@ -16,7 +16,7 @@
 package controllers
 
 import (
-	"github.com/hanzoai/ai/cluster"
+	"hanzo.ai/ai/cluster"
 )
 
 // GetK8sStatus

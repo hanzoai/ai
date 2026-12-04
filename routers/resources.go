@@ -17,9 +17,9 @@ package routers
 import (
 	"strings"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 // This file is the ONE declaration of the resource surface. Every CRUD route

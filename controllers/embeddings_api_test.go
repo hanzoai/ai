@@ -19,8 +19,8 @@ import (
 	"math"
 	"testing"
 
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/upstream"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/upstream"
 )
 
 // TestEndpoint asserts the single per-provider endpoint map produces the right

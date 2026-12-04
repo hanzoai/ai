@@ -22,7 +22,7 @@ import (
 	"strings"
 	"unicode"
 
-	iam "github.com/hanzoai/ai/internal/iam"
+	iam "hanzo.ai/ai/internal/iam"
 )
 
 // No ZAP door serves a token IAM delegated for model calls (scope ai:inference,

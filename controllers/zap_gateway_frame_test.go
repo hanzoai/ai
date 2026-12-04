@@ -8,7 +8,7 @@ import (
 
 	"github.com/luxfi/zap"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 func frameOf(msg *zap.Message) uint16 { return msg.Flags() >> 8 }

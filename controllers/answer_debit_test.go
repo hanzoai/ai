@@ -24,8 +24,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/ai/model"
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/model"
+	"hanzo.ai/ai/object"
 )
 
 // countingProvider is a model.ModelProvider that answers a fixed string and counts

@@ -9,8 +9,8 @@ import (
 	"math"
 	"testing"
 
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/router"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/router"
 )
 
 // TestMeanFieldCalibration is the core calibration claim: z-scoring against the FIELD

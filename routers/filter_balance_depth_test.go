@@ -21,8 +21,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/ai/controllers"
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/controllers"
+	"hanzo.ai/ai/object"
 )
 
 // tierGate stands the gate up over one Enso tier, vendor/priced, which enso-auto

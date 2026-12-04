@@ -24,8 +24,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/ai/i18n"
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/i18n"
+	"hanzo.ai/ai/util"
 	"github.com/luxfi/crypto"
 	ethereum "github.com/luxfi/geth"
 	"github.com/luxfi/geth/accounts/abi"

@@ -22,8 +22,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/hanzoai/ai/proxy"
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/proxy"
+	"hanzo.ai/ai/util"
 )
 
 // getTempFilePathFromUrl downloads a document this system stored to a temp file

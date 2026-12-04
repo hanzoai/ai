@@ -40,7 +40,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/hanzoai/ai/router"
+	"hanzo.ai/ai/router"
 )
 
 const (

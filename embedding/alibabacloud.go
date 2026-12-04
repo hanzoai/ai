@@ -19,7 +19,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/hanzoai/ai/i18n"
+	"hanzo.ai/ai/i18n"
 )
 
 type AlibabacloudEmbeddingProvider struct {

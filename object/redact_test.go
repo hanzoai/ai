@@ -19,7 +19,7 @@ import (
 	"strings"
 	"testing"
 
-	iam "github.com/hanzoai/ai/internal/iam"
+	iam "hanzo.ai/ai/internal/iam"
 )
 
 // TestRedactUserSecrets asserts every credential field is zeroed and that none

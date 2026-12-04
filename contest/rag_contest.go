@@ -20,9 +20,9 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/hanzoai/ai/model"
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/model"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/util"
 )
 
 func deleteExistingStore(name string) error {

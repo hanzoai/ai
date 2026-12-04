@@ -23,9 +23,9 @@ import (
 	"os"
 	"testing"
 
-	"github.com/hanzoai/ai/conf"
-	"github.com/hanzoai/ai/internal/gemini"
-	"github.com/hanzoai/ai/proxy"
+	"hanzo.ai/ai/conf"
+	"hanzo.ai/ai/internal/gemini"
+	"hanzo.ai/ai/proxy"
 )
 
 func TestListGeminiModels(t *testing.T) {

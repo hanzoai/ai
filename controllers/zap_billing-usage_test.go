@@ -19,10 +19,10 @@ import (
 	"encoding/json"
 	"testing"
 
-	iam "github.com/hanzoai/ai/internal/iam"
+	iam "hanzo.ai/ai/internal/iam"
 	"github.com/luxfi/zap"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 // gwStatusMsg decodes a gateway (MsgType 200) response into its HTTP status and

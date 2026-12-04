@@ -26,7 +26,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 // ── Thread Store REST API ─────────────────────────────────────────────────────

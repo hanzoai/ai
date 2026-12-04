@@ -24,7 +24,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/hanzoai/ai/proxy"
+	"hanzo.ai/ai/proxy"
 )
 
 // The upstream text-to-video model (the zen3-video family → wan2-2-t2v-a14b on

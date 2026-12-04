@@ -29,9 +29,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/ai/address"
-	"github.com/hanzoai/ai/object"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/ai/address"
+	"hanzo.ai/ai/object"
+	"zap-proto.io/zip"
 )
 
 // The lane is CLOSED unless a deployment arms it. Every other deployment of this

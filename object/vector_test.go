@@ -20,7 +20,7 @@ package object
 import (
 	"testing"
 
-	"github.com/hanzoai/ai/model"
+	"hanzo.ai/ai/model"
 )
 
 func TestUpdateVectors(t *testing.T) {

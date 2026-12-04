@@ -19,7 +19,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )

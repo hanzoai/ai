@@ -20,7 +20,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 // TestQABillingTokenAccuracyStreamingAndNonStreamingParity verifies that non-streaming

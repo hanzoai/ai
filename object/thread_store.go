@@ -28,7 +28,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/hanzoai/ai/conf"
+	"hanzo.ai/ai/conf"
 	"github.com/klauspost/compress/zstd"
 )
 

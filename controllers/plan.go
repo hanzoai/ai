@@ -22,9 +22,9 @@ import (
 	"strings"
 	"sync/atomic"
 
-	iam "github.com/hanzoai/ai/internal/iam"
-	"github.com/hanzoai/ai/object"
-	"github.com/zap-proto/zip"
+	iam "hanzo.ai/ai/internal/iam"
+	"hanzo.ai/ai/object"
+	"zap-proto.io/zip"
 )
 
 // The host decides who pays for each request the usage policy governs before it is

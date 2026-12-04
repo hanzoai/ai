@@ -17,7 +17,7 @@ package controllers
 import (
 	"testing"
 
-	iam "github.com/hanzoai/ai/internal/iam"
+	iam "hanzo.ai/ai/internal/iam"
 )
 
 // TestResolveAccountAction pins the get-account identity policy: a resolved

@@ -22,7 +22,7 @@ import (
 	"slices"
 
 	"github.com/golang-jwt/jwt/v4"
-	"github.com/hanzoai/account"
+	"hanzo.ai/account"
 )
 
 // Claims is the verified access-token claim set. It embeds the User (so a token

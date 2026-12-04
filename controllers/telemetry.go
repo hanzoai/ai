@@ -20,8 +20,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/provenance"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/provenance"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"

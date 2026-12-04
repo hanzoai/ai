@@ -21,7 +21,7 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"github.com/hanzoai/ai/conf"
+	"hanzo.ai/ai/conf"
 )
 
 // familyProvider resolves a model family's provider. The ADMIN ROW IS THE ONE

@@ -17,7 +17,7 @@ package object
 import (
 	"testing"
 
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/util"
 )
 
 // A message carries a store's NAME, and a name belongs to whoever chose it. Two

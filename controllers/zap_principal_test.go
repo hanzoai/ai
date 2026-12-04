@@ -6,7 +6,7 @@ import (
 	"context"
 	"testing"
 
-	iam "github.com/hanzoai/ai/internal/iam"
+	iam "hanzo.ai/ai/internal/iam"
 )
 
 // What a credential has to look like to name somebody, asserted in the one place

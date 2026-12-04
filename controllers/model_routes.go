@@ -24,9 +24,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	iam "github.com/hanzoai/ai/internal/iam"
-	"github.com/hanzoai/ai/log"
-	"github.com/hanzoai/ai/object"
+	iam "hanzo.ai/ai/internal/iam"
+	"hanzo.ai/ai/log"
+	"hanzo.ai/ai/object"
 )
 
 // modelRouteFallback is an alternate provider+upstream for failover.

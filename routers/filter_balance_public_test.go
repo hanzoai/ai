@@ -19,7 +19,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 // THE PUBLIC LANE IS BOUNDED ONCE, AND THE LANE IS WHAT BOUNDS IT.

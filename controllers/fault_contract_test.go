@@ -18,7 +18,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 // A refusal a client must act on carries a name it can branch on, and the two

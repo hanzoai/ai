@@ -53,12 +53,12 @@ import (
 	"strings"
 	"time"
 
-	iam "github.com/hanzoai/ai/internal/iam"
-	"github.com/hanzoai/ai/log"
-	"github.com/hanzoai/ai/model"
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/upstream"
-	"github.com/hanzoai/authz"
+	iam "hanzo.ai/ai/internal/iam"
+	"hanzo.ai/ai/log"
+	"hanzo.ai/ai/model"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/upstream"
+	"hanzo.ai/authz"
 	openai "github.com/hanzoai/go-openai"
 )
 

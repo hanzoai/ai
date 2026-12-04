@@ -25,9 +25,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	iam "github.com/hanzoai/ai/internal/iam"
-	"github.com/hanzoai/ai/model"
-	"github.com/hanzoai/ai/object"
+	iam "hanzo.ai/ai/internal/iam"
+	"hanzo.ai/ai/model"
+	"hanzo.ai/ai/object"
 )
 
 // This file completes the OpenAI-compatible surface alongside chat, embeddings,

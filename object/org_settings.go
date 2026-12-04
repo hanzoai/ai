@@ -20,9 +20,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/util"
 
-	"github.com/hanzoai/dbx"
+	"hanzo.ai/dbx"
 )
 
 // Auto-routing preference values for OrgSettings.AutoRouting and

@@ -23,10 +23,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/util"
 
-	"github.com/hanzoai/ai/log"
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/log"
+	"hanzo.ai/ai/object"
 )
 
 // ── Router trainer — the flywheel's fit→gate→deploy→publish job ────────────────

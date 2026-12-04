@@ -19,9 +19,9 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/hanzoai/ai/conf"
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/conf"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/util"
 )
 
 // chatOwner is the single tenant every chat-plane row lives under. A chat, its

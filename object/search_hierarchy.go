@@ -18,9 +18,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/hanzoai/ai/embedding"
-	"github.com/hanzoai/ai/i18n"
-	"github.com/hanzoai/ai/model"
+	"hanzo.ai/ai/embedding"
+	"hanzo.ai/ai/i18n"
+	"hanzo.ai/ai/model"
 )
 
 type HierarchySearchProvider struct {

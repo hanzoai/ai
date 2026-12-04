@@ -22,9 +22,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/hanzoai/ai/log"
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/txt"
+	"hanzo.ai/ai/log"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/txt"
 )
 
 // UploadTaskDocument

@@ -27,7 +27,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/decimal"
+	"hanzo.ai/decimal"
 )
 
 // TestVideoQA_DurationLimitsAndDefaults tests duration boundaries, default

@@ -19,9 +19,9 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/hanzoai/ai/i18n"
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/i18n"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/util"
 	"gopkg.in/yaml.v3"
 	"sigs.k8s.io/kustomize/api/krusty"
 	"sigs.k8s.io/kustomize/api/types"

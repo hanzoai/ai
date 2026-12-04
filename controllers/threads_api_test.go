@@ -26,10 +26,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/account"
-	iam "github.com/hanzoai/ai/internal/iam"
-	"github.com/hanzoai/ai/object"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/account"
+	iam "hanzo.ai/ai/internal/iam"
+	"hanzo.ai/ai/object"
+	"zap-proto.io/zip"
 )
 
 func setupThreadTestApp(t *testing.T) (*zip.App, *object.ThreadStore) {

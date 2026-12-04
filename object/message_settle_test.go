@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/util"
 )
 
 // TestAnEmptyAnswerIsNotGeneratedTwice is the invariant the claim alone could not

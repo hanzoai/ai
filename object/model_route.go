@@ -18,9 +18,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/util"
 
-	"github.com/hanzoai/dbx"
+	"hanzo.ai/dbx"
 )
 
 type ModelRoute struct {

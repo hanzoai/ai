@@ -9,7 +9,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 // TestZapRagSearchCrawlRegistered proves every route in the group self-registers

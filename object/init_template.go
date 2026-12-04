@@ -20,7 +20,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/hanzoai/ai/log"
+	"hanzo.ai/ai/log"
 	"gopkg.in/yaml.v3"
 )
 

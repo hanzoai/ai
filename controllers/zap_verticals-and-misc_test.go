@@ -20,10 +20,10 @@ import (
 	"os"
 	"testing"
 
-	iam "github.com/hanzoai/ai/internal/iam"
+	iam "hanzo.ai/ai/internal/iam"
 	"github.com/luxfi/zap"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 func vmiscStatus(m *zap.Message) uint32 { return m.Root().Uint32(object.CloudRespStatus) }

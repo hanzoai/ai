@@ -16,7 +16,7 @@
 package controllers
 
 import (
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/util"
 )
 
 // GetSystemInfo

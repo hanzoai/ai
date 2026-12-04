@@ -27,7 +27,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 const plainAsk = `{"model":"relay-sku","messages":[{"role":"user","content":"hi"}]}`

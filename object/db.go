@@ -17,8 +17,8 @@ import (
 	"database/sql"
 	"fmt"
 
-	"github.com/hanzoai/ai/util"
-	"github.com/hanzoai/dbx"
+	"hanzo.ai/ai/util"
+	"hanzo.ai/dbx"
 )
 
 // getOne fetches a single row by composite PK (owner, name) into dst.

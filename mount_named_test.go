@@ -18,9 +18,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/ai/routers"
+	"hanzo.ai/ai/routers"
 )
 
 // EVERY ADDRESS IS ITS OWN ROUTE — which is what makes it describable.

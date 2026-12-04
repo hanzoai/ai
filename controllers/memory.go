@@ -31,8 +31,8 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/util"
 )
 
 // memoryRequest is the POST body for remember/update/delete. It deliberately

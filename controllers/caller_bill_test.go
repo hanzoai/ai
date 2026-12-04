@@ -6,8 +6,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hanzoai/ai/internal/iam"
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/internal/iam"
+	"hanzo.ai/ai/object"
 )
 
 // A program in this process that meters its own call is told what the call cost:

@@ -15,10 +15,10 @@
 package routers
 
 import (
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/ai/controllers"
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/controllers"
+	"hanzo.ai/ai/object"
 )
 
 // TrafficTapFilter is a BeforeRouter tap that folds each genuine inbound /v1 API

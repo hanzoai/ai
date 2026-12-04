@@ -42,9 +42,9 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v4"
-	"github.com/hanzoai/account"
+	"hanzo.ai/account"
 
-	iam "github.com/hanzoai/ai/internal/iam"
+	iam "hanzo.ai/ai/internal/iam"
 )
 
 // issuer is the one this deployment expects by default (object.defaultJWTIssuer).

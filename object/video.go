@@ -19,9 +19,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/ai/util"
-	"github.com/hanzoai/ai/video"
-	"github.com/hanzoai/dbx"
+	"hanzo.ai/ai/util"
+	"hanzo.ai/ai/video"
+	"hanzo.ai/dbx"
 )
 
 type Label struct {

@@ -15,13 +15,13 @@
 package routers
 
 import (
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
 	"reflect"
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/ai/controllers"
+	"hanzo.ai/ai/controllers"
 )
 
 // The resource table names controller methods as STRINGS, which Go cannot check.

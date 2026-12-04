@@ -23,9 +23,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/decimal"
+	"hanzo.ai/decimal"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 	"go.opentelemetry.io/otel/attribute"
 )
 

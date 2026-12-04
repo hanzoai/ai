@@ -27,8 +27,8 @@ package routers
 import (
 	"net/http"
 
-	"github.com/hanzoai/ai/controllers"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/ai/controllers"
+	"zap-proto.io/zip"
 )
 
 // Register binds every /v1 route this service serves onto the app, and installs

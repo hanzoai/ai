@@ -21,11 +21,11 @@ import (
 	"strings"
 	"time"
 
-	iam "github.com/hanzoai/ai/internal/iam"
-	"github.com/hanzoai/ai/log"
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/util"
-	"github.com/zap-proto/zip"
+	iam "hanzo.ai/ai/internal/iam"
+	"hanzo.ai/ai/log"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/util"
+	"zap-proto.io/zip"
 )
 
 // ApiController is a request. It embeds the zip context, so a handler reads its

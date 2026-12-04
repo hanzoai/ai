@@ -6,7 +6,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/hanzoai/outbound"
+	"hanzo.ai/outbound"
 )
 
 // A crawl's start URL and every link it follows are the tenant's addresses: the Go

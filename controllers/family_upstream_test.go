@@ -17,7 +17,7 @@ package controllers
 import (
 	"testing"
 
-	"github.com/hanzoai/ai/model"
+	"hanzo.ai/ai/model"
 )
 
 // A family's provider carries a type, and that type is an upstream something can

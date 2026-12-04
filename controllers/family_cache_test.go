@@ -20,7 +20,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/decimal"
+	"hanzo.ai/decimal"
 	"github.com/klauspost/compress/zstd"
 )
 

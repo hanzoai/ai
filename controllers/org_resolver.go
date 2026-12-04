@@ -17,12 +17,12 @@ package controllers
 import (
 	"strings"
 
-	"github.com/hanzoai/account"
-	"github.com/hanzoai/ai/conf"
-	iam "github.com/hanzoai/ai/internal/iam"
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/util"
-	"github.com/hanzoai/authz"
+	"hanzo.ai/account"
+	"hanzo.ai/ai/conf"
+	iam "hanzo.ai/ai/internal/iam"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/util"
+	"hanzo.ai/authz"
 )
 
 // principalUser is who is calling, resolved from the credential the request

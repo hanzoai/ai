@@ -20,7 +20,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // The growing transcript answers over HTTP, every verb on both paths. It was

@@ -11,9 +11,9 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v4"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/ai/internal/authtest"
+	"hanzo.ai/ai/internal/authtest"
 )
 
 // X-Org-Id crosses the HTTP bridge: an admin of a member org, not an admin at

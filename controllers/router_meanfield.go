@@ -9,8 +9,8 @@ import (
 	"math"
 	"sync"
 
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/router"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/router"
 )
 
 // Mean-Field routing LAYER — the congestion-aware equilibrium on top of the Enso

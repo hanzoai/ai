@@ -24,7 +24,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 // TestAuthorize pins the header each provider's credential becomes. The scheme

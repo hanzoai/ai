@@ -23,7 +23,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/hanzoai/ai/i18n"
+	"hanzo.ai/ai/i18n"
 )
 
 type Word2VecEmbeddingProvider struct {

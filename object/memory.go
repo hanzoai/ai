@@ -32,8 +32,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/hanzoai/ai/util"
-	"github.com/hanzoai/dbx"
+	"hanzo.ai/ai/util"
+	"hanzo.ai/dbx"
 )
 
 // Memory kinds mirror the hanzo-mcp memory tool's taxonomy so the local and

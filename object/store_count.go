@@ -18,7 +18,7 @@ package object
 import (
 	"database/sql"
 
-	"github.com/hanzoai/dbx"
+	"hanzo.ai/dbx"
 )
 
 func InitStoreCount() {

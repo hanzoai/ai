@@ -26,7 +26,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/ai/log"
+	"hanzo.ai/ai/log"
 )
 
 // ── Router self-probe ────────────────────────────────────────────────────────

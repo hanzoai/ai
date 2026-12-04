@@ -18,7 +18,7 @@ package split
 import (
 	"strings"
 
-	"github.com/hanzoai/ai/model"
+	"hanzo.ai/ai/model"
 )
 
 type BasicSplitProvider struct{}

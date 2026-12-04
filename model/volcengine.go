@@ -22,8 +22,8 @@ import (
 	"net/http"
 	"regexp"
 
-	"github.com/hanzoai/ai/i18n"
-	"github.com/hanzoai/ai/log"
+	"hanzo.ai/ai/i18n"
+	"hanzo.ai/ai/log"
 	"github.com/volcengine/volcengine-go-sdk/service/arkruntime"
 	"github.com/volcengine/volcengine-go-sdk/service/arkruntime/model"
 )

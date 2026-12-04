@@ -20,8 +20,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/util"
 )
 
 // byokSecretNameSanitizer keeps a KMS secret name to a safe, collision-free

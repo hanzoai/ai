@@ -32,9 +32,9 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/hanzoai/ai/model"
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/model"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/util"
 )
 
 // aiConnSpec maps a consumer-provider slug to the object.Provider shape the row is

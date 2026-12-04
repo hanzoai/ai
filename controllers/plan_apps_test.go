@@ -24,10 +24,10 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v4"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/ai/internal/authtest"
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/internal/authtest"
+	"hanzo.ai/ai/object"
 )
 
 // A token IAM minted for an app names that app. A token delegated for model calls

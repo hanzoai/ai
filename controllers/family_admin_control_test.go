@@ -17,7 +17,7 @@ package controllers
 import (
 	"testing"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 // TestFamilyProviderFnsCoverEveryFamily is the guard for the bug that has now

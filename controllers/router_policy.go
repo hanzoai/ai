@@ -19,8 +19,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/router"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/router"
 )
 
 // routerPolicyBody is the wire shape for both the resolved read and the write.

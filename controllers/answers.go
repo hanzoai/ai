@@ -17,8 +17,8 @@ package controllers
 import (
 	openai "github.com/hanzoai/go-openai"
 
-	"github.com/hanzoai/ai/cluster"
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/cluster"
+	"hanzo.ai/ai/object"
 )
 
 // What each hand-written handler writes back.

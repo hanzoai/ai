@@ -15,8 +15,8 @@
 package controllers
 
 import (
-	"github.com/hanzoai/ai/log"
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/log"
+	"hanzo.ai/ai/object"
 )
 
 // ── Dense auto-reward — the flywheel's implicit signal (HIP-510) ─────────────

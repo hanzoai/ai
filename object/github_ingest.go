@@ -34,9 +34,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/authz"
+	"hanzo.ai/authz"
 
-	"github.com/hanzoai/ai/log"
+	"hanzo.ai/ai/log"
 )
 
 // githubAPIBase is the GitHub REST API root (overridable in tests).
