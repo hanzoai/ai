@@ -19,9 +19,9 @@ import (
 	"sync"
 
 	"github.com/google/uuid"
-	"github.com/hanzoai/ai/util"
-	"github.com/hanzoai/ai/util/guacamole"
-	"github.com/hanzoai/dbx"
+	"hanzo.ai/ai/util"
+	"hanzo.ai/ai/util/guacamole"
+	"hanzo.ai/dbx"
 )
 
 const (

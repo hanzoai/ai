@@ -5,7 +5,7 @@ package controllers
 import (
 	"testing"
 
-	iam "github.com/hanzoai/ai/internal/iam"
+	iam "hanzo.ai/ai/internal/iam"
 )
 
 // A user bound to one store reads that store and no other. Both surfaces ask it,

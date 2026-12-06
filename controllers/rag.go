@@ -29,7 +29,7 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 // RagEmbed

@@ -19,7 +19,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 // memoryController is a request that NAMES a victim in the two headers a gateway

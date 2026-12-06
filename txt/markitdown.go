@@ -23,7 +23,7 @@ import (
 	"os/exec"
 	"unicode/utf8"
 
-	"github.com/hanzoai/ai/i18n"
+	"hanzo.ai/ai/i18n"
 	"golang.org/x/text/encoding/simplifiedchinese"
 	"golang.org/x/text/transform"
 )

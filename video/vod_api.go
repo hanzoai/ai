@@ -23,7 +23,7 @@ import (
 
 	"github.com/alibabacloud-go/tea/tea"
 	vod20170321 "github.com/alibabacloud-go/vod-20170321/v2/client"
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/util"
 )
 
 // errNoVodClient is returned instead of dereferencing a nil VodClient.

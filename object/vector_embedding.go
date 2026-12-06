@@ -21,12 +21,12 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/hanzoai/ai/embedding"
-	"github.com/hanzoai/ai/i18n"
-	"github.com/hanzoai/ai/log"
-	"github.com/hanzoai/ai/model"
-	"github.com/hanzoai/ai/storage"
-	"github.com/hanzoai/ai/txt"
+	"hanzo.ai/ai/embedding"
+	"hanzo.ai/ai/i18n"
+	"hanzo.ai/ai/log"
+	"hanzo.ai/ai/model"
+	"hanzo.ai/ai/storage"
+	"hanzo.ai/ai/txt"
 )
 
 // DEPRECATED — SQL `vector` table write path.

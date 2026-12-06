@@ -18,7 +18,7 @@ package routers
 import (
 	"strings"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // CacheControlFilter adds Cache-Control headers to prevent caching of sensitive API endpoints

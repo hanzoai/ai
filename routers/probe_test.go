@@ -21,7 +21,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // How a test in this package calls a filter. One way.

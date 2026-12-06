@@ -18,7 +18,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 // ── resolveModelRoute ────────────────────────────────────────────────────────

@@ -23,7 +23,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/ai/i18n"
+	"hanzo.ai/ai/i18n"
 )
 
 type Definitions struct {

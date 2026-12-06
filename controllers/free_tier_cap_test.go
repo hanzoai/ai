@@ -18,9 +18,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/router"
-	"github.com/hanzoai/decimal"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/router"
+	"hanzo.ai/decimal"
 )
 
 // TestCapKnownToBudget proves the shared cost-narrowing primitive (used by both the

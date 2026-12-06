@@ -22,10 +22,10 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/hanzoai/account"
-	"github.com/hanzoai/ai/internal/authtest"
-	iam "github.com/hanzoai/ai/internal/iam"
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/account"
+	"hanzo.ai/ai/internal/authtest"
+	iam "hanzo.ai/ai/internal/iam"
+	"hanzo.ai/ai/object"
 	"github.com/luxfi/zap"
 )
 

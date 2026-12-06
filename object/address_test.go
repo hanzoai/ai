@@ -12,7 +12,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/hanzoai/outbound"
+	"hanzo.ai/outbound"
 )
 
 // A document address that arrives on a request is the tenant's, and this process

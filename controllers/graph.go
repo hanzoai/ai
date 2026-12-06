@@ -16,7 +16,7 @@
 package controllers
 
 import (
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 // GetGlobalGraphs

@@ -18,8 +18,8 @@ package object
 import (
 	"fmt"
 
-	"github.com/hanzoai/ai/bpmn"
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/bpmn"
+	"hanzo.ai/ai/util"
 )
 
 type Workflow struct {

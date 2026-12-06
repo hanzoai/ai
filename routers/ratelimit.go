@@ -28,12 +28,12 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/hanzoai/ai/address"
-	"github.com/hanzoai/ai/conf"
-	"github.com/hanzoai/ai/controllers"
-	"github.com/hanzoai/ai/log"
-	"github.com/hanzoai/ai/object"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/ai/address"
+	"hanzo.ai/ai/conf"
+	"hanzo.ai/ai/controllers"
+	"hanzo.ai/ai/log"
+	"hanzo.ai/ai/object"
+	"zap-proto.io/zip"
 	"golang.org/x/time/rate"
 )
 

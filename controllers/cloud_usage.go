@@ -20,11 +20,11 @@ import (
 	"strings"
 	"time"
 
-	iam "github.com/hanzoai/ai/internal/iam"
+	iam "hanzo.ai/ai/internal/iam"
 
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/util"
-	"github.com/hanzoai/types"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/util"
+	"hanzo.ai/types"
 )
 
 // GetCloudUsages

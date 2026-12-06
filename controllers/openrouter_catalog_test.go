@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/decimal"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/decimal"
 )
 
 // orBody is a two-model OpenRouter /v1/models payload in the real wire dialect: prices

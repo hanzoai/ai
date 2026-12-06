@@ -18,9 +18,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/stt"
-	"github.com/hanzoai/ai/tts"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/stt"
+	"hanzo.ai/ai/tts"
 )
 
 // The audio catalogue: the user-facing model names /v1/audio/* serves, and which

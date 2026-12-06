@@ -36,8 +36,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/hanzoai/ai/log"
-	"github.com/hanzoai/dbx"
+	"hanzo.ai/ai/log"
+	"hanzo.ai/dbx"
 	kv "github.com/hanzokv/go/v9"
 )
 

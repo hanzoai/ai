@@ -29,10 +29,10 @@ import (
 	"sync"
 	"time"
 
-	tasksclient "github.com/hanzoai/tasks/pkg/sdk/client"
-	"github.com/hanzoai/tasks/pkg/sdk/temporal"
-	tasksworker "github.com/hanzoai/tasks/pkg/sdk/worker"
-	"github.com/hanzoai/tasks/pkg/sdk/workflow"
+	tasksclient "hanzo.ai/tasks/pkg/sdk/client"
+	"hanzo.ai/tasks/pkg/sdk/temporal"
+	tasksworker "hanzo.ai/tasks/pkg/sdk/worker"
+	"hanzo.ai/tasks/pkg/sdk/workflow"
 )
 
 // ingestTaskQueue is this workflow family's own queue (`<service>-<purpose>`); the

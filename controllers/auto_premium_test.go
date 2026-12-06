@@ -17,8 +17,8 @@ package controllers
 import (
 	"testing"
 
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/router"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/router"
 )
 
 // `auto` routes among Hanzo's own classes by default. A premium model leads the

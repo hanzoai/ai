@@ -6,9 +6,9 @@ import (
 	"context"
 	"testing"
 
-	iam "github.com/hanzoai/ai/internal/iam"
+	iam "hanzo.ai/ai/internal/iam"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 // A listing answers a page size it cannot read, rather than crashing on it.

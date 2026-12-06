@@ -24,11 +24,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/outbound"
+	"hanzo.ai/outbound"
 	"golang.org/x/net/html"
 
-	"github.com/hanzoai/ai/log"
-	"github.com/hanzoai/ai/proxy"
+	"hanzo.ai/ai/log"
+	"hanzo.ai/ai/proxy"
 )
 
 const (

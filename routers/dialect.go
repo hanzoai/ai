@@ -15,9 +15,9 @@
 package routers
 
 import (
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/ai/controllers"
+	"hanzo.ai/ai/controllers"
 )
 
 // Dialect answers /v1/decisions in the decision service's words, whichever layer

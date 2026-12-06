@@ -18,7 +18,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/hanzoai/ai/router"
+	"hanzo.ai/ai/router"
 )
 
 // stubPreferCeiling installs per-org + "*" lookups backed by in-memory maps. The

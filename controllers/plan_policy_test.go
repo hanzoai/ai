@@ -20,8 +20,8 @@ import (
 	"net/http"
 	"testing"
 
-	iam "github.com/hanzoai/ai/internal/iam"
-	"github.com/hanzoai/ai/object"
+	iam "hanzo.ai/ai/internal/iam"
+	"hanzo.ai/ai/object"
 )
 
 func withGrant(g *object.LimitGrant) context.Context {

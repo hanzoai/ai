@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/ai/controllers"
+	"hanzo.ai/ai/controllers"
 )
 
 // Every handler the answers table names must be one this package actually routes.

@@ -33,8 +33,8 @@ import (
 	"testing"
 	"time"
 
-	iam "github.com/hanzoai/ai/internal/iam"
-	"github.com/hanzoai/ai/object"
+	iam "hanzo.ai/ai/internal/iam"
+	"hanzo.ai/ai/object"
 	"github.com/hanzoai/go-openai"
 )
 

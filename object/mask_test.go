@@ -5,8 +5,8 @@ package object
 import (
 	"testing"
 
-	iam "github.com/hanzoai/ai/internal/iam"
-	"github.com/hanzoai/ai/util"
+	iam "hanzo.ai/ai/internal/iam"
+	"hanzo.ai/ai/util"
 )
 
 func loaded() *Provider {

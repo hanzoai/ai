@@ -21,12 +21,12 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/hanzoai/ai/controllers"
-	iam "github.com/hanzoai/ai/internal/iam"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/ai/controllers"
+	iam "hanzo.ai/ai/internal/iam"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/ai/internal/authtest"
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/internal/authtest"
+	"hanzo.ai/ai/object"
 )
 
 // asUser builds a request carrying user as the authenticated principal, by SIGNING

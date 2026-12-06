@@ -16,7 +16,7 @@
 package routers
 
 import (
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // HstsFilter adds HTTP Strict Transport Security header to HTTPS responses

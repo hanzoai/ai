@@ -33,7 +33,7 @@ package controllers
 import (
 	"strings"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 // Kinds of path, in the order a model is asked of them.

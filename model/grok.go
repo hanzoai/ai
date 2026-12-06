@@ -20,7 +20,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/hanzoai/ai/i18n"
+	"hanzo.ai/ai/i18n"
 )
 
 type GrokModelProvider struct {

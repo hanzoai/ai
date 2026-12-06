@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/ai/model"
+	"hanzo.ai/ai/model"
 )
 
 func finishFrames(fin string, mid ...string) []string {

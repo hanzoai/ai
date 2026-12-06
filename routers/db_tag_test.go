@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 // A `db` tag is a COLUMN NAME, and xorm's vocabulary is not a directive here.

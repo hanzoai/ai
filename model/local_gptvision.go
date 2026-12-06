@@ -25,8 +25,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/hanzoai/ai/log"
-	"github.com/hanzoai/ai/proxy"
+	"hanzo.ai/ai/log"
+	"hanzo.ai/ai/proxy"
 	"github.com/hanzoai/go-openai"
 )
 

@@ -18,7 +18,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 // hanzoK8s is what do-sfo3-hanzo-k8s advertises, measured off the live cluster by

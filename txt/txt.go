@@ -21,8 +21,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/hanzoai/ai/i18n"
-	"github.com/hanzoai/ai/log"
+	"hanzo.ai/ai/i18n"
+	"hanzo.ai/ai/log"
 )
 
 func GetSupportedFileTypes() []string {

@@ -17,7 +17,7 @@ package routers
 import (
 	"testing"
 
-	"github.com/hanzoai/ai/controllers"
+	"hanzo.ai/ai/controllers"
 )
 
 // sendsContent are the handlers that show a request's content to a model or an

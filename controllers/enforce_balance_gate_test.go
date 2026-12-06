@@ -23,11 +23,11 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/hanzoai/decimal"
+	"hanzo.ai/decimal"
 
-	"github.com/hanzoai/ai/funding"
-	"github.com/hanzoai/ai/internal/iam"
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/funding"
+	"hanzo.ai/ai/internal/iam"
+	"hanzo.ai/ai/object"
 )
 
 // fakeCommerceBalance stands up a stub of commerce GET /v1/billing/balance that

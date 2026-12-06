@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func free(string) Tier { return TierZenFree }

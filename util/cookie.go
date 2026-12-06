@@ -18,7 +18,7 @@ package util
 import (
 	"encoding/json"
 
-	"github.com/hanzoai/ai/conf"
+	"hanzo.ai/ai/conf"
 )
 
 func AppendWebConfigCookie(setCookie func(name, value string)) error {

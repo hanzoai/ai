@@ -21,9 +21,9 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/hanzoai/ai/embedding"
-	"github.com/hanzoai/ai/model"
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/embedding"
+	"hanzo.ai/ai/model"
+	"hanzo.ai/ai/util"
 )
 
 func TestUpdateMessagePrices(t *testing.T) {

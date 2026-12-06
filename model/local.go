@@ -25,8 +25,8 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/hanzoai/ai/i18n"
-	"github.com/hanzoai/ai/proxy"
+	"hanzo.ai/ai/i18n"
+	"hanzo.ai/ai/proxy"
 	"github.com/hanzoai/go-openai"
 )
 

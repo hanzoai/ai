@@ -19,13 +19,13 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/hanzoai/ai/conf"
-	"github.com/hanzoai/ai/i18n"
-	iam "github.com/hanzoai/ai/internal/iam"
-	"github.com/hanzoai/ai/util"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/ai/conf"
+	"hanzo.ai/ai/i18n"
+	iam "hanzo.ai/ai/internal/iam"
+	"hanzo.ai/ai/util"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/ai/controllers"
+	"hanzo.ai/ai/controllers"
 )
 
 type Response struct {

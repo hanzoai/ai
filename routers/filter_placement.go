@@ -17,8 +17,8 @@ package routers
 import (
 	"strings"
 
-	"github.com/hanzoai/ai/controllers"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/ai/controllers"
+	"zap-proto.io/zip"
 )
 
 // PlacementFilter reads the org's placement and what the request asks of it

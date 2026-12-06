@@ -19,7 +19,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/decimal"
+	"hanzo.ai/decimal"
 )
 
 // The production families guarantee their flagship SKUs at the 1M served window.

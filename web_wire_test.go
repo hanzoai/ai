@@ -21,8 +21,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/fiber/v3"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/fiber/v3"
+	"zap-proto.io/zip"
 )
 
 // wiredStatus drives one request through the fully wired native router — the

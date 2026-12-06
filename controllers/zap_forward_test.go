@@ -27,8 +27,8 @@ import (
 
 	zaplib "github.com/luxfi/zap"
 	"github.com/luxfi/zap/forward"
-	"github.com/zap-proto/fiber/v3/middleware/adaptor"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/fiber/v3/middleware/adaptor"
+	"zap-proto.io/zip"
 )
 
 // healthHandler builds the same kind of surface ai bridges in

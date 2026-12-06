@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/hanzoai/decimal"
+	"hanzo.ai/decimal"
 	"gopkg.in/yaml.v3"
 )
 

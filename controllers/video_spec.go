@@ -38,7 +38,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/hanzoai/decimal"
+	"hanzo.ai/decimal"
 )
 
 // videoSpec is what a video model takes and what it costs, as its vendor lists it.

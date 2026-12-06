@@ -34,11 +34,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/account"
+	"hanzo.ai/account"
 
-	iam "github.com/hanzoai/ai/internal/iam"
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/util"
+	iam "hanzo.ai/ai/internal/iam"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/util"
 	"github.com/luxfi/zap"
 )
 

@@ -17,12 +17,12 @@ package object
 import (
 	"fmt"
 
-	"github.com/hanzoai/ai/agent"
-	"github.com/hanzoai/ai/embedding"
-	"github.com/hanzoai/ai/i18n"
-	"github.com/hanzoai/ai/model"
-	"github.com/hanzoai/ai/util"
-	"github.com/hanzoai/ai/video"
+	"hanzo.ai/ai/agent"
+	"hanzo.ai/ai/embedding"
+	"hanzo.ai/ai/i18n"
+	"hanzo.ai/ai/model"
+	"hanzo.ai/ai/util"
+	"hanzo.ai/ai/video"
 )
 
 func getModelProviderFromName(owner string, providerName string, lang string) (*Provider, model.ModelProvider, error) {

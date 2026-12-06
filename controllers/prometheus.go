@@ -16,8 +16,8 @@
 package controllers
 
 import (
-	"github.com/hanzoai/ai/object"
-	"github.com/zap-proto/fiber/v3/middleware/adaptor"
+	"hanzo.ai/ai/object"
+	"zap-proto.io/fiber/v3/middleware/adaptor"
 )
 
 // GetPrometheusInfo

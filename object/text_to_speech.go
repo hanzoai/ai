@@ -18,9 +18,9 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/hanzoai/ai/i18n"
-	"github.com/hanzoai/ai/tts"
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/i18n"
+	"hanzo.ai/ai/tts"
+	"hanzo.ai/ai/util"
 )
 
 func addProviderMessage(providerId, text string, lang string) (*Message, *Chat, *Provider, error) {

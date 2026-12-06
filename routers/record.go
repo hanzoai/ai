@@ -16,11 +16,11 @@
 package routers
 
 import (
-	"github.com/hanzoai/ai/controllers"
-	"github.com/hanzoai/ai/log"
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/util"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/ai/controllers"
+	"hanzo.ai/ai/log"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/util"
+	"zap-proto.io/zip"
 )
 
 // unrecorded are the paths that carry no principal worth attributing: signing in

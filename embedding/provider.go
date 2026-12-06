@@ -18,7 +18,7 @@ package embedding
 import (
 	"context"
 
-	"github.com/hanzoai/ai/model"
+	"hanzo.ai/ai/model"
 )
 
 type EmbeddingResult struct {

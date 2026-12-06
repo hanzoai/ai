@@ -22,12 +22,12 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/hanzoai/ai"
-	"github.com/hanzoai/ai/conf"
-	"github.com/hanzoai/ai/controllers"
-	"github.com/hanzoai/ai/log"
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai"
+	"hanzo.ai/ai/conf"
+	"hanzo.ai/ai/controllers"
+	"hanzo.ai/ai/log"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/util"
 )
 
 func main() {

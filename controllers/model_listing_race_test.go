@@ -21,7 +21,7 @@ import (
 	"testing"
 	"time"
 
-	iam "github.com/hanzoai/ai/internal/iam"
+	iam "hanzo.ai/ai/internal/iam"
 )
 
 // One build is shared by every endpoint, so the readers are concurrent HTTP handlers

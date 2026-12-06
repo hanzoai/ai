@@ -19,7 +19,7 @@ import (
 	"reflect"
 	"strings"
 
-	"github.com/hanzoai/dbx"
+	"hanzo.ai/dbx"
 )
 
 // postgres reports whether db speaks PostgreSQL (lib/pq's "postgres" or pgx's "pgx").

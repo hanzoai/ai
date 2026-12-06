@@ -25,7 +25,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/ai/proxy"
+	"hanzo.ai/ai/proxy"
 )
 
 // DigitalOcean serves its diffusion (image) models — fal-hosted FLUX.1 and

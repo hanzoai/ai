@@ -21,7 +21,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 // states is a `capture` object as the decision service writes one.

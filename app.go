@@ -35,14 +35,14 @@ import (
 
 	luxlog "github.com/luxfi/log"
 	"github.com/valyala/fasthttp"
-	"github.com/zap-proto/fiber/v3/middleware/adaptor"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/fiber/v3/middleware/adaptor"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/ai/conf"
-	"github.com/hanzoai/ai/controllers"
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/routers"
-	"github.com/hanzoai/authz"
+	"hanzo.ai/ai/conf"
+	"hanzo.ai/ai/controllers"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/routers"
+	"hanzo.ai/authz"
 )
 
 // Mount registers AI's HTTP surface per HIP-0106 AND initializes the AI

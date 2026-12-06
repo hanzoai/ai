@@ -20,8 +20,8 @@ import (
 	"encoding/json"
 
 	"github.com/ThinkInAIXYZ/go-mcp/protocol"
-	timetools "github.com/hanzoai/ai/agent/builtin_tool/time"
-	webtools "github.com/hanzoai/ai/agent/builtin_tool/web"
+	timetools "hanzo.ai/ai/agent/builtin_tool/time"
+	webtools "hanzo.ai/ai/agent/builtin_tool/web"
 )
 
 type BuiltinTool interface {

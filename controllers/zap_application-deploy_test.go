@@ -21,7 +21,7 @@ import (
 
 	"github.com/luxfi/zap"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 // decodeCloudApp pulls the (status, envelope) out of a native ZAP cloud response.

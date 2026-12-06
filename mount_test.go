@@ -31,9 +31,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/authz"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/authz"
+	"zap-proto.io/zip"
 )
 
 // A request that arrives before the app is built is answered 503, not 500 and not a

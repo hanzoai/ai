@@ -18,7 +18,7 @@ package util
 import (
 	"strings"
 
-	iam "github.com/hanzoai/ai/internal/iam"
+	iam "hanzo.ai/ai/internal/iam"
 )
 
 const (

@@ -31,9 +31,9 @@ import (
 	"testing"
 	"time"
 
-	iam "github.com/hanzoai/ai/internal/iam"
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/decimal"
+	iam "hanzo.ai/ai/internal/iam"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/decimal"
 )
 
 // claudeSKU is the SKU the cases ask for, as the resale catalog spells it, and

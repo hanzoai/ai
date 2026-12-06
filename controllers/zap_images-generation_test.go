@@ -21,8 +21,8 @@ import (
 
 	"github.com/luxfi/zap"
 
-	"github.com/hanzoai/ai/model"
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/model"
+	"hanzo.ai/ai/object"
 )
 
 // decodeCloud reads the status + error text out of a native ZAP cloud response.

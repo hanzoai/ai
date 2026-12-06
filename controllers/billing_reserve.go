@@ -25,9 +25,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/hanzoai/ai/log"
-	"github.com/hanzoai/ai/model"
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/log"
+	"hanzo.ai/ai/model"
+	"hanzo.ai/ai/object"
 	openai "github.com/hanzoai/go-openai"
 )
 

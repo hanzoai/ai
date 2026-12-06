@@ -40,7 +40,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/hanzoai/types"
+	"hanzo.ai/types"
 )
 
 // cloudUsageTableDDL is the ONE definition of the hanzo.cloud_usage schema.

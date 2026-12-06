@@ -22,9 +22,9 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/hanzoai/ai/i18n"
-	"github.com/hanzoai/ai/internal/gemini"
-	"github.com/hanzoai/ai/proxy"
+	"hanzo.ai/ai/i18n"
+	"hanzo.ai/ai/internal/gemini"
+	"hanzo.ai/ai/proxy"
 )
 
 // geminiContents renders the conversation as Gemini contents: the prior turns

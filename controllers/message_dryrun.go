@@ -18,8 +18,8 @@ package controllers
 import (
 	"fmt"
 
-	"github.com/hanzoai/ai/model"
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/model"
+	"hanzo.ai/ai/object"
 )
 
 // dryRunWriter is a dummy writer that implements both io.Writer and http.Flusher

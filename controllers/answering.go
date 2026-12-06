@@ -17,7 +17,7 @@ package controllers
 import (
 	"io"
 
-	"github.com/hanzoai/ai/model"
+	"hanzo.ai/ai/model"
 )
 
 // Answering reads the chat answer of a model a host serves in-process, the way

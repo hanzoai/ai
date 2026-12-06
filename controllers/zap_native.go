@@ -40,17 +40,17 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/hanzoai/account"
+	"hanzo.ai/account"
 
-	iam "github.com/hanzoai/ai/internal/iam"
-	"github.com/hanzoai/ai/log"
+	iam "hanzo.ai/ai/internal/iam"
+	"hanzo.ai/ai/log"
 	openai "github.com/hanzoai/go-openai"
 	"github.com/luxfi/zap"
 
-	"github.com/hanzoai/ai/model"
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/provenance"
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/model"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/provenance"
+	"hanzo.ai/ai/util"
 )
 
 // InitZapHandlers registers native ZAP service handlers on the node. router is

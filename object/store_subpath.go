@@ -18,7 +18,7 @@ import (
 	"bytes"
 	"strings"
 
-	"github.com/hanzoai/ai/storage"
+	"hanzo.ai/ai/storage"
 )
 
 type SubpathStorageProvider struct {

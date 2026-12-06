@@ -17,9 +17,9 @@ import (
 	"fmt"
 
 	"github.com/google/uuid"
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/util"
 
-	"github.com/hanzoai/dbx"
+	"hanzo.ai/dbx"
 )
 
 // FinetuneJob is one fine-tuning / training run brokered to the cluster training

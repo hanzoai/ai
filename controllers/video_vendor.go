@@ -47,12 +47,12 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	iam "github.com/hanzoai/ai/internal/iam"
-	"github.com/hanzoai/ai/log"
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/upstream"
-	"github.com/hanzoai/ai/util"
-	"github.com/hanzoai/decimal"
+	iam "hanzo.ai/ai/internal/iam"
+	"hanzo.ai/ai/log"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/upstream"
+	"hanzo.ai/ai/util"
+	"hanzo.ai/decimal"
 )
 
 // clipPoll is how often a watcher asks the vendor how a job stands.

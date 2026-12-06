@@ -5,8 +5,8 @@ package routers
 import (
 	"net/http"
 
-	"github.com/hanzoai/ai/object"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/ai/object"
+	"zap-proto.io/zip"
 )
 
 // AuthAvailableFilter refuses every request while this process cannot validate a

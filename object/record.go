@@ -22,11 +22,11 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
-	"github.com/hanzoai/ai/conf"
-	"github.com/hanzoai/ai/i18n"
-	"github.com/hanzoai/ai/util"
-	"github.com/hanzoai/dbx"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/ai/conf"
+	"hanzo.ai/ai/i18n"
+	"hanzo.ai/ai/util"
+	"hanzo.ai/dbx"
+	"zap-proto.io/zip"
 )
 
 var logPostOnly bool

@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	iam "github.com/hanzoai/ai/internal/iam"
+	iam "hanzo.ai/ai/internal/iam"
 )
 
 // Forms, articles and scales are three of the same shape — a row owned by an

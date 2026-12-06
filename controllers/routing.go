@@ -59,8 +59,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/ai/log"
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/log"
+	"hanzo.ai/ai/object"
 	"github.com/luxfi/zap"
 )
 

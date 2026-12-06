@@ -22,9 +22,9 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/router"
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/router"
+	"hanzo.ai/ai/util"
 )
 
 // attachRoutingReward and getRewardedRoutingEvents are indirected through vars so

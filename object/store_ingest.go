@@ -29,9 +29,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/hanzoai/ai/log"
-	"github.com/hanzoai/ai/split"
-	"github.com/hanzoai/ai/txt"
+	"hanzo.ai/ai/log"
+	"hanzo.ai/ai/split"
+	"hanzo.ai/ai/txt"
 )
 
 // DefaultDocsStore is the tenant's default documentation store/index slug. It is

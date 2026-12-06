@@ -36,8 +36,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/ai/split"
-	"github.com/hanzoai/ai/txt"
+	"hanzo.ai/ai/split"
+	"hanzo.ai/ai/txt"
 	meilisearch "github.com/hanzoai/search-go"
 )
 

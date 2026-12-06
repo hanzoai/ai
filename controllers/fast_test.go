@@ -17,8 +17,8 @@ package controllers
 import (
 	"testing"
 
-	iam "github.com/hanzoai/ai/internal/iam"
-	"github.com/hanzoai/ai/object"
+	iam "hanzo.ai/ai/internal/iam"
+	"hanzo.ai/ai/object"
 )
 
 // WHAT A RACE COSTS IS DECIDED WITH THE RESERVATION, never after. N attempts is

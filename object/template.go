@@ -18,7 +18,7 @@ import (
 	"bytes"
 	"text/template"
 
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/util"
 )
 
 type Template struct {

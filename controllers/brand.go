@@ -20,8 +20,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/hanzoai/ai/conf"
-	iam "github.com/hanzoai/ai/internal/iam"
+	"hanzo.ai/ai/conf"
+	iam "hanzo.ai/ai/internal/iam"
 	"golang.org/x/oauth2"
 )
 

@@ -17,8 +17,8 @@ package controllers
 import (
 	"testing"
 
-	"github.com/hanzoai/ai/model"
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/model"
+	"hanzo.ai/ai/object"
 )
 
 // TestResolveModelRoute_ImageFamily proves every zen3-image model routes to

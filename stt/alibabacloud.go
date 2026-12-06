@@ -27,7 +27,7 @@ import (
 
 	"github.com/hanzoai/dashscopego"
 
-	"github.com/hanzoai/ai/i18n"
+	"hanzo.ai/ai/i18n"
 	"github.com/hanzoai/dashscopego/paraformer"
 )
 

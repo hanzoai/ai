@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/outbound"
+	"hanzo.ai/outbound"
 
-	"github.com/hanzoai/ai/proxy"
+	"hanzo.ai/ai/proxy"
 )
 
 // admitted stands a loopback server in for a public one: requests to its address

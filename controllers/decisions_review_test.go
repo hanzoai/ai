@@ -39,8 +39,8 @@ import (
 	"github.com/luxfi/zap"
 	"github.com/valyala/fasthttp"
 
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/util"
 )
 
 // A decision service that cannot be reached is a 502 that names no address: where

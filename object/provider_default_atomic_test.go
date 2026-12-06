@@ -18,7 +18,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/dbx"
+	"hanzo.ai/dbx"
 )
 
 // buildDB returns a dbx.DB that builds SQL for a driver WITHOUT opening a

@@ -18,11 +18,11 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/hanzoai/ai/chain"
-	"github.com/hanzoai/ai/i18n"
-	"github.com/hanzoai/ai/log"
-	"github.com/hanzoai/ai/util"
-	"github.com/hanzoai/dbx"
+	"hanzo.ai/ai/chain"
+	"hanzo.ai/ai/i18n"
+	"hanzo.ai/ai/log"
+	"hanzo.ai/ai/util"
+	"hanzo.ai/dbx"
 )
 
 type Param struct {

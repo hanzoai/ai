@@ -18,7 +18,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/hanzoai/account"
+	"hanzo.ai/account"
 )
 
 // The machine inference reads a SHAPE — the principal's name equals its audience —

@@ -19,8 +19,8 @@ import (
 	"encoding/hex"
 	"strings"
 
-	"github.com/hanzoai/ai/object"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/ai/object"
+	"zap-proto.io/zip"
 )
 
 const (

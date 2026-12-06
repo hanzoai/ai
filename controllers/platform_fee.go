@@ -17,9 +17,9 @@ package controllers
 import (
 	"strconv"
 
-	iam "github.com/hanzoai/ai/internal/iam"
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/decimal"
+	iam "hanzo.ai/ai/internal/iam"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/decimal"
 )
 
 // globalProviderOwner is the sentinel Owner of the built-in (Hanzo-served)

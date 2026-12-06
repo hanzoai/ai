@@ -17,10 +17,10 @@ package routers
 import (
 	"strings"
 
-	"github.com/hanzoai/ai/conf"
-	"github.com/hanzoai/ai/controllers"
-	"github.com/hanzoai/ai/util"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/ai/conf"
+	"hanzo.ai/ai/controllers"
+	"hanzo.ai/ai/util"
+	"zap-proto.io/zip"
 )
 
 // GetOrg resolves the organization for data-scoping in filters from the

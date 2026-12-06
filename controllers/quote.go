@@ -51,7 +51,7 @@ import (
 	_ "image/png"  // registers PNG for image.DecodeConfig
 	"strings"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 	_ "golang.org/x/image/webp" // registers WebP for image.DecodeConfig
 )
 

@@ -5,7 +5,7 @@ package controllers
 import (
 	"testing"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 // A chat carries three separate names and only one of them is the tenant:

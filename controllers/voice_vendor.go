@@ -36,10 +36,10 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/hanzoai/ai/log"
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/upstream"
-	"github.com/hanzoai/decimal"
+	"hanzo.ai/ai/log"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/upstream"
+	"hanzo.ai/decimal"
 )
 
 // voiceSpec is what a speech model takes and what it costs, as its vendor lists it.

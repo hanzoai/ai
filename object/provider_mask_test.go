@@ -17,8 +17,8 @@ package object
 import (
 	"testing"
 
-	iam "github.com/hanzoai/ai/internal/iam"
-	"github.com/hanzoai/ai/util"
+	iam "hanzo.ai/ai/internal/iam"
+	"hanzo.ai/ai/util"
 )
 
 // upstream builds a provider row carrying every platform credential field, so a

@@ -18,9 +18,9 @@ import (
 	"net/http"
 	"runtime/debug"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/ai/log"
+	"hanzo.ai/ai/log"
 )
 
 // Recovered turns a panic into a 500, so one request cannot take anything else with

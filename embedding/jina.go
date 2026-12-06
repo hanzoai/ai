@@ -23,7 +23,7 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/hanzoai/ai/i18n"
+	"hanzo.ai/ai/i18n"
 )
 
 type JinaEmbeddingProvider struct {

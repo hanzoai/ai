@@ -26,10 +26,10 @@ import (
 
 	metric "github.com/luxfi/metric"
 
-	iam "github.com/hanzoai/ai/internal/iam"
-	"github.com/hanzoai/ai/log"
-	"github.com/hanzoai/ai/model"
-	"github.com/hanzoai/ai/object"
+	iam "hanzo.ai/ai/internal/iam"
+	"hanzo.ai/ai/log"
+	"hanzo.ai/ai/model"
+	"hanzo.ai/ai/object"
 )
 
 // errPartiallyWritten stops a retry that can no longer be made safely: bytes are

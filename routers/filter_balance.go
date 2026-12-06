@@ -27,14 +27,14 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/account"
+	"hanzo.ai/account"
 
-	"github.com/hanzoai/ai/conf"
-	"github.com/hanzoai/ai/controllers"
-	"github.com/hanzoai/ai/log"
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/util"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/ai/conf"
+	"hanzo.ai/ai/controllers"
+	"hanzo.ai/ai/log"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/util"
+	"zap-proto.io/zip"
 )
 
 // ── Balance gate configuration ──────────────────────────────────────────────

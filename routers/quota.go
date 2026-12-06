@@ -10,9 +10,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/hanzoai/ai/log"
-	"github.com/hanzoai/ai/object"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/ai/log"
+	"hanzo.ai/ai/object"
+	"zap-proto.io/zip"
 )
 
 // Usage quotas.

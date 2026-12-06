@@ -43,14 +43,14 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/hanzoai/ai/conf"
-	iam "github.com/hanzoai/ai/internal/iam"
-	"github.com/hanzoai/ai/log"
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/plugin"
-	"github.com/hanzoai/ai/provenance"
-	"github.com/hanzoai/ai/upstream"
-	"github.com/hanzoai/decimal"
+	"hanzo.ai/ai/conf"
+	iam "hanzo.ai/ai/internal/iam"
+	"hanzo.ai/ai/log"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/plugin"
+	"hanzo.ai/ai/provenance"
+	"hanzo.ai/ai/upstream"
+	"hanzo.ai/decimal"
 )
 
 // ── the families (values, not places) ────────────────────────────────────────

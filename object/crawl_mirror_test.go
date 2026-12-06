@@ -42,7 +42,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/hanzoai/ai/proxy"
+	"hanzo.ai/ai/proxy"
 )
 
 // ---------------------------------------------------------------------------

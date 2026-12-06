@@ -15,9 +15,9 @@
 package object
 
 import (
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/util"
 
-	"github.com/hanzoai/dbx"
+	"hanzo.ai/dbx"
 )
 
 // ModelAccess is one access grant/request for a gated model-family SKU — a SKU that

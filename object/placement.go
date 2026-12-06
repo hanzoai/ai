@@ -20,10 +20,10 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/hanzoai/ai/log"
-	"github.com/hanzoai/ai/placement"
-	"github.com/hanzoai/ai/util"
-	"github.com/hanzoai/dbx"
+	"hanzo.ai/ai/log"
+	"hanzo.ai/ai/placement"
+	"hanzo.ai/ai/util"
+	"hanzo.ai/dbx"
 )
 
 // PlacementPolicy is an organization's placement (package placement), one row an

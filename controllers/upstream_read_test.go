@@ -22,9 +22,9 @@ import (
 	"strings"
 	"testing"
 
-	iam "github.com/hanzoai/ai/internal/iam"
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/proxy"
+	iam "hanzo.ai/ai/internal/iam"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/proxy"
 )
 
 // truncating answers with a Content-Length it does not honour and then hangs up,

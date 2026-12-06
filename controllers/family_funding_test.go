@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/decimal"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/decimal"
 )
 
 // The subscription floor and the funding floor must fail in OPPOSITE directions.

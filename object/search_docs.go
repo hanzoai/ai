@@ -29,9 +29,9 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/hanzoai/ai/conf"
-	"github.com/hanzoai/ai/log"
-	"github.com/hanzoai/ai/model"
+	"hanzo.ai/ai/conf"
+	"hanzo.ai/ai/log"
+	"hanzo.ai/ai/model"
 	meilisearch "github.com/hanzoai/search-go"
 )
 

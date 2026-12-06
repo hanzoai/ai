@@ -48,9 +48,9 @@ import (
 
 	"github.com/luxfi/zap"
 
-	"github.com/hanzoai/ai/cluster"
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/cluster"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/util"
 )
 
 // ── ZAP dispatch tables (group-local, collision-free) ────────────────────

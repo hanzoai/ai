@@ -17,8 +17,8 @@ package controllers
 import (
 	"testing"
 
-	"github.com/hanzoai/ai/stt"
-	"github.com/hanzoai/ai/tts"
+	"hanzo.ai/ai/stt"
+	"hanzo.ai/ai/tts"
 )
 
 // withAudioRates installs rates for the duration of a test and restores the

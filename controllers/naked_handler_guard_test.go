@@ -18,8 +18,8 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/hanzoai/ai/internal/authtest"
-	iam "github.com/hanzoai/ai/internal/iam"
+	"hanzo.ai/ai/internal/authtest"
+	iam "hanzo.ai/ai/internal/iam"
 )
 
 // TestNakedHandlersRequireSuperAdmin asserts that every platform-sensitive handler

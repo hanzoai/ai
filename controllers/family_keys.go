@@ -68,9 +68,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/hanzoai/ai/log"
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/upstream"
+	"hanzo.ai/ai/log"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/upstream"
 )
 
 // keyCool is how long a key that answered 402 or 401 sits out before it is

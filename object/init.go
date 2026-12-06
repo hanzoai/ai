@@ -21,10 +21,10 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/hanzoai/dbx"
+	"hanzo.ai/dbx"
 
-	"github.com/hanzoai/ai/conf"
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/conf"
+	"hanzo.ai/ai/util"
 )
 
 func InitDb() {

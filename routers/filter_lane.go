@@ -15,8 +15,8 @@
 package routers
 
 import (
-	"github.com/hanzoai/ai/controllers"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/ai/controllers"
+	"zap-proto.io/zip"
 )
 
 // LaneFilter says on the response that a request the usage policy governs and the

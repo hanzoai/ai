@@ -19,7 +19,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/ai/model"
+	"hanzo.ai/ai/model"
 )
 
 // chunkContent parses the content field out of a rewritten OpenAI SSE chunk.

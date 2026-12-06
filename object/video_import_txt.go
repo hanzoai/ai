@@ -22,9 +22,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/hanzoai/ai/log"
-	"github.com/hanzoai/ai/txt"
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/log"
+	"hanzo.ai/ai/txt"
+	"hanzo.ai/ai/util"
 )
 
 type TxtLabel struct {

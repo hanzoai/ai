@@ -17,8 +17,8 @@ package object
 import (
 	"fmt"
 
-	"github.com/hanzoai/ai/embedding"
-	"github.com/hanzoai/ai/i18n"
+	"hanzo.ai/ai/embedding"
+	"hanzo.ai/ai/i18n"
 )
 
 type DefaultSearchProvider struct {

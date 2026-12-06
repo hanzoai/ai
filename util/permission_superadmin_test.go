@@ -17,7 +17,7 @@ package util
 import (
 	"testing"
 
-	iam "github.com/hanzoai/ai/internal/iam"
+	iam "hanzo.ai/ai/internal/iam"
 )
 
 // TestIsSuperAdminVsOrgAdmin pins the ONE SuperAdmin rule here: the host

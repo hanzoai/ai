@@ -23,7 +23,7 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/util"
 	"github.com/hanzoai/go-openai"
 )
 

@@ -32,10 +32,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/split"
-	"github.com/hanzoai/ai/txt"
-	"github.com/hanzoai/ai/util"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/split"
+	"hanzo.ai/ai/txt"
+	"hanzo.ai/ai/util"
 )
 
 func TestSplit(t *testing.T) {

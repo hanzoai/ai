@@ -19,9 +19,9 @@ import (
 	"encoding/json"
 	"testing"
 
-	iam "github.com/hanzoai/ai/internal/iam"
+	iam "hanzo.ai/ai/internal/iam"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 // chatGraphWriteMethods are the group's write routes NOT on the filter's

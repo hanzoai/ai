@@ -21,7 +21,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/hanzoai/ai/conf"
+	"hanzo.ai/ai/conf"
 )
 
 var isLocalIpDb bool

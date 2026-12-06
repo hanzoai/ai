@@ -30,8 +30,8 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
-	"github.com/hanzoai/ai/log"
-	"github.com/hanzoai/ai/router"
+	"hanzo.ai/ai/log"
+	"hanzo.ai/ai/router"
 )
 
 // NormalizeRequestId trims the id and strips the response-object "chatcmpl-" prefix,

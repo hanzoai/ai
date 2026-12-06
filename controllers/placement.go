@@ -49,11 +49,11 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/hanzoai/ai/log"
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/placement"
-	"github.com/hanzoai/ai/retrieval"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/ai/log"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/placement"
+	"hanzo.ai/ai/retrieval"
+	"zap-proto.io/zip"
 )
 
 const (

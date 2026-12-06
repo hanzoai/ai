@@ -43,7 +43,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/hanzoai/ai/model"
+	"hanzo.ai/ai/model"
 )
 
 // Score data types the judge can emit.

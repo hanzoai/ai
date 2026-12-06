@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/account"
+	"hanzo.ai/account"
 
-	iam "github.com/hanzoai/ai/internal/iam"
-	"github.com/hanzoai/ai/object"
+	iam "hanzo.ai/ai/internal/iam"
+	"hanzo.ai/ai/object"
 )
 
 // as presents a credential on a request the way a client does.

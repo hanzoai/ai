@@ -40,9 +40,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/placement"
-	"github.com/hanzoai/ai/router"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/placement"
+	"hanzo.ai/ai/router"
 )
 
 const (

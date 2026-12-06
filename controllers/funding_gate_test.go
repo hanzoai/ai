@@ -23,8 +23,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/ai/funding"
-	"github.com/hanzoai/ai/internal/iam"
+	"hanzo.ai/ai/funding"
+	"hanzo.ai/ai/internal/iam"
 )
 
 // The cash breaker has never been observed to fire anywhere but in its own unit

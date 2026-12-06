@@ -42,7 +42,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/hanzoai/ai/markup"
+	"hanzo.ai/ai/markup"
 )
 
 // lifter lifts the tool calls of one request's answer. One per request, read and

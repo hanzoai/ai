@@ -20,9 +20,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/util"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/util"
+	"zap-proto.io/zip"
 )
 
 func recordSystemInfo(systemInfo *util.SystemInfo) {

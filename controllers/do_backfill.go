@@ -68,10 +68,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/ai/log"
-	"github.com/hanzoai/money"
+	"hanzo.ai/ai/log"
+	"hanzo.ai/money"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 const (

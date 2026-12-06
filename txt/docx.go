@@ -20,7 +20,7 @@ import (
 	"strings"
 
 	"github.com/carmel/gooxml/document"
-	"github.com/hanzoai/ai/i18n"
+	"hanzo.ai/ai/i18n"
 )
 
 func GetTextFromDocx(path string, lang string) (string, error) {

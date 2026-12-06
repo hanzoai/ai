@@ -30,9 +30,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/ai/internal/iam"
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/decimal"
+	"hanzo.ai/ai/internal/iam"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/decimal"
 	"github.com/luxfi/zap"
 )
 

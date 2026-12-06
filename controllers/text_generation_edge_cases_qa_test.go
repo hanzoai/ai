@@ -41,7 +41,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/object"
 )
 
 // ── scripted answers this suite needs and forward_test.go does not have ──────

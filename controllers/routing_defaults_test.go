@@ -22,8 +22,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/ai/object"
-	"github.com/hanzoai/ai/router"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/router"
 )
 
 // newFeatureEngine starts a stub zen-router /route endpoint that returns a

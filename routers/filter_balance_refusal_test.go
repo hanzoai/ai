@@ -21,8 +21,8 @@ import (
 	"sort"
 	"testing"
 
-	"github.com/hanzoai/ai/controllers"
-	"github.com/hanzoai/ai/object"
+	"hanzo.ai/ai/controllers"
+	"hanzo.ai/ai/object"
 )
 
 const thirdParty = "anthropic/claude-opus-5.5"
