@@ -807,6 +807,9 @@ type usageRecord struct {
 	// caller's id finds their bill; RequestID stays the row's own, minted here, and is
 	// never a value a caller chose.
 	ClientRequestID string `json:"clientRequestId,omitempty"`
+	// receipt is the placement receipt the call was admitted under (placement.go),
+	// "" outside placement: settling writes the call's cost onto it.
+	receipt string
 
 	// plan is the grant of the plan that covers this call (Cover), nil when none
 	// does: the call debits no wallet and counts against no free allowance. planNanos
@@ -1149,6 +1152,7 @@ func (r *usageRecord) bind(ctx context.Context, u *iam.User) {
 	// counts the key's own spend against.
 	r.key = object.GenAIAttributionFromContext(ctx).Key
 	r.seat = seatOf(ctx)
+	r.receipt = receiptOf(ctx)
 	// The public lane's visitor, read from the request the lane alone writes it on.
 	r.Visitor = visitorOf(ctx)
 	// Who the host said pays: a covered call settles against its grant and debits no
@@ -1452,6 +1456,8 @@ func recordUsage(record *usageRecord) error {
 	// admission is given back. After the plan's settle, so the payer's next call reads
 	// the host's figure with this one in it before this hold is gone.
 	record.seat.settle()
+	// A call admitted under a placement receipt carries what it cost onto it.
+	settlePlacement(record)
 	// The public lane keeps its own count in this process, by the visitor's address
 	// and the site it shares, so its ceiling holds while the host is unreachable. It
 	// rises on an answer; the host's count was taken when the lane admitted the call.
@@ -2061,7 +2067,7 @@ func (c *ApiController) chatCompletions(from caller, to *sink) {
 			"",
 			r.task,
 		)
-	} else if routed, task, ok := resolveAutoModel(request.Model, orgId, routingUser, requestId, principal, &request, c.sloFromHeaders()); ok {
+	} else if routed, task, ok := resolveAutoModel(request.Model, orgId, routingUser, requestId, principal, &request, c.sloFromHeaders(), sideCloud(c.Context(), orgId)); ok {
 		request.Model = routed
 		routedTask, routingRecorded = task, true
 		c.SetHeader(RoutedModelHeader, routed)
@@ -2239,7 +2245,9 @@ func (c *ApiController) chatCompletions(from caller, to *sink) {
 		// as it did before; a tool call or an image is not what it scores. Every
 		// value it reads is taken now, because it runs where a stream is finished.
 		var score func(string)
-		if routingRecorded && !tooled && !media {
+		// Outside cloud placement no judge is shown the turn (placement.go); decided
+		// now, while the request is the handler's.
+		if routingRecorded && !tooled && !media && sideCloud(c.Context(), orgId) {
 			agent, country, org := strings.Clone(c.Header("User-Agent")), strings.Clone(Country(c.Ctx)), strings.Clone(orgId)
 			sku, task := request.Model, routedTask
 			score = func(answer string) {
@@ -2586,8 +2594,9 @@ func (c *ApiController) chatCompletions(from caller, to *sink) {
 	// ROUTER_JUDGE_ENABLED. The prompt and response are passed transiently — never
 	// persisted (see router_judge.go).
 	agent, country := c.Header("User-Agent"), Country(c.Ctx)
+	judged := sideCloud(c.Context(), orgId)
 	judge := func() {
-		if answered && routingRecorded {
+		if answered && routingRecorded && judged {
 			judgeRoutedResponse(agent, orgId, requestId, country, request.Model, routedTask, question, writer.MessageString())
 		}
 	}

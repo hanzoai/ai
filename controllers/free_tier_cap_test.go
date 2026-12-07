@@ -132,7 +132,7 @@ func TestResolveAutoModelFreeTierFlashCap(t *testing.T) {
 	const codePrompt = "please refactor this function" // classifies to code
 
 	resolve := func() string {
-		got, _, ok := resolveAutoModel("auto", "acme", "", "", nil, chatReq("auto", codePrompt), router.Slo{})
+		got, _, ok := resolveAutoModel("auto", "acme", "", "", nil, chatReq("auto", codePrompt), router.Slo{}, true)
 		if !ok {
 			t.Fatal("resolveAutoModel not ok")
 		}

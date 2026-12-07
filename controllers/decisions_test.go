@@ -121,7 +121,9 @@ func setupDecisions(t *testing.T) (*fakeDecisions, *[]object.UsageEvent) {
 	handled.orgs = nil
 	handled.mu.Unlock()
 	dsn := fmt.Sprintf("file:decisions_%d?mode=memory&cache=shared", decisionsSeq.Add(1))
-	restore, err := object.UseMemoryDB(dsn, &object.Provider{})
+	// The placement tables are part of the schema (object.SyncSchema): a ZAP door
+	// reads the org's placement, and a store that cannot answer admits nothing.
+	restore, err := object.UseMemoryDB(dsn, &object.Provider{}, &object.PlacementPolicy{}, &object.PlacementReceipt{})
 	if err != nil {
 		t.Fatalf("UseMemoryDB: %v", err)
 	}

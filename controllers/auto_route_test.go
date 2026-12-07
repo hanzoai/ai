@@ -82,7 +82,7 @@ func TestResolveAutoModelDisabled(t *testing.T) {
 	defer func() { globalModelConfig = prev }()
 	globalModelConfig = routerTestConfig(false)
 
-	if _, _, ok := resolveAutoModel("auto", "", "", "", nil, chatReq("auto", "refactor this function"), router.Slo{}); ok {
+	if _, _, ok := resolveAutoModel("auto", "", "", "", nil, chatReq("auto", "refactor this function"), router.Slo{}, true); ok {
 		t.Error("resolveAutoModel with routing disabled = ok, want not-ok")
 	}
 }
@@ -92,7 +92,7 @@ func TestResolveAutoModelNilConfig(t *testing.T) {
 	defer func() { globalModelConfig = prev }()
 	globalModelConfig = nil
 
-	if _, _, ok := resolveAutoModel("auto", "", "", "", nil, chatReq("auto", "hi"), router.Slo{}); ok {
+	if _, _, ok := resolveAutoModel("auto", "", "", "", nil, chatReq("auto", "hi"), router.Slo{}, true); ok {
 		t.Error("resolveAutoModel with nil config = ok, want not-ok")
 	}
 }
@@ -102,7 +102,7 @@ func TestResolveAutoModelNotAuto(t *testing.T) {
 	defer func() { globalModelConfig = prev }()
 	globalModelConfig = routerTestConfig(true)
 
-	if _, _, ok := resolveAutoModel("gpt-4o", "", "", "", nil, chatReq("gpt-4o", "refactor this function"), router.Slo{}); ok {
+	if _, _, ok := resolveAutoModel("gpt-4o", "", "", "", nil, chatReq("gpt-4o", "refactor this function"), router.Slo{}, true); ok {
 		t.Error("resolveAutoModel for a concrete model = ok, want not-ok")
 	}
 }
@@ -124,7 +124,7 @@ func TestResolveAutoModelEnabled(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.text, func(t *testing.T) {
-			got, _, ok := resolveAutoModel(tc.alias, "", "", "", nil, chatReq(tc.alias, tc.text), router.Slo{})
+			got, _, ok := resolveAutoModel(tc.alias, "", "", "", nil, chatReq(tc.alias, tc.text), router.Slo{}, true)
 			if !ok {
 				t.Fatalf("resolveAutoModel(%q) not ok", tc.text)
 			}
@@ -149,7 +149,7 @@ func TestAutoRoutingHTTPContract(t *testing.T) {
 	handler := func(w http.ResponseWriter, r *http.Request) {
 		var req openai.ChatCompletionRequest
 		_ = json.NewDecoder(r.Body).Decode(&req)
-		if routed, _, ok := resolveAutoModel(req.Model, "", "", "", nil, &req, router.Slo{}); ok {
+		if routed, _, ok := resolveAutoModel(req.Model, "", "", "", nil, &req, router.Slo{}, true); ok {
 			req.Model = routed
 			w.Header().Set(RoutedModelHeader, routed)
 		}
@@ -211,7 +211,7 @@ func TestResolveAutoModelGatedServabilityGate(t *testing.T) {
 	// (a) No grant → the gated SKU is NOT admitted by `known`; auto falls through to
 	// the next servable candidate.
 	modelAccessGrantedFn = func(owner, name, email, model string) bool { return false }
-	got, _, ok := resolveAutoModel("auto", "acme", "acme/alice", "r1", user, chatReq("auto", codePrompt), router.Slo{})
+	got, _, ok := resolveAutoModel("auto", "acme", "acme/alice", "r1", user, chatReq("auto", codePrompt), router.Slo{}, true)
 	if !ok {
 		t.Fatal("resolveAutoModel not ok (no grant)")
 	}
@@ -223,7 +223,7 @@ func TestResolveAutoModelGatedServabilityGate(t *testing.T) {
 	modelAccessGrantedFn = func(owner, name, email, model string) bool {
 		return owner == "acme" && model == "enso-flash"
 	}
-	got, _, ok = resolveAutoModel("auto", "acme", "acme/alice", "r2", user, chatReq("auto", codePrompt), router.Slo{})
+	got, _, ok = resolveAutoModel("auto", "acme", "acme/alice", "r2", user, chatReq("auto", codePrompt), router.Slo{}, true)
 	if !ok {
 		t.Fatal("resolveAutoModel not ok (granted)")
 	}

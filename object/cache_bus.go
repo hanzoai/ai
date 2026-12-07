@@ -86,9 +86,16 @@ func runCacheBus(url string) {
 // pod that originated the write simply re-flushes its already-empty cache. Unknown
 // kinds are ignored so an older pod tolerates a newer sender.
 func applyInvalidation(kind string) {
-	switch kind {
-	case "org_settings", "*":
+	switch {
+	case kind == "org_settings":
 		invalidateOrgSettingsCacheLocal()
+	case kind == placementCacheKind:
+		invalidatePlacementLocal("")
+	case strings.HasPrefix(kind, placementCacheKind+":"):
+		invalidatePlacementLocal(strings.TrimPrefix(kind, placementCacheKind+":"))
+	case kind == "*":
+		invalidateOrgSettingsCacheLocal()
+		invalidatePlacementLocal("")
 	}
 }
 

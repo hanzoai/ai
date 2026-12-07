@@ -70,6 +70,11 @@ func zenMedia(ctx context.Context, w whence, apiPath, model string, raw []byte, 
 	if prov == nil {
 		return media{status: http.StatusServiceUnavailable, msg: "zen service is not configured"}
 	}
+	// Placement (placement.go): a Zen route cannot be checked here, so outside cloud
+	// it is not sent, on HTTP and over ZAP alike.
+	if err := zenFam.placed(ctx, model); err != nil {
+		return media{status: http.StatusForbidden, msg: err.Error()}
+	}
 	reqID := uuid.NewString()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, prov.ProviderUrl+"/v1/"+apiPath, bytes.NewReader(raw))
 	if err != nil {

@@ -44,6 +44,9 @@ func (c *ApiController) GetMessageAnswer() {
 	if !ok {
 		return
 	}
+	if c.refusedOffPlacement() {
+		return
+	}
 	id := c.Input().Get("id")
 
 	c.SetHeader("Content-Type", "text/event-stream")
@@ -469,6 +472,9 @@ func (c *ApiController) GetMessageAnswer() {
 func (c *ApiController) GetAnswer() {
 	userName, ok := c.RequireSignedIn()
 	if !ok {
+		return
+	}
+	if c.refusedOffPlacement() {
 		return
 	}
 

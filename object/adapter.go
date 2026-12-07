@@ -239,6 +239,8 @@ func SyncSchema(db *dbx.DB) error {
 		&Served{},             // what each vendor account did with each model, by hour
 		&MediaJob{},           // generations a vendor runs for a caller, until billed (media_job.go)
 		&IdempotencyRecord{},  // durable idempotency & execution ledger (idempotency.go)
+		&PlacementPolicy{},    // per-org placement: cloud, hybrid, private, sovereign (placement.go)
+		&PlacementReceipt{},   // each placement decision outside cloud, content-free (placement.go)
 	}
 	var errs []error
 	for _, m := range models {
