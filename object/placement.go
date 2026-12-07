@@ -16,6 +16,7 @@ package object
 
 import (
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -83,12 +84,33 @@ var (
 	placementCache = map[string]placementEntry{}
 )
 
-// invalidatePlacementLocal drops this pod's cached policies; a received broadcast
-// does it on every other pod.
-func invalidatePlacementLocal() {
+// invalidatePlacementLocal drops this pod's cached policy for org, or every
+// cached policy when org is empty; a received broadcast does the same on sibling
+// pods without evicting unrelated orgs.
+func invalidatePlacementLocal(org string) {
 	placementMu.Lock()
-	placementCache = map[string]placementEntry{}
+	if org == "" {
+		placementCache = map[string]placementEntry{}
+	} else {
+		delete(placementCache, org)
+	}
 	placementMu.Unlock()
+}
+
+// ProviderOwnerByKey returns the owning org of a vendor/provider API key stored
+// in the provider table, or "" when no row matches or no store is configured.
+func ProviderOwnerByKey(key string) (string, error) {
+	if key == "" || adapter == nil || adapter.db == nil {
+		return "", nil
+	}
+	p, err := GetProviderByProviderKey(key, "")
+	if err != nil {
+		return "", err
+	}
+	if p == nil {
+		return "", nil
+	}
+	return strings.TrimSpace(p.Owner), nil
 }
 
 // PlacementOf is org's placement, cloud when it has none. It is read through a
@@ -146,8 +168,8 @@ func SetPlacement(org, by string, p placement.Policy) (placement.Policy, error) 
 		return placement.Policy{}, err
 	}
 	defer func() {
-		invalidatePlacementLocal()
-		broadcastInvalidate(placementCacheKind)
+		invalidatePlacementLocal(org)
+		broadcastInvalidate(placementCacheKind + ":" + org)
 	}()
 	if n.Mode == placement.Cloud && len(n.Endpoints) == 0 && len(n.Grants) == 0 {
 		if _, err := deleteByPK(adapter.db, "placement_policy", dbx.HashExp{"owner": org}); err != nil {

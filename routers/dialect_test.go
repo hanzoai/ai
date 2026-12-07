@@ -193,7 +193,7 @@ func TestTheDecisionPathIsPublished(t *testing.T) {
 // alias rewrite and the handler — a caller asking for jev-latest is told it is an
 // unknown model, and nothing reaches the decision service.
 func TestJevAliasIsRefusedThroughTheRouter(t *testing.T) {
-	restore, err := object.UseMemoryDB(fmt.Sprintf("file:routers_jev_%d?mode=memory&cache=shared", time.Now().UnixNano()), &object.Provider{})
+	restore, err := object.UseMemoryDB(fmt.Sprintf("file:routers_jev_%d?mode=memory&cache=shared", time.Now().UnixNano()), &object.Provider{}, &object.PlacementPolicy{}, &object.PlacementReceipt{})
 	if err != nil {
 		t.Fatal(err)
 	}

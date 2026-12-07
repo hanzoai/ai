@@ -654,3 +654,121 @@ func TestAPlacedOrgsZapWriteAtAnyPathGoesThroughTheRouter(t *testing.T) {
 		}
 	}
 }
+
+// A vendor/provider API key stored in the provider table is billed to its row's
+// owner, so HTTP placement, legacy answer refusal, and ZAP routing must all hold
+// it to that owning org's placement — even when IAM_ORG defaults to a cloud org.
+func TestAProviderKeyIsHeldToItsOwningOrgsPlacement(t *testing.T) {
+	orFees(t)
+	placementStore(t)
+	t.Setenv("IAM_ORG", "hanzo")
+	gpu := counting(t)
+	e := ensoServiceAt(t)
+	e.route = localRoute(gpu.URL)
+	setPlacement(t, "acme", `{"mode":"private","endpoints":["`+gpu.URL+`"]}`)
+
+	const pkey = "sk-provider-acme-placement-test"
+	if _, err := object.AddProvider(&object.Provider{
+		Owner:       "acme",
+		Name:        "acme-vendor",
+		Category:    "Model",
+		Type:        "OpenAI",
+		ProviderKey: pkey,
+		ProviderUrl: "https://api.openai.com/v1",
+	}); err != nil {
+		t.Fatalf("AddProvider: %v", err)
+	}
+
+	// HTTP: enso-pro (which reaches OpenRouter) is refused 403 and receipted under acme.
+	body := []byte(`{"model":"enso-pro","messages":[{"role":"user","content":"secret"}]}`)
+	c := presenting(visit(http.MethodPost, "/v1/chat/completions"), "Bearer "+pkey)
+	c.Fiber().Request().SetBody(body)
+	if !Placing(c.Ctx) {
+		t.Fatalf("Placing refused provider key unexpectedly: %d %s", answered(c), sent(c))
+	}
+	if Placed(c.Ctx, func() string { return "enso-pro" }) {
+		t.Fatal("a private org's provider key bypassed HTTP placement for enso-pro")
+	}
+	if answered(c) != http.StatusForbidden {
+		t.Fatalf("status %d, want 403", answered(c))
+	}
+	if rs := receipts(t, "acme"); len(rs) != 1 || rs[0].Decision != "refused" || rs[0].Owner != "acme" {
+		t.Fatalf("expected refusal receipt under acme, got %+v", rs)
+	}
+
+	// Legacy answer door: refusedOffPlacement uses the same org resolution.
+	legacy := presenting(visit(http.MethodGet, "/v1/ai/get-answer"), "Bearer "+pkey)
+	if !legacy.refusedOffPlacement() {
+		t.Fatal("refusedOffPlacement admitted a private org's provider key")
+	}
+
+	// ZAP gateway: provider key of a private org must go through the router, not fast handlers.
+	var seen *http.Request
+	router := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen = r
+		w.WriteHeader(http.StatusForbidden)
+	})
+	if _, err := gateway(router)(context.Background(), "gw", zapRequest(t, "POST", "/v1/chat/completions",
+		map[string]string{"Authorization": "Bearer " + pkey}, `{"model":"enso-pro"}`)); err != nil {
+		t.Fatal(err)
+	}
+	if seen == nil {
+		t.Fatal("a private org's provider key bypassed ZAP placement and hit a fast handler")
+	}
+}
+
+// When the acting org and the principal's home org both have placement policies,
+// a target is admitted only when BOTH policies admit it — not merely the one whose
+// mode happens to be compared first.
+func TestTwoPlacedOrgsBothMustAdmit(t *testing.T) {
+	orFees(t)
+	placementStore(t)
+	gpuA := counting(t)
+	gpuB := counting(t)
+	e := ensoServiceAt(t)
+	e.route = localRoute(gpuA.URL)
+	setPlacement(t, "globex", `{"mode":"private","endpoints":["`+gpuA.URL+`"]}`)
+	setPlacement(t, "acme", `{"mode":"private","endpoints":["`+gpuB.URL+`"]}`)
+
+	// Alice (home org acme, private on gpuB) acts in globex (private on gpuA).
+	// enso-flash runs on gpuA — admitted by globex, NOT admitted by acme.
+	p := &placing{org: "globex", also: "acme", class: placement.Confidential, workload: placement.Chat}
+	c := visit(http.MethodPost, "/v1/chat/completions")
+	c.Locals(placingKey{}, p)
+	c.SetContext(context.WithValue(c.Context(), placingKey{}, p))
+	if Placed(c.Ctx, func() string { return "enso-flash" }) {
+		t.Fatal("enso-flash on gpuA was admitted even though acme only permits gpuB")
+	}
+	if answered(c) != http.StatusForbidden {
+		t.Fatalf("status %d, want 403", answered(c))
+	}
+}
+
+// Updating one org's placement policy invalidates only that org's cache entry so
+// unrelated orgs keep their cached policies across a subsequent store blip.
+func TestOneOrgsPlacementUpdateDoesNotEvictAnotherOrgsCache(t *testing.T) {
+	placementStore(t)
+	setPlacement(t, "acme", `{"mode":"private","endpoints":["http://10.1.2.3:8000"]}`)
+	if p, err := object.PlacementOf("globex"); err != nil || p.Mode != placement.Cloud {
+		t.Fatalf("initial globex read: %v %v", p, err)
+	}
+	// Update acme's policy: must not evict globex from cache.
+	setPlacement(t, "acme", `{"mode":"sovereign","endpoints":["http://10.1.2.3:8000"]}`)
+
+	// Simulate store losing placement_policy immediately after acme's update.
+	dsn := fmt.Sprintf("file:placement_evict_%d?mode=memory&cache=shared", placementSeq.Add(1))
+	restore, err := object.UseMemoryDB(dsn, &object.Provider{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(restore)
+
+	// globex was already cached and was not evicted by acme's PUT -> still readable as cloud.
+	if p, err := object.PlacementOf("globex"); err != nil || p.Mode != placement.Cloud {
+		t.Fatalf("acme's update evicted globex's cache entry: got %v, err %v", p, err)
+	}
+	// acme was evicted by its own PUT -> must fail closed during store outage.
+	if _, err := object.PlacementOf("acme"); err == nil {
+		t.Fatal("acme should have been evicted by its own update and failed closed on store outage")
+	}
+}

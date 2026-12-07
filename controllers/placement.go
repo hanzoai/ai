@@ -46,6 +46,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -96,24 +97,97 @@ func placingOf(ctx context.Context) (*placing, bool) {
 	return p, ok && p != nil
 }
 
-// policy is the policy the call is held to now: its org's, tightened by what the
-// request asked.
-func (p *placing) policy() (placement.Policy, error) {
+// policies returns every org policy the call is held to, each tightened by what
+// the request asked: the acting org, plus the principal's own when they differ.
+// A target is admitted only when every policy in the set admits it.
+func (p *placing) policies() ([]placement.Policy, error) {
 	pol, err := object.PlacementOf(p.org)
 	if err != nil {
-		return placement.Policy{}, err
-	}
-	if p.also != "" {
-		other, err := object.PlacementOf(p.also)
-		if err != nil {
-			return placement.Policy{}, err
-		}
-		if placement.Stricter(pol.Mode, other.Mode) != pol.Mode {
-			pol = other
-		}
+		return nil, err
 	}
 	pol.Mode = placement.Stricter(pol.Mode, p.asked)
-	return pol, nil
+	out := []placement.Policy{pol}
+	if p.also != "" && p.also != p.org {
+		other, err := object.PlacementOf(p.also)
+		if err != nil {
+			return nil, err
+		}
+		other.Mode = placement.Stricter(other.Mode, p.asked)
+		out = append(out, other)
+	}
+	return out, nil
+}
+
+// strictMode returns the narrowest mode across pols.
+func strictMode(pols []placement.Policy) placement.Mode {
+	m := placement.Cloud
+	for _, pol := range pols {
+		m = placement.Stricter(m, pol.Mode)
+	}
+	return m
+}
+
+// effectivePolicy returns the strictest policy in pols (for receipt metadata).
+func effectivePolicy(pols []placement.Policy) placement.Policy {
+	if len(pols) == 0 {
+		return placement.Policy{Mode: placement.Cloud}
+	}
+	best := pols[0]
+	for _, pol := range pols[1:] {
+		if placement.Stricter(best.Mode, pol.Mode) != best.Mode {
+			best = pol
+		}
+	}
+	return best
+}
+
+// effectiveClass returns the most sensitive class produced by applying every
+// policy's floor to stated.
+func effectiveClass(pols []placement.Policy, stated placement.Class) placement.Class {
+	out := stated
+	for _, pol := range pols {
+		c := pol.ClassFor(stated)
+		if slices.Index(placement.Classes, c) > slices.Index(placement.Classes, out) {
+			out = c
+		}
+	}
+	return out
+}
+
+// placementOrgs resolves every org whose placement policy holds this request:
+// the acting org (GetOrg), the authenticated principal's own org, and — for a
+// vendor/provider API key — the owner of its provider row (matching billingOrg).
+func (c *ApiController) placementOrgs() (org, also string, err error) {
+	org = c.GetOrg()
+	u := c.principalUser()
+	if u != nil && u.Owner != "" && u.Owner != org {
+		if org == "" {
+			org = u.Owner
+		} else {
+			also = u.Owner
+		}
+	}
+	token := bearerToken(c.Header("Authorization"), c.Fiber().Cookies(iamTokenCookieName))
+	if token != "" && !isJwtToken(token) && !isRunKey(token) && !isPublishableKey(token) {
+		owner, perr := object.ProviderOwnerByKey(token)
+		if perr != nil {
+			return "", "", perr
+		}
+		if owner != "" {
+			if u == nil {
+				// Provider-key bearer: GetOrg fell back to IAM_ORG with no
+				// principal; the provider row's owner is this request's org.
+				org = owner
+			} else if owner != org && owner != also {
+				if org == "" {
+					org = owner
+				} else {
+					also = owner
+				}
+			}
+		}
+	}
+	return org, also, nil
 }
 
 // ask is the call as a policy admits it: its workload, and its data class read
@@ -211,22 +285,17 @@ func Placing(c *zip.Ctx) bool {
 		return false
 	}
 	ctl := &ApiController{Ctx: c}
-	p := &placing{org: ctl.GetOrg(), asked: asked, class: class, workload: workloadOf(path)}
-	// The org a request is SCOPED to and the one it is BILLED to can differ (GetOrg
-	// answers no org for a token whose signed set opens none; billingOrg its owner):
-	// placement holds the call to the stricter of the two, so a placed org's call is
-	// never decided as another's.
-	if u := ctl.principalUser(); u != nil && u.Owner != "" && u.Owner != p.org {
-		if p.org == "" {
-			p.org = u.Owner
-		} else {
-			p.also = u.Owner
-		}
+	org, also, err := ctl.placementOrgs()
+	if err != nil {
+		log.Error("placement: %v", err)
+		placementRefusal(c, http.StatusServiceUnavailable, "placement_unavailable", "this organization's placement policy cannot be read right now; nothing is sent until it can")
+		return false
 	}
+	p := &placing{org: org, also: also, asked: asked, class: class, workload: workloadOf(path)}
 	lp := strings.ToLower(strings.TrimRight(path, "/"))
 	p.retrieval = retrievalPaths[lp]
 	p.memory = memoryPaths[lp]
-	if _, err := p.policy(); err != nil {
+	if _, err := p.policies(); err != nil {
 		log.Error("placement: %v", err)
 		placementRefusal(c, http.StatusServiceUnavailable, "placement_unavailable", "this organization's placement policy cannot be read right now; nothing is sent until it can")
 		return false
@@ -401,13 +470,30 @@ func familyTargets(ctx context.Context, f *modelFamily, model string) ([]placeme
 	return out, nil
 }
 
-// admit holds every target to pol: the views a receipt records, and the first
-// refused target's verdict (Allowed when none is refused).
+// admit holds every target to a single policy pol.
 func admit(pol placement.Policy, ask placement.Ask, ts []placement.Target) ([]targetView, placement.Verdict) {
+	return admitAll([]placement.Policy{pol}, &placing{workload: ask.Workload, class: ask.Class}, ts)
+}
+
+// admitAll holds every target to every policy in pols: a target is admitted only
+// when every policy admits it.
+func admitAll(pols []placement.Policy, p *placing, ts []placement.Target) ([]targetView, placement.Verdict) {
 	views := make([]targetView, 0, len(ts))
 	first := placement.Verdict{Allowed: true, Reason: "admitted"}
 	for _, t := range ts {
-		v := pol.Admit(ask, t)
+		v := placement.Verdict{Allowed: true, Reason: "cloud"}
+		for _, pol := range pols {
+			cur := pol.Admit(p.ask(pol), t)
+			if !cur.Allowed {
+				v = cur
+				break
+			}
+			// Preserve the more specific non-cloud reason (endpoint/grant/hop)
+			// when one policy is cloud and the other is placed.
+			if v.Reason == "cloud" && cur.Reason != "cloud" {
+				v = cur
+			}
+		}
 		tv := targetView{Provider: t.Provider, Hop: t.Hop, Reason: v.Reason, Grant: v.Grant}
 		if t.Endpoint == placement.InProcess {
 			tv.Endpoint = placement.InProcess
@@ -431,12 +517,13 @@ func Placed(c *zip.Ctx, named func() string) bool {
 	if !ok {
 		return true
 	}
-	pol, err := p.policy()
+	pols, err := p.policies()
 	if err != nil {
 		log.Error("placement: %v", err)
 		placementRefusal(c, http.StatusServiceUnavailable, "placement_unavailable", "this organization's placement policy cannot be read right now; nothing is sent until it can")
 		return false
 	}
+	pol := effectivePolicy(pols)
 	if pol.Mode == placement.Cloud {
 		return true
 	}
@@ -444,7 +531,7 @@ func Placed(c *zip.Ctx, named func() string) bool {
 	if ChatPath(c.Path()) && retrieval.Asked(c.Header, c.Body()) {
 		p.retrieval = true
 	}
-	ask := p.ask(pol)
+	effClass := effectiveClass(pols, p.class)
 	var ts []placement.Target
 	var terr error
 	if !p.retrieval && !p.memory {
@@ -457,13 +544,13 @@ func Placed(c *zip.Ctx, named func() string) bool {
 		ts = retrievalTargets(p.org)
 		terr = nil
 	}
-	views, v := admit(pol, ask, ts)
+	views, v := admitAll(pols, p, ts)
 	if terr != nil {
 		v = placement.Verdict{Reason: "uncheckable"}
 	}
 	r := &object.PlacementReceipt{
 		Owner: p.org, RequestId: RequestID(c.Header("X-Request-Id")), Mode: string(pol.Mode), Digest: pol.Digest(),
-		Workload: string(p.workload), DataClass: string(ask.Class), Model: model, Decision: "allowed", Reason: v.Reason,
+		Workload: string(p.workload), DataClass: string(effClass), Model: model, Decision: "allowed", Reason: v.Reason,
 	}
 	if !v.Allowed {
 		r.Decision = "refused"
@@ -511,17 +598,18 @@ func placedSend(ctx context.Context, model string, places func() []placement.Tar
 	if !ok {
 		return nil
 	}
-	pol, err := p.policy()
+	pols, err := p.policies()
 	if err != nil {
 		return errPlaced{"this organization's placement policy cannot be read right now"}
 	}
-	if pol.Mode == placement.Cloud {
+	mode := strictMode(pols)
+	if mode == placement.Cloud {
 		return nil
 	}
 	ts := places() // resolved only outside cloud: a cloud call pays for no route read
-	if _, v := admit(pol, p.ask(pol), ts); !v.Allowed || len(ts) == 0 {
+	if _, v := admitAll(pols, p, ts); !v.Allowed || len(ts) == 0 {
 		log.Warn("placement: %s refused at send for %s (%s)", model, p.org, v.Reason)
-		return errPlaced{model + " is no longer admitted by this organization's " + string(pol.Mode) + " placement"}
+		return errPlaced{model + " is no longer admitted by this organization's " + string(mode) + " placement"}
 	}
 	return nil
 }
@@ -567,8 +655,8 @@ func standInsPlaced(ctx context.Context) bool {
 	if !ok {
 		return true
 	}
-	pol, err := p.policy()
-	return err == nil && pol.Mode == placement.Cloud
+	pols, err := p.policies()
+	return err == nil && strictMode(pols) == placement.Cloud
 }
 
 // hopPlaced reports whether the request's data may be shown to a service between
@@ -579,12 +667,17 @@ func hopPlaced(ctx context.Context, t placement.Target) bool {
 	if !ok {
 		return true
 	}
-	pol, err := p.policy()
+	pols, err := p.policies()
 	if err != nil {
 		return false
 	}
 	t.Hop = true
-	return pol.Admit(placement.Ask{Workload: placement.Decision, Class: pol.ClassFor(p.class)}, t).Allowed
+	for _, pol := range pols {
+		if !pol.Admit(placement.Ask{Workload: placement.Decision, Class: pol.ClassFor(p.class)}, t).Allowed {
+			return false
+		}
+	}
+	return true
 }
 
 // servedPlaced checks after the fact that the arm a family answered on is one the
@@ -598,10 +691,11 @@ func servedPlaced(ctx context.Context, f *modelFamily, model string, sv serving)
 		// its own address as a whole.
 		return
 	}
-	pol, err := p.policy()
-	if err != nil || pol.Mode == placement.Cloud {
+	pols, err := p.policies()
+	if err != nil || strictMode(pols) == placement.Cloud {
 		return
 	}
+	pol := effectivePolicy(pols)
 	var base string
 	held := false
 	for _, r := range f.ladder.last()[strings.ToLower(model)] {
@@ -611,7 +705,7 @@ func servedPlaced(ctx context.Context, f *modelFamily, model string, sv serving)
 		}
 	}
 	t := placement.Target{Provider: sv.vendor, Endpoint: base}
-	views, v := admit(pol, p.ask(pol), []placement.Target{t})
+	views, v := admitAll(pols, p, []placement.Target{t})
 	if held && v.Allowed {
 		return
 	}
@@ -619,7 +713,7 @@ func servedPlaced(ctx context.Context, f *modelFamily, model string, sv serving)
 	f.ladder.stale()
 	b, _ := json.Marshal(views)
 	if err := object.AddPlacementReceipt(&object.PlacementReceipt{
-		Owner: p.org, Mode: string(pol.Mode), Digest: pol.Digest(), Workload: string(p.workload), DataClass: string(pol.ClassFor(p.class)),
+		Owner: p.org, Mode: string(pol.Mode), Digest: pol.Digest(), Workload: string(p.workload), DataClass: string(effectiveClass(pols, p.class)),
 		Model: model, Decision: "violation", Reason: "served-off-route", Targets: string(b), Served: sv.arm, Vendor: sv.vendor,
 	}); err != nil {
 		log.Error("placement: violation receipt for %s: %v", p.org, err)
@@ -734,10 +828,15 @@ func (c *ApiController) GetPlacementReceipts() {
 // outside cloud they are not served, and the caller is pointed at the door that is.
 // It answers true when it wrote the refusal.
 func (c *ApiController) refusedOffPlacement() bool {
-	pol, err := object.PlacementOf(c.GetOrg())
 	asked, known := placement.ParseMode(c.Header(PlacementHeader))
-	if err == nil && known && placement.Stricter(pol.Mode, asked) == placement.Cloud {
-		return false
+	org, also, err := c.placementOrgs()
+	if err == nil && known {
+		p := &placing{org: org, also: also, asked: asked}
+		var pols []placement.Policy
+		pols, err = p.policies()
+		if err == nil && strictMode(pols) == placement.Cloud {
+			return false
+		}
 	}
 	msg := "this answer path is not served under this organization's placement; call /v1/chat/completions"
 	if err != nil {
@@ -752,9 +851,9 @@ const zapPlacedRefusal = "this organization's placement is held on HTTP; this ZA
 
 // zapPlaced reports whether a ZAP request may be one placement holds: it asks for a
 // mode past cloud, or any org it could act in — the one it selects, the caller's own,
-// any its signed set opens — is outside cloud, or one of their policies cannot be
-// read. Generous on purpose: an answer of true only sends the call by the router,
-// which decides it exactly.
+// any its signed set opens, or the owner of a vendor/provider key — is outside cloud,
+// or one of their policies cannot be read. Generous on purpose: an answer of true
+// only sends the call by the router, which decides it exactly.
 func zapPlaced(ctx context.Context, auth string) bool {
 	if m, ok := placement.ParseMode(gatewayHeader(ctx, PlacementHeader)); !ok || m != placement.Cloud {
 		return true
@@ -763,10 +862,20 @@ func zapPlaced(ctx context.Context, auth string) bool {
 	if u := zapPrincipal(ctx, auth); u != nil {
 		orgs = append(orgs, u.Owner)
 	}
-	if token := strings.TrimSpace(strings.TrimPrefix(auth, "Bearer ")); isJwtToken(token) {
-		if claims, err := object.ParseAndValidateJWT(token); err == nil {
-			for _, o := range claims.Orgs {
-				orgs = append(orgs, o.Org)
+	if token := strings.TrimSpace(strings.TrimPrefix(auth, "Bearer ")); token != "" {
+		if isJwtToken(token) {
+			if claims, err := object.ParseAndValidateJWT(token); err == nil {
+				for _, o := range claims.Orgs {
+					orgs = append(orgs, o.Org)
+				}
+			}
+		} else if !isRunKey(token) && !isPublishableKey(token) {
+			owner, err := object.ProviderOwnerByKey(token)
+			if err != nil {
+				return true
+			}
+			if owner != "" {
+				orgs = append(orgs, owner)
 			}
 		}
 	}
@@ -792,7 +901,7 @@ func orgCloud(org string) bool {
 // sideCloud is orgCloud for a request: its org and anything the request asked.
 func sideCloud(ctx context.Context, org string) bool {
 	if p, ok := placingOf(ctx); ok {
-		if pol, err := p.policy(); err != nil || pol.Mode != placement.Cloud {
+		if pols, err := p.policies(); err != nil || strictMode(pols) != placement.Cloud {
 			return false
 		}
 	}
