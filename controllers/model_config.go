@@ -192,14 +192,15 @@ var (
 // ModelConfig is the runtime singleton that serves model routing and pricing
 // from a parsed YAML config file.
 type ModelConfig struct {
-	mu       sync.RWMutex
-	routes   map[string]modelRoute // lowercase key → route
-	pricing  map[string]modelPrice // lowercase key → price
-	aliases  map[string]string     // lowercase alias → the id it stands for
-	features FeatureFlags
-	retry    RetryDef
-	router   RouterConfigDef
-	defaults modelPrice
+	mu           sync.RWMutex
+	routes       map[string]modelRoute // lowercase key → route
+	pricing      map[string]modelPrice // lowercase key → price
+	aliasPricing map[string]string     // lowercase alias → base pricing key
+	aliases      map[string]string     // lowercase alias → the id it stands for
+	features     FeatureFlags
+	retry        RetryDef
+	router       RouterConfigDef
+	defaults     modelPrice
 
 	// changedAt is when the routes or prices above last changed — a file load or a
 	// live pricing fetch. Anything derived from this config reads it to know whether
@@ -397,6 +398,7 @@ func (mc *ModelConfig) applyConfig(file *ModelConfigFile) error {
 	mc.mu.Lock()
 	mc.routes = routes
 	mc.pricing = pricing
+	mc.aliasPricing = aliasPricingMap
 	mc.aliases = aliases
 	mc.features = file.Features
 	mc.retry = file.Retry
@@ -670,6 +672,13 @@ func (mc *ModelConfig) GetPriceOK(model string) (modelPrice, bool) {
 
 	if price, ok := mc.pricing[key]; ok {
 		return price, true
+	}
+	if route, ok := mc.routes[key]; ok && route.upstreamModel != "" {
+		if up := strings.ToLower(route.upstreamModel); up != key {
+			if price, ok := mc.pricing[up]; ok {
+				return price, true
+			}
+		}
 	}
 	return mc.defaults, false
 }

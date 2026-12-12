@@ -64,7 +64,9 @@ type livePricingResponse struct {
 }
 
 type livePricingModel struct {
+	ID      string           `json:"id"`
 	Name    string           `json:"name"`
+	OwnedBy string           `json:"owned_by"`
 	Pricing livePricingEntry `json:"pricing"`
 }
 
@@ -117,16 +119,40 @@ func (mc *ModelConfig) fetchLivePricing() bool {
 	// Merge live pricing into existing map
 	mc.mu.Lock()
 	updated := 0
+	explicit := make(map[string]bool, len(result.Models))
 	for _, m := range result.Models {
-		key := strings.ToLower(m.Name)
-		if m.Pricing.Input > 0 || m.Pricing.Output > 0 {
-			mc.pricing[key] = modelPrice{
-				InputPerMillion:   m.Pricing.Input,
-				OutputPerMillion:  m.Pricing.Output,
-				CostInPerMillion:  m.Pricing.CostIn,
-				CostOutPerMillion: m.Pricing.CostOut,
-			}
+		if m.Pricing.Input <= 0 && m.Pricing.Output <= 0 {
+			continue
+		}
+		p := modelPrice{
+			InputPerMillion:   m.Pricing.Input,
+			OutputPerMillion:  m.Pricing.Output,
+			CostInPerMillion:  m.Pricing.CostIn,
+			CostOutPerMillion: m.Pricing.CostOut,
+		}
+		key := strings.ToLower(strings.TrimSpace(m.Name))
+		if key != "" {
+			mc.pricing[key] = p
+			explicit[key] = true
 			updated++
+		}
+		if id := strings.ToLower(strings.TrimSpace(m.ID)); id != "" && id != key {
+			mc.pricing[id] = p
+			explicit[id] = true
+		}
+		if owner := strings.ToLower(strings.TrimSpace(m.OwnedBy)); owner != "" && key != "" && !strings.Contains(key, "/") {
+			slug := owner + "/" + key
+			if !explicit[slug] {
+				mc.pricing[slug] = p
+			}
+		}
+	}
+	for alias, base := range mc.aliasPricing {
+		if explicit[alias] {
+			continue
+		}
+		if basePrice, ok := mc.pricing[base]; ok {
+			mc.pricing[alias] = basePrice
 		}
 	}
 	mc.lastPricingAt = time.Now()
