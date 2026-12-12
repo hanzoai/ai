@@ -3162,6 +3162,15 @@ func recordFamilyUsage(w whence, fam *modelFamily, model, requested string, prov
 	// A request nothing pays for is served on a tier's no-cost rungs or our own
 	// credits, and bills nothing whichever answered (kinds.go).
 	free := fam.isSpare(model) || inPool(model) || sv.free || w.kinds.free
+	// A chat answer that generated nothing and delivered nothing bills nothing: not its
+	// prompt (measured here or reported upstream) and not a cost the vendor stated. One
+	// rule for the streamed and the whole answer, and the converse of the partial one:
+	// an answer that generated tokens, reasoning among them, bills those tokens even
+	// when it was cut off before any content. Embeddings are prompt-only by nature and
+	// are not chat, so they are not asked.
+	if status == "success" && (stream || mk != nil && mk.speaks == chatShape) && t.completion == 0 && t.reasoning == 0 {
+		free = true
+	}
 	// A free model a family ran on a listed vendor's account counts toward the free
 	// view (listing.go); what ai sent on its own accounts counted as it was sent.
 	if lf := listedFamily(sv.vendor); lf != nil && sv.arm != "" && lf.free(sv.arm) {
