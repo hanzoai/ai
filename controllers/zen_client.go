@@ -1902,10 +1902,16 @@ func (c *ApiController) pipeToFamily(fam *modelFamily, apiPath, dialect, model s
 		// override key, send directly with that key (bypassing the platform key ring).
 		var resp *http.Response
 		var err error
-		if useOverrideOR {
-			resp, err = f.sendDirect(r, withKey(p, overrideOR), stream || assemble)
+		send := func() (*http.Response, error) {
+			if useOverrideOR {
+				return f.sendDirect(r, withKey(p, overrideOR), stream || assemble)
+			}
+			return f.send(r, p, f.free(s), stream || assemble)
+		}
+		if (stream || assemble) && !hanzoFamily(f) {
+			resp, err = early(send) // a vendor slower than earlyWait is answered for (early_open.go)
 		} else {
-			resp, err = f.send(r, p, f.free(s), stream || assemble)
+			resp, err = send()
 		}
 		// Each key of the maker's that refused first is on the books beside whatever
 		// this family answers, as a family's own failed arms are.
@@ -2196,7 +2202,7 @@ func (c *ApiController) pipeToFamily(fam *modelFamily, apiPath, dialect, model s
 	// request's own goroutine, and travel by value. recordFamilyUsage takes no
 	// receiver for the same reason: with no `c` in scope it cannot reach a request
 	// at all, which is a compile-time property rather than a rule to remember.
-	w := whence{ledger: c.billingOrg(authUser), ip: c.Fiber().IP(), ctx: c.Context(), asked: fam, plan: grantOf(c.Ctx), kinds: kindsOn(c.Context())}
+	w := whence{ledger: c.billingOrg(authUser), ip: c.Fiber().IP(), ctx: outlives(c.Context()), asked: fam, plan: grantOf(c.Ctx), kinds: kindsOn(c.Context())}
 	if fam.prices != nil {
 		// The row of a family that sets its own prices says how hard it was asked to
 		// think, beside the arm that answered (rates.go).
@@ -2886,6 +2892,7 @@ func barred(fam *modelFamily, model, said string, now time.Time) bool {
 // off or ran out its time before stating it — is billed for the text relayed.
 func relayZenStream(w *bufio.Writer, body io.Reader, mk *mark, paid func()) (t tokens, served, respID string, first time.Time) {
 	said := 0 // characters of answer relayed
+	ended := false // a frame carried a finish reason
 	defer func() {
 		if !t.reported && said > 0 {
 			t.completion = said/4 + 1
@@ -2895,6 +2902,9 @@ func relayZenStream(w *bufio.Writer, body io.Reader, mk *mark, paid func()) (t t
 	sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
 	for sc.Scan() {
 		line := sc.Bytes()
+		if !ended && bytes.Contains(line, finishFrame) {
+			ended = true
+		}
 		if paid != nil && string(bytes.TrimSpace(line)) == paidMarker {
 			paid()
 		}
@@ -2931,9 +2941,23 @@ func relayZenStream(w *bufio.Writer, body io.Reader, mk *mark, paid func()) (t t
 			first = time.Now()
 		}
 	}
+	// A stream that ends having said nothing, reported no usage and finished nothing is
+	// a failed call, not an empty answer: the client is told so in the stream's own
+	// error frame instead of being left with a clean 200 and zero characters.
+	if said == 0 && !t.reported && !ended {
+		_, _ = w.Write(emptyStreamFrame)
+		_ = w.Flush()
+	}
 	letGo(w, w.Flush, mk)
 	return
 }
+
+// finishFrame marks a chunk that carries a finish reason; emptyStreamFrame is what a
+// stream that ended with no content, no usage and no finish is closed with.
+var (
+	finishFrame      = []byte(`"finish_reason":"`)
+	emptyStreamFrame = []byte("data: {\"error\":{\"code\":\"empty_stream\",\"type\":\"upstream_error\",\"message\":\"the model returned no content before the stream ended; retry\"}}\n\n")
+)
 
 // answerChars is how many characters of answer one stream frame carries, in either
 // dialect a family speaks: an OpenAI chunk's content, reasoning and tool-call
@@ -3144,6 +3168,15 @@ func recordFamilyUsage(w whence, fam *modelFamily, model, requested string, prov
 	// A request nothing pays for is served on a tier's no-cost rungs or our own
 	// credits, and bills nothing whichever answered (kinds.go).
 	free := fam.isSpare(model) || inPool(model) || sv.free || w.kinds.free
+	// A chat answer that generated nothing and delivered nothing bills nothing: not its
+	// prompt (measured here or reported upstream) and not a cost the vendor stated. One
+	// rule for the streamed and the whole answer, and the converse of the partial one:
+	// an answer that generated tokens, reasoning among them, bills those tokens even
+	// when it was cut off before any content. Embeddings are prompt-only by nature and
+	// are not chat, so they are not asked.
+	if status == "success" && (stream || mk != nil && mk.speaks == chatShape) && t.completion == 0 && t.reasoning == 0 {
+		free = true
+	}
 	// A free model a family ran on a listed vendor's account counts toward the free
 	// view (listing.go); what ai sent on its own accounts counted as it was sent.
 	if lf := listedFamily(sv.vendor); lf != nil && sv.arm != "" && lf.free(sv.arm) {

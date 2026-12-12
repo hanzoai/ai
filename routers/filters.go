@@ -56,6 +56,7 @@ func InstallFilters(app *zip.App) {
 	// Outside Recovered, so an answer on /v1/decisions is said in the decision
 	// service's words — a panic's 500 included — with its request id. Dialect itself
 	// only rewords a finished answer.
+	app.Use(zip.H(RequestIDFilter))
 	app.Use(zip.H(Dialect))
 	// FIRST of everything that runs a handler, so it covers the filters below as well
 	// as the handlers. See recover.go for why this is a move rather than an addition.

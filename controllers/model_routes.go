@@ -492,6 +492,7 @@ type modelCatalog struct {
 	cfgAt  time.Time
 	fam    []discovery
 	kai    *map[string]string // KAI_URLS, whose versions are listed
+	shut   bool               // FreeOnly at the build: with the paid lane closed, the models it alone serves are not listed
 	models []modelInfo
 	body   []byte
 	err    error
@@ -512,15 +513,31 @@ func (c *modelCatalog) get() ([]modelInfo, []byte, error) {
 	}
 	fam := discoveries()
 	kai := kaiURLs.Load()
+	closed := FreeOnly()
 
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.models == nil || c.cfg != cfg || c.cfgAt != cfgAt || !slices.Equal(c.fam, fam) || c.kai != kai {
+	if c.models == nil || c.cfg != cfg || c.cfgAt != cfgAt || !slices.Equal(c.fam, fam) || c.kai != kai || c.shut != closed {
 		c.models = c.build(cfg)
+		if closed {
+			c.models = servable(c.models)
+		}
+		c.shut = closed
 		c.body, c.err = json.Marshal(modelListEnvelope(c.models))
 		c.cfg, c.cfgAt, c.fam, c.kai = cfg, cfgAt, fam, kai
 	}
 	return c.models, c.body, c.err
+}
+
+// servable drops the rows only the paid lane serves. With the lane closed for
+// everyone (FreeOnly) a priced model that is no Hanzo family's and no decision route's
+// is refused with 503 "third-party models are not being served" (paidLaneOff); listing
+// it advertises a call that cannot succeed. Free rows, every family's SKUs and the
+// decision models stay.
+func servable(models []modelInfo) []modelInfo {
+	return slices.DeleteFunc(models, func(m modelInfo) bool {
+		return !m.Free && m.Family == "" && !decisionRoute(m.ID)
+	})
 }
 
 // build renders the catalogue from the config's routing table, or from the static
