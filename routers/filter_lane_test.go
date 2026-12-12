@@ -413,3 +413,39 @@ func TestAProgramWithNoPlanIsStillRefused(t *testing.T) {
 		t.Fatalf("no plan, no fallback asked: %d (%s)", p.status(), p.said())
 	}
 }
+
+// Direct third-party requests carry no X-Routed-Model header while keeping X-Hanzo-Lane
+// accurate (free for granted promotional credit, paid for prepaid cash). Routed Enso
+// requests always advertise their chosen tier in X-Routed-Model.
+func TestRoutedModelAndLaneHeaderContracts(t *testing.T) {
+	paidSwitch(t)
+
+	// Direct third-party model with granted promotional credit (Cash: false):
+	// X-Hanzo-Lane is free, FreeOnlyFor is true, X-Routed-Model is absent.
+	gateWith(t, 500)
+	policy(t, &object.LimitGrant{Plan: "free", Pays: object.PaysCredits, Class: object.ClassPremium, Cash: false, State: "ok"}, nil)
+	p := chatThrough("deepseek/deepseek-v4-pro")
+	if p.status() != http.StatusOK || p.replied(controllers.LaneHeader) != "free" || !controllers.FreeOnlyFor(p.left()) || p.replied(controllers.RoutedModelHeader) != "" {
+		t.Fatalf("granted credit direct third-party: status=%d lane=%q freeOnly=%v routed=%q",
+			p.status(), p.replied(controllers.LaneHeader), controllers.FreeOnlyFor(p.left()), p.replied(controllers.RoutedModelHeader))
+	}
+
+	// Direct third-party model with prepaid cash (Cash: true):
+	// X-Hanzo-Lane is paid, FreeOnlyFor is false, X-Routed-Model is absent.
+	gateWith(t, 500)
+	policy(t, &object.LimitGrant{Plan: "free", Pays: object.PaysPrepaid, Class: object.ClassPremium, Cash: true, State: "ok"}, nil)
+	p = chatThrough("deepseek/deepseek-v4-pro")
+	if p.status() != http.StatusOK || p.replied(controllers.LaneHeader) != "paid" || controllers.FreeOnlyFor(p.left()) || p.replied(controllers.RoutedModelHeader) != "" {
+		t.Fatalf("prepaid cash direct third-party: status=%d lane=%q freeOnly=%v routed=%q",
+			p.status(), p.replied(controllers.LaneHeader), controllers.FreeOnlyFor(p.left()), p.replied(controllers.RoutedModelHeader))
+	}
+
+	// Routed Enso tier: X-Routed-Model names the chosen tier.
+	bg := tierGate(t)
+	bg.ledger.SetBalance("acme", 500)
+	p = tierPost(`{"model":"enso-auto","messages":[{"role":"user","content":"hi"}]}`)
+	if p.status() != http.StatusOK || p.replied(controllers.RoutedModelHeader) != "vendor/priced" {
+		t.Fatalf("enso-auto routed: status=%d %s=%q, want 200 / vendor/priced",
+			p.status(), controllers.RoutedModelHeader, p.replied(controllers.RoutedModelHeader))
+	}
+}

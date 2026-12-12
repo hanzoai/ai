@@ -19,6 +19,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"image"
 	"image/png"
@@ -234,8 +235,9 @@ func TestThePaidLaneHasNoCeilingOfItsOwn(t *testing.T) {
 	}
 	free := seatAs(t, visit(http.MethodPost, "/v1/chat/completions"), party{grant: planGrant("", object.PaysFree, object.ClassOurs)})
 	onLane(t, free, party{})
-	if err := laneOff(free.Context(), "vendor/x"); statusOf(err) != http.StatusServiceUnavailable {
-		t.Fatalf("a caller never owed the lane is refused %d, want the switch's 503", statusOf(err))
+	if err := laneOff(free.Context(), "vendor/x"); statusOf(err) != http.StatusPaymentRequired || codeOf(err) != codePrepaidFundsRequired ||
+		!strings.Contains(err.Error(), "requires prepaid funds or a paid plan") || strings.Contains(err.Error(), "third-party models are not being served") {
+		t.Fatalf("a caller never owed the lane is refused %d %q %q, want 402 %s", statusOf(err), codeOf(err), err, codePrepaidFundsRequired)
 	}
 }
 
@@ -886,12 +888,12 @@ func TestTheRelayServesThePaidLaneToSubscribersOnly(t *testing.T) {
 				c := w.chatAs(t, h, site.body, site.strict)
 				onLane(t, c, h)
 				if !h.paid {
-					want := http.StatusServiceUnavailable
+					want, says := http.StatusPaymentRequired, "requires prepaid funds or a paid plan"
 					if h.full {
-						want = http.StatusRequestEntityTooLarge
+						want, says = http.StatusRequestEntityTooLarge, "not being served"
 					}
-					if answered(c) != want || !strings.Contains(sent(c), "not being served") {
-						t.Fatalf("status %d, want the free lane's plain %d: %s", answered(c), want, sent(c))
+					if answered(c) != want || !strings.Contains(sent(c), says) {
+						t.Fatalf("status %d, want %d saying %q: %s", answered(c), want, says, sent(c))
 					}
 					if w.a.asked() != 0 {
 						t.Fatalf("the paid vendor was asked %d time(s) for a caller on the free lane", w.a.asked())
@@ -930,6 +932,10 @@ func TestAPayAsYouGoCallerOnZAPNeverReachesAPaidVendor(t *testing.T) {
 			}
 			w := newRelayWorld(t, completes("ok", 10, 0, 5), never(t))
 			ctx := context.Background()
+			wantStatus, wantMsg := uint32(http.StatusPaymentRequired), "requires prepaid funds or a paid plan"
+			if !on {
+				wantStatus, wantMsg = http.StatusServiceUnavailable, "third-party models are not being served"
+			}
 			for name, call := range map[string]func() (*zap.Message, error){
 				"chat.completions": func() (*zap.Message, error) {
 					return handleCloudService(ctx, "", cloudCall(t, "chat.completions", w.cred, string(chat)))
@@ -943,25 +949,25 @@ func TestAPayAsYouGoCallerOnZAPNeverReachesAPaidVendor(t *testing.T) {
 				},
 			} {
 				status, said := cloudReply(t, call)
-				if status < 400 || w.a.asked() != 0 {
-					t.Fatalf("%s: status %d (%s), vendor asked %d: a PAYG caller on ZAP reached a paid vendor", name, status, said, w.a.asked())
+				if status != wantStatus || w.a.asked() != 0 {
+					t.Fatalf("%s: status %d (%s), vendor asked %d: want %d and vendor never asked", name, status, said, w.a.asked(), wantStatus)
 				}
-				if !strings.Contains(said, "not being served") {
-					t.Fatalf("%s: refused %d %q, want the lane's refusal", name, status, said)
+				if !strings.Contains(said, wantMsg) {
+					t.Fatalf("%s: refused %d %q, want %q", name, status, said, wantMsg)
 				}
 			}
 			if !on {
 				return
 			}
 			status, said := cloudReply(t, func() (*zap.Message, error) { return zapEmbeddingsHandler(paidSeat(ctx), w.cred, embed) })
-			if strings.Contains(said, "not being served") || w.a.asked() == 0 {
+			if strings.Contains(said, "requires prepaid funds") || strings.Contains(said, "not being served") || w.a.asked() == 0 {
 				t.Fatalf("a seated request: status %d (%s), vendor asked %d, want it sent", status, said, w.a.asked())
 			}
 		})
 	}
 }
 
-// cloudReply is a native ZAP reply's status and error text.
+// cloudReply is a native ZAP or gateway reply's status and error text.
 func cloudReply(t *testing.T, call func() (*zap.Message, error)) (uint32, string) {
 	t.Helper()
 	msg, err := call()
@@ -969,7 +975,10 @@ func cloudReply(t *testing.T, call func() (*zap.Message, error)) (uint32, string
 		t.Fatalf("no reply: %v", err)
 	}
 	root := msg.Root()
-	return root.Uint32(object.CloudRespStatus), root.Text(object.CloudRespError)
+	if said := root.Text(object.CloudRespError); said != "" {
+		return root.Uint32(object.CloudRespStatus), said
+	}
+	return root.Uint32(object.GatewayRespStatus), string(root.Bytes(object.GatewayRespBody))
 }
 
 // pipeAs drives the family relay for sku as h and returns what the client got.
@@ -1003,13 +1012,23 @@ func TestAFamilysPricedThirdPartyRouteIsSentForSubscribersOnly(t *testing.T) {
 			c, out := pipeAs(t, fam, paid, h)
 			onLane(t, c, h)
 			if !h.paid {
-				if out != nil || len(fake.asked) != 0 || !strings.Contains(sent(c), "not being served") {
-					t.Fatalf("attempts %+v, asked %v, body %s: want nothing sent and the plain reason", out, fake.asked, sent(c))
+				wantStatus, wantMsg := http.StatusPaymentRequired, "requires prepaid funds or a paid plan"
+				if h.full {
+					wantStatus, wantMsg = http.StatusRequestEntityTooLarge, "not being served"
+				}
+				if out != nil || len(fake.asked) != 0 || answered(c) != wantStatus || !strings.Contains(sent(c), wantMsg) {
+					t.Fatalf("attempts %+v, asked %v, status %d, body %s: want %d saying %q", out, fake.asked, answered(c), sent(c), wantStatus, wantMsg)
+				}
+				if got := header(c, servedHeader); got != "" {
+					t.Fatalf("%s = %q on refusal, want empty", servedHeader, got)
 				}
 				return
 			}
 			if out != nil || len(fake.asked) != 1 || fake.asked[0] != paid {
 				t.Fatalf("attempts %+v, asked %v: want the priced route sent once", out, fake.asked)
+			}
+			if got := header(c, servedHeader); got != paid {
+				t.Fatalf("%s = %q, want %q", servedHeader, got, paid)
 			}
 		})
 	}
@@ -1162,5 +1181,163 @@ func TestGrantedCreditNeverSeatsAPaidEnsoTier(t *testing.T) {
 			}
 			Unseat(cx.Ctx)
 		}
+	}
+}
+
+// When FreeOnly() == false, a Free-plan caller holding granted promotional credit
+// (Cash: false) still never seats on the paid lane (GRANTED CREDIT NEVER SEATS), and
+// calling a third-party model returns an honest 402 Payment Required with structured
+// code insufficient_prepaid_funds — NEVER a misleading 503 "third-party models are not
+// being served". Platform-wide FreeOnly() == true keeps 503 providers_exhausted, and
+// paid callers (PaysPrepaid, PaysCaller, paid PaysPlan) continue routing to third-party
+// models cleanly with X-Hanzo-Served matching the requested model.
+func TestGrantedCreditCallerGets402NotMisleading503OnThirdPartyModels(t *testing.T) {
+	const free = "vendor/big:free"
+	models := []string{"deepseek/deepseek-v4-pro", "mistralai/mistral-large-4-0"}
+
+	setupVendor := func(t *testing.T, sku string) (*refuses, *modelFamily) {
+		t.Helper()
+		lanes(t)
+		cooled.forget()
+		forgetKeys()
+		t.Setenv("OPENROUTER_API_KEY", "k1")
+		t.Setenv("OPENROUTER_API_KEY_2", "")
+		t.Setenv("OPENROUTER_API_KEY_3", "")
+		fake := &refuses{
+			status: http.StatusOK,
+			free:   free,
+			body:   `{"id":"gen-2","model":"` + sku + `","choices":[{"index":0,"message":{"role":"assistant","content":"ok"}}],"usage":{"prompt_tokens":3,"completion_tokens":1,"total_tokens":4}}`,
+		}
+		vendor := fake.serve(t)
+		t.Cleanup(vendor.Close)
+		return fake, spareFamily(t, vendor.URL, free, sku)
+	}
+
+	granted := &object.LimitGrant{Plan: "free", Pays: object.PaysCredits, Class: object.ClassPremium, Cash: false, State: "ok", Settle: func(int64) {}}
+
+	for _, sku := range models {
+		t.Run("granted_credit_openai/"+sku, func(t *testing.T) {
+			fake, fam := setupVendor(t, sku)
+			body := []byte(`{"model":"` + sku + `","messages":[{"role":"user","content":"hi"}]}`)
+			c := visit(http.MethodPost, "/v1/chat/completions")
+			c.Fiber().Request().SetBody(body)
+			Cover(c.Ctx, granted)
+			if got := Seat(c.Ctx, granted, "acme", "acme/free-user", sku); got != SeatFree {
+				t.Fatalf("Seat = %v, want SeatFree (GRANTED CREDIT NEVER SEATS)", got)
+			}
+			out := c.pipeToFamily(fam, "chat/completions", "openai", sku, body, false, 0, "acme", &iam.User{Owner: "acme", Name: "free-user"}, false, nil, time.Now())
+			if out != nil || len(fake.asked) != 0 {
+				t.Fatalf("out=%+v asked=%v, want immediate refusal with vendor never called", out, fake.asked)
+			}
+			if answered(c) != http.StatusPaymentRequired {
+				t.Fatalf("status = %d, want 402 Payment Required; body=%s", answered(c), sent(c))
+			}
+			if header(c, LaneHeader) != "free" || header(c, servedHeader) != "" || header(c, RoutedModelHeader) != "" {
+				t.Fatalf("headers lane=%q served=%q routed=%q, want lane=free served=\"\" routed=\"\"",
+					header(c, LaneHeader), header(c, servedHeader), header(c, RoutedModelHeader))
+			}
+			var env struct {
+				Error struct {
+					Message string `json:"message"`
+					Type    string `json:"type"`
+					Code    string `json:"code"`
+				} `json:"error"`
+			}
+			if err := json.Unmarshal([]byte(sent(c)), &env); err != nil {
+				t.Fatalf("invalid error JSON %q: %v", sent(c), err)
+			}
+			if env.Error.Type != "payment_required" || env.Error.Code != codePrepaidFundsRequired {
+				t.Fatalf("error type=%q code=%q, want payment_required / %s", env.Error.Type, env.Error.Code, codePrepaidFundsRequired)
+			}
+			if !strings.Contains(env.Error.Message, "promotional/granted credit") ||
+				!strings.Contains(env.Error.Message, "https://hanzo.ai/billing") ||
+				strings.Contains(env.Error.Message, "third-party models are not being served") {
+				t.Fatalf("misleading message: %q", env.Error.Message)
+			}
+		})
+
+		t.Run("granted_credit_anthropic/"+sku, func(t *testing.T) {
+			fake, fam := setupVendor(t, sku)
+			body := []byte(`{"model":"` + sku + `","messages":[{"role":"user","content":"hi"}]}`)
+			c := visit(http.MethodPost, "/v1/messages")
+			c.Fiber().Request().SetBody(body)
+			Cover(c.Ctx, granted)
+			Seat(c.Ctx, granted, "acme", "acme/free-user", sku)
+			out := c.pipeToFamily(fam, "messages", "anthropic", sku, body, false, 0, "acme", &iam.User{Owner: "acme", Name: "free-user"}, false, nil, time.Now())
+			if out != nil || len(fake.asked) != 0 || answered(c) != http.StatusPaymentRequired {
+				t.Fatalf("out=%+v asked=%v status=%d body=%s, want 402", out, fake.asked, answered(c), sent(c))
+			}
+			var env struct {
+				Type  string `json:"type"`
+				Error struct {
+					Type    string `json:"type"`
+					Message string `json:"message"`
+				} `json:"error"`
+			}
+			if err := json.Unmarshal([]byte(sent(c)), &env); err != nil {
+				t.Fatalf("invalid anthropic error JSON %q: %v", sent(c), err)
+			}
+			if env.Type != "error" || env.Error.Type != "billing_error" || !strings.Contains(env.Error.Message, "promotional/granted credit") {
+				t.Fatalf("anthropic error = %+v, want billing_error naming promotional/granted credit", env)
+			}
+		})
+
+		t.Run("platform_switch_off_keeps_503/"+sku, func(t *testing.T) {
+			fake, fam := setupVendor(t, sku)
+			FreeOnly = func() bool { return true }
+			t.Cleanup(func() { FreeOnly = func() bool { return false } })
+			body := []byte(`{"model":"` + sku + `","messages":[{"role":"user","content":"hi"}]}`)
+			c := visit(http.MethodPost, "/v1/chat/completions")
+			c.Fiber().Request().SetBody(body)
+			out := c.pipeToFamily(fam, "chat/completions", "openai", sku, body, false, 0, "acme", &iam.User{Owner: "acme", Name: "free-user"}, false, nil, time.Now())
+			if out != nil || len(fake.asked) != 0 || answered(c) != http.StatusServiceUnavailable {
+				t.Fatalf("out=%+v asked=%v status=%d body=%s, want 503", out, fake.asked, answered(c), sent(c))
+			}
+			var env struct {
+				Error struct {
+					Message string `json:"message"`
+					Code    string `json:"code"`
+				} `json:"error"`
+			}
+			if err := json.Unmarshal([]byte(sent(c)), &env); err != nil {
+				t.Fatalf("invalid JSON %q: %v", sent(c), err)
+			}
+			if env.Error.Code != codeExhausted || !strings.Contains(env.Error.Message, "third-party models are not being served") {
+				t.Fatalf("switch-off error = %+v, want %s saying third-party models are not being served", env.Error, codeExhausted)
+			}
+		})
+	}
+
+	// Paid callers (PaysPrepaid, PaysCaller, paid PaysPlan) still seat on SeatPaid and
+	// route cleanly to third-party models with X-Hanzo-Served set to the requested SKU.
+	paidGrants := []struct {
+		name  string
+		grant *object.LimitGrant
+	}{
+		{"prepaid_cash", &object.LimitGrant{Plan: "free", Pays: object.PaysPrepaid, Class: object.ClassPremium, Cash: true, State: "ok", Settle: func(int64) {}}},
+		{"caller_metered", &object.LimitGrant{Plan: object.PaysCaller, Pays: object.PaysCaller, Class: object.ClassPremium, State: "ok", Settle: func(int64) {}}},
+		{"paid_plan_dev", planGrant("dev", object.PaysPlan, object.ClassPremium)},
+		{"paid_plan_max20x", planGrant("max-20x", object.PaysPlan, object.ClassPremium)},
+	}
+	for _, pg := range paidGrants {
+		t.Run("paid_unaffected/"+pg.name, func(t *testing.T) {
+			sku := models[0]
+			fake, fam := setupVendor(t, sku)
+			body := []byte(`{"model":"` + sku + `","messages":[{"role":"user","content":"hi"}]}`)
+			c := visit(http.MethodPost, "/v1/chat/completions")
+			c.Fiber().Request().SetBody(body)
+			Cover(c.Ctx, pg.grant)
+			if got := Seat(c.Ctx, pg.grant, "acme", "acme/payer", sku); got != SeatPaid {
+				t.Fatalf("Seat = %v, want SeatPaid", got)
+			}
+			defer Unseat(c.Ctx)
+			out := c.pipeToFamily(fam, "chat/completions", "openai", sku, body, false, 0, "acme", &iam.User{Owner: "acme", Name: "payer"}, false, nil, time.Now())
+			if out != nil || answered(c) != http.StatusOK || len(fake.asked) != 1 || fake.asked[0] != sku {
+				t.Fatalf("out=%+v status=%d asked=%v body=%s, want 200 routed to %s", out, answered(c), fake.asked, sent(c), sku)
+			}
+			if header(c, LaneHeader) != "paid" || header(c, servedHeader) != sku {
+				t.Fatalf("lane=%q served=%q, want paid / %q", header(c, LaneHeader), header(c, servedHeader), sku)
+			}
+		})
 	}
 }

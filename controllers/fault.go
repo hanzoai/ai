@@ -814,11 +814,30 @@ func paying(ctx context.Context, p *object.Provider) bool {
 // same name is that org's key, not ours, so only the admin-owned row counts.
 var operated = map[string]bool{"speech": true}
 
-// paidLaneOff is the refusal for a model only its own vendor serves while the paid
-// lane is closed: nothing free stands in for it on this path.
+// paidLaneOff is the refusal for a model only its own vendor serves while the
+// platform-wide paid lane switch is off (FreeOnly() == true): nothing free stands
+// in for it on this path.
 func paidLaneOff(model string) error {
 	return &apiError{status: http.StatusServiceUnavailable, code: codeExhausted,
 		msg: fmt.Sprintf("model %q is unavailable right now: third-party models are not being served. Choose an Enso or Zen model.", model)}
+}
+
+// codePrepaidFundsRequired is the machine name of "this third-party model requires
+// prepaid funds or a paid plan; promotional/granted credit applies only to Hanzo Zen
+// and Enso models". Unlike codeExhausted (503, platform switch off or supply failure),
+// this is 402 Payment Required so callers know third-party models ARE being served
+// and adding prepaid credit or upgrading to a paid plan resolves it.
+const codePrepaidFundsRequired = "insufficient_prepaid_funds"
+
+// paidLaneRequired is the refusal for a model only the paid lane serves when the
+// platform switch is on (FreeOnly() == false) and this caller holds no paid seat
+// (free plan, $0 prepaid cash, or promotional/granted credit only).
+func paidLaneRequired(model string) error {
+	return &apiError{
+		status: http.StatusPaymentRequired,
+		code:   codePrepaidFundsRequired,
+		msg:    fmt.Sprintf("model %q requires prepaid funds or a paid plan; promotional/granted credit applies to Hanzo Zen and Enso models only. Add prepaid credit at https://hanzo.ai/billing or choose an Enso or Zen model.", model),
+	}
 }
 
 // codeExhausted is the machine name of "we could not serve this". It is OUR

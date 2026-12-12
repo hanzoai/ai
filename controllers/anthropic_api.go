@@ -723,7 +723,11 @@ func (c *ApiController) AnthropicMessages() {
 		}
 		if shut(c.Context(), provider) {
 			err := laneOff(c.Context(), request.Model)
-			c.respondAnthropicError("api_error", err.Error(), statusOf(err))
+			errType := anthropicErrorTypeForStatus(statusOf(err))
+			if statusOf(err) == http.StatusPaymentRequired {
+				errType = "billing_error"
+			}
+			c.respondAnthropicError(errType, err.Error(), statusOf(err))
 			return
 		}
 		c.proxyAnthropic(provider, &request, requestId, requestStartTime, authUser, isPremium, hold)

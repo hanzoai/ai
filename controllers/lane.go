@@ -273,13 +273,19 @@ func pays(g *object.LimitGrant) bool {
 }
 
 // laneOff is the refusal for a call only the paid lane serves, for the request on ctx:
-// paid_lane_full, saying why, when its payer was owed the lane and it had no room —
-// 413 for a call whose least is more than its plan has left, 429 otherwise — else the
-// switch's own refusal (paidLaneOff).
+//   - when the platform-wide switch is off (FreeOnly() == true): 503 paidLaneOff
+//     ("third-party models are not being served");
+//   - when its payer was owed the paid lane and it had no room: paid_lane_full —
+//     413 for a call whose least is more than its plan has left, 429 otherwise;
+//   - when the platform switch is on and the caller holds no paid seat (free plan,
+//     $0 prepaid cash, or promotional/granted credit only): 402 paidLaneRequired.
 func laneOff(ctx context.Context, model string) error {
+	if FreeOnly() {
+		return paidLaneOff(model)
+	}
 	l := laneOf(ctx)
 	if l == nil || l.why == "" {
-		return paidLaneOff(model)
+		return paidLaneRequired(model)
 	}
 	status, said := http.StatusTooManyRequests, ""
 	switch l.why {
