@@ -474,6 +474,20 @@ var aliasPricing = map[string]string{
 	"anthropic/claude-haiku-4-5-20251001":  "claude-haiku-4-5",
 	"anthropic/claude-opus-4-6":            "claude-opus-4-6",
 	"anthropic/claude-sonnet-4-5-20250929": "claude-sonnet-4-5",
+	"hanzo/kai":                            "kai",
+}
+
+func staticModelPrice(model string) (modelPrice, bool) {
+	m := strings.ToLower(strings.TrimSpace(model))
+	if price, ok := modelPricing[m]; ok {
+		return price, true
+	}
+	if base, ok := aliasPricing[m]; ok {
+		if price, ok := modelPricing[base]; ok {
+			return price, true
+		}
+	}
+	return modelPrice{}, false
 }
 
 // PriceOf is the price a model is billed at for org, dollars a million tokens by
@@ -546,24 +560,30 @@ func getModelPriceForOrgOK(model string, orgId string) (modelPrice, bool) {
 	}
 
 	// YAML config pricing. When a config is loaded it is authoritative: a hit is a real
-	// price, a miss returns the configured default (a synthesized price ⇒ ok=false).
+	// price. When the loaded config declares a route for model without an inline price
+	// (e.g. a slim ConfigMap waiting on live pricing refresh), fall back to the built-in
+	// static price table (by id or route upstream) so known models like kai, hanzo/kai,
+	// and Jev never lose pricing on /v1/models or fall back to the $1/$4 default.
 	if cfg := GetModelConfig(); cfg != nil {
-		return cfg.GetPriceOK(model)
+		if p, ok := cfg.GetPriceOK(model); ok {
+			return p, true
+		}
+		if route := cfg.ResolveRoute(model); route != nil {
+			if p, ok := staticModelPrice(model); ok {
+				return p, true
+			}
+			if route.upstreamModel != "" {
+				if p, ok := staticModelPrice(route.upstreamModel); ok {
+					return p, true
+				}
+			}
+		}
+		return cfg.GetPrice(model), false
 	}
 
 	// Static fallback
-	m := strings.ToLower(model)
-
-	// Direct lookup
-	if price, ok := modelPricing[m]; ok {
+	if price, ok := staticModelPrice(model); ok {
 		return price, true
-	}
-
-	// Check aliases
-	if base, ok := aliasPricing[m]; ok {
-		if price, ok := modelPricing[base]; ok {
-			return price, true
-		}
 	}
 
 	// Default: conservative pricing for unknown models — the ONE synthesized price.
