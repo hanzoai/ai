@@ -37,6 +37,7 @@ import (
 	"hanzo.ai/decimal"
 	"zap-proto.io/zip"
 
+	"github.com/hanzoai/go-openai"
 	"hanzo.ai/ai/address"
 	"hanzo.ai/ai/conf"
 	"hanzo.ai/ai/funding"
@@ -46,7 +47,6 @@ import (
 	"hanzo.ai/ai/object"
 	"hanzo.ai/ai/upstream"
 	"hanzo.ai/ai/util"
-	"github.com/hanzoai/go-openai"
 )
 
 // getUserBalance returns the current balance for a user by fetching from Commerce.
@@ -796,6 +796,8 @@ type usageRecord struct {
 	ErrorMsg  string `json:"errorMsg"`
 	ClientIP  string `json:"clientIp"`
 	RequestID string `json:"requestId"`
+	// delivery is diagnostic only; Status retains its existing metering meaning.
+	delivery streamDeliveryOutcome
 	// ref names this record's debit for the ledger (object.UsageEvent.Ref): minted
 	// the first time the record is filed (or bound from the active idempotency
 	// execution's immutable BillingRef) and kept, so filing it again — a retry after

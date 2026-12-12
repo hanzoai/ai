@@ -25,10 +25,10 @@ import (
 	"sync/atomic"
 	"time"
 
+	openai "github.com/hanzoai/go-openai"
 	"hanzo.ai/ai/log"
 	"hanzo.ai/ai/model"
 	"hanzo.ai/ai/object"
-	openai "github.com/hanzoai/go-openai"
 )
 
 // sseStreamChunk is the subset of an OpenAI streaming chunk the relay reads to bill
@@ -68,7 +68,22 @@ type sseStreamChunk struct {
 // A line may be as long as the family relay allows (relayZenStream). A scanner that
 // meets a longer one stops, and everything after it — the rest of the answer and
 // the usage that bills it — would be dropped without an error anyone sees.
-func streamCaptureUsage(r io.Reader, w io.Writer, flush func() error, clientWantsUsage bool, strip *model.ReasoningStripper, mk *mark) (t tokens, completionText string) {
+func streamCaptureUsage(r io.Reader, w io.Writer, flush func() error, clientWantsUsage bool, strip *model.ReasoningStripper, mk *mark) (tokens, string) {
+	t, text, _ := streamCaptureDelivery(r, w, flush, clientWantsUsage, strip, mk)
+	return t, text
+}
+
+type streamDeliveryOutcome string
+
+const (
+	streamTerminal           streamDeliveryOutcome = "terminal"
+	streamUpstreamIncomplete streamDeliveryOutcome = "upstream_incomplete"
+	streamDownstreamClosed   streamDeliveryOutcome = "downstream_closed"
+)
+
+// streamCaptureDelivery reports the relay's observation, not proof of what
+// reached the caller beyond the edge. Settlement still uses the same tokens.
+func streamCaptureDelivery(r io.Reader, w io.Writer, flush func() error, clientWantsUsage bool, strip *model.ReasoningStripper, mk *mark) (t tokens, completionText string, outcome streamDeliveryOutcome) {
 	scanner := bufio.NewScanner(r)
 	scanner.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
 	var sb strings.Builder
@@ -166,12 +181,21 @@ func streamCaptureUsage(r io.Reader, w io.Writer, flush func() error, clientWant
 			log.Warn("relay: upstream stream ended with no finish_reason and no [DONE]")
 		}
 		body, _ := json.Marshal(map[string]any{"error": map[string]any{"message": why}})
-		_, _ = w.Write(openError("openai", http.StatusBadGateway, body))
+		_, err := w.Write(openError("openai", http.StatusBadGateway, body))
+		gone = err != nil
 		if flush != nil {
-			_ = flush()
+			gone = flush() != nil || gone
 		}
 	}
-	return t, sb.String()
+	switch {
+	case gone:
+		outcome = streamDownstreamClosed
+	case finished:
+		outcome = streamTerminal
+	default:
+		outcome = streamUpstreamIncomplete
+	}
+	return t, sb.String(), outcome
 }
 
 // letGoStripped writes the answer a reasoning stripper still holds as one chunk,

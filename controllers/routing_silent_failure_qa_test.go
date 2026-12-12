@@ -23,6 +23,7 @@ package controllers
 
 import (
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
@@ -240,5 +241,45 @@ func TestAStreamedFailoverCarriesTheWholeRequest(t *testing.T) {
 	}
 	if strings.Contains(out, `"a-up"`) || strings.Contains(out, `"b-up"`) {
 		t.Errorf("an upstream id reached the caller; the stream must name the SKU:\n%s", out)
+	}
+}
+
+func TestStreamDeliveryOutcomeDoesNotReplaceMeteringStatus(t *testing.T) {
+	stop := "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n"
+	usage := "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":5,\"completion_tokens\":3,\"total_tokens\":8}}\n\n"
+	for _, tc := range []struct {
+		name, tail string
+		close      bool
+		want       streamDeliveryOutcome
+	}{
+		{"done", "data: [DONE]\n\n", false, streamTerminal},
+		{"finish without done", stop, false, streamTerminal},
+		{"early eof", "", false, streamUpstreamIncomplete},
+		{"write or flush fails", stop, true, streamDownstreamClosed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var wire strings.Builder
+			var flush func() error
+			if tc.close {
+				flush = func() error {
+					if strings.Contains(wire.String(), "partial") {
+						return io.ErrClosedPipe
+					}
+					return nil
+				}
+			}
+			tokens, reply, got := streamCaptureDelivery(strings.NewReader(usage+chunkOf("partial")+tc.tail), &wire, flush, false, nil, nil)
+			if got != tc.want || reply != "partial" || tokens.prompt() != 5 || tokens.completion != 3 {
+				t.Fatalf("outcome=%q want %q, reply=%q and tokens=%+v", got, tc.want, reply, tokens)
+			}
+			rec := &usageRecord{Status: "success", Stream: true, delivery: got}
+			attrs := attrMap(buildGenAISpanFields(rec, 0, 0, nil, nil, nil, false).attrs)
+			if value := attrs["hanzo.stream.delivery_outcome"]; value.AsString() != string(tc.want) {
+				t.Fatalf("trace delivery outcome=%q, want %q", value.AsString(), tc.want)
+			}
+			if !rec.answered() {
+				t.Fatal("delivery outcome changed the existing metering status")
+			}
+		})
 	}
 }

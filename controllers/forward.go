@@ -53,13 +53,13 @@ import (
 	"strings"
 	"time"
 
+	openai "github.com/hanzoai/go-openai"
 	iam "hanzo.ai/ai/internal/iam"
 	"hanzo.ai/ai/log"
 	"hanzo.ai/ai/model"
 	"hanzo.ai/ai/object"
 	"hanzo.ai/ai/upstream"
 	"hanzo.ai/authz"
-	openai "github.com/hanzoai/go-openai"
 )
 
 // chatRequest is a chat request as the handler reads it. Two fields that go-openai
@@ -589,7 +589,7 @@ func (c *ApiController) deliver(p pass, cand candidate, row *object.Provider, re
 
 	// settle runs where the answer is finished — for a stream, inside its writer — so
 	// it reads the snapshot and p, and never the controller.
-	settle := func(t tokens, text string) {
+	settle := func(t tokens, text string, delivery streamDeliveryOutcome) {
 		if t.prompt() == 0 && t.completion == 0 {
 			// The upstream said nothing about what it used. The prompt was measured on
 			// the way in and the answer is the text it sent, so neither is invented.
@@ -614,6 +614,7 @@ func (c *ApiController) deliver(p pass, cand candidate, row *object.Provider, re
 				Premium:          p.premium,
 				Stream:           p.req.Stream,
 				Status:           "success",
+				delivery:         delivery,
 				ClientIP:         snap.ip,
 				RequestID:        p.id,
 			}
@@ -650,7 +651,7 @@ func (c *ApiController) deliver(p pass, cand candidate, row *object.Provider, re
 		_ = c.SendStreamWriter(func(w *bufio.Writer) {
 			defer upstreamBody.Close()
 			defer p.hold.settle(0)
-			settle(streamCaptureUsage(upstreamBody, w, w.Flush, wants, strip, mk))
+			settle(streamCaptureDelivery(upstreamBody, w, w.Flush, wants, strip, mk))
 		})
 		return true
 	}
@@ -665,7 +666,7 @@ func (c *ApiController) deliver(p pass, cand candidate, row *object.Provider, re
 	out := mk.stamp(answer)
 	var t tokens
 	sniffZenUsage(whole, &t)
-	settle(t, answerText(whole))
+	settle(t, answerText(whole), "")
 	c.answerBody(out)
 	return false
 }
