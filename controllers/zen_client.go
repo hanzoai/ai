@@ -1902,10 +1902,16 @@ func (c *ApiController) pipeToFamily(fam *modelFamily, apiPath, dialect, model s
 		// override key, send directly with that key (bypassing the platform key ring).
 		var resp *http.Response
 		var err error
-		if useOverrideOR {
-			resp, err = f.sendDirect(r, withKey(p, overrideOR), stream || assemble)
+		send := func() (*http.Response, error) {
+			if useOverrideOR {
+				return f.sendDirect(r, withKey(p, overrideOR), stream || assemble)
+			}
+			return f.send(r, p, f.free(s), stream || assemble)
+		}
+		if (stream || assemble) && !hanzoFamily(f) {
+			resp, err = early(send) // a vendor slower than earlyWait is answered for (early_open.go)
 		} else {
-			resp, err = f.send(r, p, f.free(s), stream || assemble)
+			resp, err = send()
 		}
 		// Each key of the maker's that refused first is on the books beside whatever
 		// this family answers, as a family's own failed arms are.
@@ -2196,7 +2202,7 @@ func (c *ApiController) pipeToFamily(fam *modelFamily, apiPath, dialect, model s
 	// request's own goroutine, and travel by value. recordFamilyUsage takes no
 	// receiver for the same reason: with no `c` in scope it cannot reach a request
 	// at all, which is a compile-time property rather than a rule to remember.
-	w := whence{ledger: c.billingOrg(authUser), ip: c.Fiber().IP(), ctx: c.Context(), asked: fam, plan: grantOf(c.Ctx), kinds: kindsOn(c.Context())}
+	w := whence{ledger: c.billingOrg(authUser), ip: c.Fiber().IP(), ctx: outlives(c.Context()), asked: fam, plan: grantOf(c.Ctx), kinds: kindsOn(c.Context())}
 	if fam.prices != nil {
 		// The row of a family that sets its own prices says how hard it was asked to
 		// think, beside the arm that answered (rates.go).
