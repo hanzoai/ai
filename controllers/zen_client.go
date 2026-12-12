@@ -2886,6 +2886,7 @@ func barred(fam *modelFamily, model, said string, now time.Time) bool {
 // off or ran out its time before stating it — is billed for the text relayed.
 func relayZenStream(w *bufio.Writer, body io.Reader, mk *mark, paid func()) (t tokens, served, respID string, first time.Time) {
 	said := 0 // characters of answer relayed
+	ended := false // a frame carried a finish reason
 	defer func() {
 		if !t.reported && said > 0 {
 			t.completion = said/4 + 1
@@ -2895,6 +2896,9 @@ func relayZenStream(w *bufio.Writer, body io.Reader, mk *mark, paid func()) (t t
 	sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
 	for sc.Scan() {
 		line := sc.Bytes()
+		if !ended && bytes.Contains(line, finishFrame) {
+			ended = true
+		}
 		if paid != nil && string(bytes.TrimSpace(line)) == paidMarker {
 			paid()
 		}
@@ -2931,9 +2935,23 @@ func relayZenStream(w *bufio.Writer, body io.Reader, mk *mark, paid func()) (t t
 			first = time.Now()
 		}
 	}
+	// A stream that ends having said nothing, reported no usage and finished nothing is
+	// a failed call, not an empty answer: the client is told so in the stream's own
+	// error frame instead of being left with a clean 200 and zero characters.
+	if said == 0 && !t.reported && !ended {
+		_, _ = w.Write(emptyStreamFrame)
+		_ = w.Flush()
+	}
 	letGo(w, w.Flush, mk)
 	return
 }
+
+// finishFrame marks a chunk that carries a finish reason; emptyStreamFrame is what a
+// stream that ended with no content, no usage and no finish is closed with.
+var (
+	finishFrame      = []byte(`"finish_reason":"`)
+	emptyStreamFrame = []byte("data: {\"error\":{\"code\":\"empty_stream\",\"type\":\"upstream_error\",\"message\":\"the model returned no content before the stream ended; retry\"}}\n\n")
+)
 
 // answerChars is how many characters of answer one stream frame carries, in either
 // dialect a family speaks: an OpenAI chunk's content, reasoning and tool-call
