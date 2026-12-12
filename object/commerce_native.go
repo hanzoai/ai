@@ -16,6 +16,7 @@ package object
 
 import (
 	"context"
+	"sync"
 	"time"
 )
 
@@ -345,6 +346,7 @@ type RaiseFunc func(ctx context.Context, subject, namespace, code string) *Raise
 type HandoverFunc func(ctx context.Context, namespace, class string) bool
 
 var (
+	hooksMu       sync.RWMutex
 	handover      HandoverFunc
 	balanceReader BalanceReaderFunc
 	usageRecorder UsageRecorderFunc
@@ -355,45 +357,45 @@ var (
 )
 
 // SetBalanceReader installs the host's native balance reader (nil clears it).
-func SetBalanceReader(f BalanceReaderFunc) { balanceReader = f }
+func SetBalanceReader(f BalanceReaderFunc) { hooksMu.Lock(); balanceReader = f; hooksMu.Unlock() }
 
 // SetUsageRecorder installs the host's native usage recorder (nil clears it).
-func SetUsageRecorder(f UsageRecorderFunc) { usageRecorder = f }
+func SetUsageRecorder(f UsageRecorderFunc) { hooksMu.Lock(); usageRecorder = f; hooksMu.Unlock() }
 
 // SetTierReader installs the host's native subscription-tier reader (nil clears it).
-func SetTierReader(f TierReaderFunc) { tierReader = f }
+func SetTierReader(f TierReaderFunc) { hooksMu.Lock(); tierReader = f; hooksMu.Unlock() }
 
 // SetLimits installs the host's plan AI limits (nil clears them).
-func SetLimits(f LimitFunc) { limits = f }
+func SetLimits(f LimitFunc) { hooksMu.Lock(); limits = f; hooksMu.Unlock() }
 
 // SetSpent installs the host's native free-call admission (nil clears it).
-func SetSpent(f SpentFunc) { spent = f }
+func SetSpent(f SpentFunc) { hooksMu.Lock(); spent = f; hooksMu.Unlock() }
 
 // SetHandover installs the host's answer to whether a conversation nothing pays for is
 // handed to Enso's router (nil clears it, and the handover stays on).
-func SetHandover(f HandoverFunc) { handover = f }
+func SetHandover(f HandoverFunc) { hooksMu.Lock(); handover = f; hooksMu.Unlock() }
 
 // SetRaise installs the host's answer to how a refused caller raises its limit (nil
 // clears it).
-func SetRaise(f RaiseFunc) { raise = f }
+func SetRaise(f RaiseFunc) { hooksMu.Lock(); raise = f; hooksMu.Unlock() }
 
 // BalanceReader returns the installed native reader, or nil when unset (standalone).
-func BalanceReader() BalanceReaderFunc { return balanceReader }
+func BalanceReader() BalanceReaderFunc { hooksMu.RLock(); defer hooksMu.RUnlock(); return balanceReader }
 
 // UsageRecorder returns the installed native recorder, or nil when unset.
-func UsageRecorder() UsageRecorderFunc { return usageRecorder }
+func UsageRecorder() UsageRecorderFunc { hooksMu.RLock(); defer hooksMu.RUnlock(); return usageRecorder }
 
 // TierReader returns the installed native tier reader, or nil when unset (standalone).
-func TierReader() TierReaderFunc { return tierReader }
+func TierReader() TierReaderFunc { hooksMu.RLock(); defer hooksMu.RUnlock(); return tierReader }
 
 // Limits returns the installed plan AI limits, or nil when unset.
-func Limits() LimitFunc { return limits }
+func Limits() LimitFunc { hooksMu.RLock(); defer hooksMu.RUnlock(); return limits }
 
 // Spent returns the installed native free-call admission, or nil when unset.
-func Spent() SpentFunc { return spent }
+func Spent() SpentFunc { hooksMu.RLock(); defer hooksMu.RUnlock(); return spent }
 
 // HandoverHook returns the installed handover answer, or nil when unset.
-func HandoverHook() HandoverFunc { return handover }
+func HandoverHook() HandoverFunc { hooksMu.RLock(); defer hooksMu.RUnlock(); return handover }
 
 // RaiseHook returns the installed raise answer, or nil when unset.
-func RaiseHook() RaiseFunc { return raise }
+func RaiseHook() RaiseFunc { hooksMu.RLock(); defer hooksMu.RUnlock(); return raise }

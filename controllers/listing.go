@@ -460,9 +460,12 @@ func (f *modelFamily) served(model, account string, answered bool) {
 	if f.load == nil || model == "" {
 		return
 	}
+	f.mu.RLock()
+	name := f.name
+	f.mu.RUnlock()
 	go func() {
-		if err := object.CountServed(f.name, model, account, time.Now(), answered); err != nil {
-			log.Warning("%s listing: served not counted: %v", f.name, err)
+		if err := object.CountServed(name, model, account, time.Now(), answered); err != nil {
+			log.Warning("%s listing: served not counted: %v", name, err)
 		}
 	}()
 }

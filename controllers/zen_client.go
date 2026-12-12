@@ -2140,10 +2140,10 @@ func (c *ApiController) pipeToFamily(fam *modelFamily, apiPath, dialect, model s
 		}
 		sku, requested, resp, by = alt.id, model, r, alt.fam
 	} else if !lane && FreeOnlyFor(ctx) && FamilyOf(sku) == "" {
-		// The paid lane is off and the model named is a third-party one: it is not
-		// sent, and nothing answers in its place.
+		// The paid lane is closed to this request and the model named is a third-party
+		// one: it is not sent, and nothing answers in its place.
 		err := laneOff(ctx, model)
-		c.zenError(dialect, err.Error(), statusOf(err))
+		c.zenAPIError(dialect, err)
 		return done()
 	} else if !lane && FreeOnlyFor(ctx) && (apiPath != "embeddings" || fam.spends(sku)) {
 		// The paid lane is off: a priced Hanzo SKU is never sent to its paid route, and
@@ -3393,6 +3393,31 @@ func (c *ApiController) zenError(dialect, msg string, status int) {
 	body, _ := json.Marshal(map[string]any{
 		"error": map[string]any{"message": msg, "type": "api_error", "code": status},
 	})
+	c.SetHeader("Content-Type", "application/json")
+	_ = c.Bytes(status, body)
+}
+
+// zenAPIError writes a typed apiError in the caller's dialect, preserving its machine
+// error code on OpenAI responses and mapping 402 payment refusals to payment_required /
+// billing_error so clients can distinguish caller funding from platform outages.
+func (c *ApiController) zenAPIError(dialect string, err error) {
+	status, msg, code := statusOf(err), err.Error(), codeOf(err)
+	if dialect == "anthropic" {
+		errType := anthropicErrorTypeForStatus(status)
+		if status == http.StatusPaymentRequired {
+			errType = "billing_error"
+		}
+		c.respondAnthropicError(errType, msg, status)
+		return
+	}
+	errObj := map[string]any{"message": msg, "type": "api_error", "code": status}
+	if status == http.StatusPaymentRequired {
+		errObj["type"] = "payment_required"
+	}
+	if code != "" {
+		errObj["code"] = code
+	}
+	body, _ := json.Marshal(map[string]any{"error": errObj})
 	c.SetHeader("Content-Type", "application/json")
 	_ = c.Bytes(status, body)
 }

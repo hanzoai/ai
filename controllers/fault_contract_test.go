@@ -50,4 +50,14 @@ func TestARefusalNamesItself(t *testing.T) {
 	if got := codeOf(authError("who are you")); got != "" {
 		t.Errorf("a failure with no stable name carries %q, want none", got)
 	}
+
+	off := paidLaneOff("deepseek/deepseek-v4-pro")
+	if statusOf(off) != http.StatusServiceUnavailable || codeOf(off) != codeExhausted {
+		t.Errorf("platform paid lane off → %d %q, want 503 %q", statusOf(off), codeOf(off), codeExhausted)
+	}
+
+	req := paidLaneRequired("deepseek/deepseek-v4-pro")
+	if statusOf(req) != http.StatusPaymentRequired || codeOf(req) != codePrepaidFundsRequired {
+		t.Errorf("caller lacks prepaid funds/plan → %d %q, want 402 %q", statusOf(req), codeOf(req), codePrepaidFundsRequired)
+	}
 }
