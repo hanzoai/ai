@@ -809,6 +809,9 @@ type usageRecord struct {
 	// caller's id finds their bill; RequestID stays the row's own, minted here, and is
 	// never a value a caller chose.
 	ClientRequestID string `json:"clientRequestId,omitempty"`
+	// CFRay is the Cloudflare edge ray ID (CF-Ray header) when present; diagnostic
+	// correlation only, never persisted to money keys.
+	CFRay string `json:"-"`
 	// receipt is the placement receipt the call was admitted under (placement.go),
 	// "" outside placement: settling writes the call's cost onto it.
 	receipt string
@@ -1495,7 +1498,7 @@ func recordUsage(record *usageRecord) error {
 			Actor:     record.User,
 			Plan:      record.plan != nil,
 			Cash:      record.cash,
-			RequestID: record.RequestID,
+			RequestID: record.shownID(),
 			Ref:       record.ref,
 			Class:     ClassOf(record.Model),
 			Units:     int64(record.TotalTokens),

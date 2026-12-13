@@ -73,9 +73,11 @@ const (
 	attrOrgID          = "gen_ai.hanzo.org_id"
 	attrProject        = "gen_ai.hanzo.project"
 	attrAPIKeyHash     = "gen_ai.hanzo.api_key_hash"
-	attrProvider       = "gen_ai.hanzo.provider"
-	attrRequestID      = "gen_ai.hanzo.request_id"
-	attrServedBy       = "gen_ai.hanzo.served_by"
+	attrProvider        = "gen_ai.hanzo.provider"
+	attrRequestID       = "gen_ai.hanzo.request_id"
+	attrClientRequestID = "hanzo.request_id"
+	attrCFRay           = "hanzo.cf_ray"
+	attrServedBy        = "gen_ai.hanzo.served_by"
 	attrClusterID      = "gen_ai.hanzo.cluster_id"
 	attrRoutePolicy    = "gen_ai.hanzo.route_policy"
 	attrRouting        = "gen_ai.hanzo.routing"
@@ -271,6 +273,12 @@ func buildGenAISpanFields(record *usageRecord, totalCostUSD, billedCostUSD float
 	}
 	if record.RequestID != "" {
 		attrs = append(attrs, attribute.String(attrRequestID, record.RequestID))
+	}
+	if record.ClientRequestID != "" {
+		attrs = append(attrs, attribute.String(attrClientRequestID, record.ClientRequestID))
+	}
+	if record.CFRay != "" {
+		attrs = append(attrs, attribute.String(attrCFRay, record.CFRay))
 	}
 	// The runtime that served the call, on EVERY span: a digest or "unknown", a
 	// connector name or "unknown". Always present, so a filter for either — a

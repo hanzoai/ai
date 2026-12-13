@@ -2202,7 +2202,16 @@ func (c *ApiController) pipeToFamily(fam *modelFamily, apiPath, dialect, model s
 	// request's own goroutine, and travel by value. recordFamilyUsage takes no
 	// receiver for the same reason: with no `c` in scope it cannot reach a request
 	// at all, which is a compile-time property rather than a rule to remember.
-	w := whence{ledger: c.billingOrg(authUser), ip: c.Fiber().IP(), ctx: outlives(c.Context()), asked: fam, plan: grantOf(c.Ctx), kinds: kindsOn(c.Context())}
+	w := whence{
+		ledger:    c.billingOrg(authUser),
+		ip:        c.Fiber().IP(),
+		requestID: strings.Clone(strings.TrimSpace(c.Header("X-Request-Id"))),
+		cfRay:     strings.Clone(strings.TrimSpace(c.Header("CF-Ray"))),
+		ctx:       outlives(c.Context()),
+		asked:     fam,
+		plan:      grantOf(c.Ctx),
+		kinds:     kindsOn(c.Context()),
+	}
 	if fam.prices != nil {
 		// The row of a family that sets its own prices says how hard it was asked to
 		// think, beside the arm that answered (rates.go).
@@ -2326,7 +2335,7 @@ func (c *ApiController) pipeToFamily(fam *modelFamily, apiPath, dialect, model s
 	// bill is the hold the answer settles: this request's, until a stream carries
 	// it into the writer (carry) so done's settle(0) cannot take it first.
 	bill := hold
-	settle := func(t tokens, served, respID string, first time.Time) {
+	settle := func(t tokens, served, respID string, first time.Time, delivery streamDeliveryOutcome) {
 		if mk.id != "" {
 			respID = mk.id
 		}
@@ -2364,6 +2373,7 @@ func (c *ApiController) pipeToFamily(fam *modelFamily, apiPath, dialect, model s
 		if sv.cost != nil && !pm.settled.CompareAndSwap(false, true) {
 			sv.cost = nil
 		}
+		sv.delivery = delivery
 		nano := recordFamilyUsage(w, by, sku, requested, prov, mk, authUser, isPremium, stream, reqID, t, sv, start, bill, "success", "")
 		c.recordFamilyRouting(model, served, respID, reqID, rawBody, orgId, authUser, t.prompt(), t.completion, nanoToCents(nano), start)
 	}
@@ -2399,7 +2409,7 @@ func (c *ApiController) pipeToFamily(fam *modelFamily, apiPath, dialect, model s
 			defer upstream.Close()
 			defer hold.settle(0)
 			defer unsettled()
-			settle(relayZenStream(w, upstream, mk, pm.paid))
+			settle(relayZenStreamDelivery(w, upstream, mk, pm.paid))
 		})
 		return nil
 	}
@@ -2418,7 +2428,8 @@ func (c *ApiController) pipeToFamily(fam *modelFamily, apiPath, dialect, model s
 			defer upstream.Close()
 			defer hold.settle(0)
 			defer unsettled()
-			settle(assembleZenStream(w, upstream, mk, heartbeat, pm.paid, shape))
+			t, served, respID, first := assembleZenStream(w, upstream, mk, heartbeat, pm.paid, shape)
+			settle(t, served, respID, first, "")
 		})
 		return nil
 	}
@@ -2439,7 +2450,7 @@ func (c *ApiController) pipeToFamily(fam *modelFamily, apiPath, dialect, model s
 	}
 	c.SetHeader("Content-Type", ct)
 	c.answerBody(mk.stamp(b))
-	settle(t, sniffZenModel(b), sniffZenId(b), read)
+	settle(t, sniffZenModel(b), sniffZenId(b), read, "")
 	return done()
 }
 
@@ -2501,6 +2512,9 @@ type serving struct {
 	// (provenance.RuntimeDigestHeader / CacheConnectorHeader). Read into the record,
 	// never relayed to the caller.
 	runtime, connector string
+	// delivery is the relay-observed stream delivery outcome (terminal,
+	// upstream_incomplete, downstream_closed); empty for buffered responses.
+	delivery streamDeliveryOutcome
 }
 
 // merge reads what a family stated in its trailer, at an answer's end, over what its
@@ -2622,7 +2636,7 @@ func failoverRows(w whence, fam *modelFamily, sku, chain string, u *iam.User, pr
 			Owner: w.ledger, Organization: u.Owner,
 			Model: sku, Provider: fam.name, Served: a.upstream, Vendor: a.provider,
 			Premium: premium, Stream: stream, Status: "failover", ErrorMsg: msg,
-			ClientIP: w.ip, RequestID: reqID, Account: "hanzo",
+			ClientIP: w.ip, RequestID: reqID, ClientRequestID: w.requestID, CFRay: w.cfRay, Account: "hanzo",
 		}
 		rec.bind(w.ctx, u)
 		out = append(out, rec)
@@ -2891,11 +2905,28 @@ func barred(fam *modelFamily, model, said string, now time.Time) bool {
 // answer whose usage never arrived — its client left, or the family's stream broke
 // off or ran out its time before stating it — is billed for the text relayed.
 func relayZenStream(w *bufio.Writer, body io.Reader, mk *mark, paid func()) (t tokens, served, respID string, first time.Time) {
-	said := 0 // characters of answer relayed
-	ended := false // a frame carried a finish reason
+	t, served, respID, first, _ = relayZenStreamDelivery(w, body, mk, paid)
+	return t, served, respID, first
+}
+
+// relayZenStreamDelivery is relayZenStream with the relay-observed delivery outcome
+// (terminal, upstream_incomplete, downstream_closed), mirroring streamCaptureDelivery.
+// Diagnostic only; settlement still uses the same tokens.
+func relayZenStreamDelivery(w *bufio.Writer, body io.Reader, mk *mark, paid func()) (t tokens, served, respID string, first time.Time, outcome streamDeliveryOutcome) {
+	said := 0      // characters of answer relayed
+	ended := false // a frame carried a finish reason or [DONE]
+	gone := false  // downstream write/flush failed
 	defer func() {
 		if !t.reported && said > 0 {
 			t.completion = said/4 + 1
+		}
+		switch {
+		case gone:
+			outcome = streamDownstreamClosed
+		case ended:
+			outcome = streamTerminal
+		default:
+			outcome = streamUpstreamIncomplete
 		}
 	}()
 	sc := bufio.NewScanner(body)
@@ -2915,8 +2946,12 @@ func relayZenStream(w *bufio.Writer, body io.Reader, mk *mark, paid func()) (t t
 		}
 		if bytes.HasPrefix(line, zenDataPrefix) {
 			payload := bytes.TrimSpace(line[len(zenDataPrefix):])
-			if string(payload) == "[DONE]" && !letGo(w, w.Flush, mk) {
-				return
+			if string(payload) == "[DONE]" {
+				ended = true
+				if !letGo(w, w.Flush, mk) {
+					gone = true
+					return
+				}
 			}
 			if len(payload) > 0 && payload[0] == '{' {
 				sniffZenUsage(payload, &t)
@@ -2932,9 +2967,16 @@ func relayZenStream(w *bufio.Writer, body io.Reader, mk *mark, paid func()) (t t
 				}
 			}
 		}
-		_, _ = w.Write(line)
-		_, _ = w.Write(zenNewline)
+		if _, err := w.Write(line); err != nil {
+			gone = true
+			return
+		}
+		if _, err := w.Write(zenNewline); err != nil {
+			gone = true
+			return
+		}
 		if w.Flush() != nil {
+			gone = true
 			return
 		}
 		if first.IsZero() && bytes.HasPrefix(line, zenDataPrefix) {
@@ -2945,10 +2987,15 @@ func relayZenStream(w *bufio.Writer, body io.Reader, mk *mark, paid func()) (t t
 	// a failed call, not an empty answer: the client is told so in the stream's own
 	// error frame instead of being left with a clean 200 and zero characters.
 	if said == 0 && !t.reported && !ended {
-		_, _ = w.Write(emptyStreamFrame)
-		_ = w.Flush()
+		_, err := w.Write(emptyStreamFrame)
+		gone = err != nil
+		if w.Flush() != nil {
+			gone = true
+		}
 	}
-	letGo(w, w.Flush, mk)
+	if !gone && !letGo(w, w.Flush, mk) {
+		gone = true
+	}
 	return
 }
 
@@ -3140,13 +3187,15 @@ func coarseTokenEstimate(body []byte) int {
 // all three are only safe to read before the handler returns — see the capture in
 // pipeToFamily for what reading them later costs.
 type whence struct {
-	ledger string             // billingOrg: X-Org-Id, the bearer, the session cookie
-	ip     string             // the peer, fiber's own read
-	ctx    context.Context    // what the usage row and its span hang off
-	asked  *modelFamily       // the family of the model the caller named
-	plan   *object.LimitGrant // the plan that covers the request, nil for none
-	depth  string             // how hard the request asks its model to think (depthOf)
-	kinds  kinds              // the kinds the gate gave the request (kinds.go)
+	ledger    string             // billingOrg: X-Org-Id, the bearer, the session cookie
+	ip        string             // the peer, fiber's own read
+	requestID string             // inbound X-Request-Id correlation id
+	cfRay     string             // inbound CF-Ray edge correlation id
+	ctx       context.Context    // what the usage row and its span hang off
+	asked     *modelFamily       // the family of the model the caller named
+	plan      *object.LimitGrant // the plan that covers the request, nil for none
+	depth     string             // how hard the request asks its model to think (depthOf)
+	kinds     kinds              // the kinds the gate gave the request (kinds.go)
 }
 
 // recordFamilyUsage takes NO RECEIVER, deliberately. It is called from inside a
@@ -3267,7 +3316,8 @@ func recordFamilyUsage(w whence, fam *modelFamily, model, requested string, prov
 		Reasoning: w.depth, Arms: trailed, LossNano: loss,
 		Cost: float64(nano) / 1e9, Currency: "USD",
 		Premium: isPremium, Lane: laneOfAnswer(sv, free, model), Stream: stream, Status: status, ErrorMsg: errMsg,
-		ClientIP: w.ip, RequestID: reqID, Account: "hanzo", Routing: string(mk.routing),
+		delivery: sv.delivery,
+		ClientIP: w.ip, RequestID: reqID, ClientRequestID: w.requestID, CFRay: w.cfRay, Account: "hanzo", Routing: string(mk.routing),
 		CostNanoExact:   cost,
 		BilledNanoExact: exact,
 		plan:            plan,
