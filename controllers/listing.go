@@ -94,11 +94,17 @@ func (f *modelFamily) listed(ctx context.Context, p *object.Provider) ([]byte, e
 	return buf.Bytes(), nil
 }
 
-// keepListed reads the family's catalog every TTL, so the fleet syncs on schedule
-// whether or not anything asks for the family.
+// keepListed syncs the family's catalog initially and on event-driven catalog
+// invalidation notifications without background ticker churn.
 func (f *modelFamily) keepListed() {
-	for range time.Tick(zenCatalogTTL) {
-		f.fresh()
+	refreshCh, _, stopCh := f.ensureWatchChannels()
+	for {
+		select {
+		case <-refreshCh:
+			f.fresh()
+		case <-stopCh:
+			return
+		}
 	}
 }
 

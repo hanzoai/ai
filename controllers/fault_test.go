@@ -243,13 +243,13 @@ func TestOneTenantsEmptyAccountIsNotAnothersOutage(t *testing.T) {
 	cooled.forget()
 	t.Cleanup(cooled.forget)
 
-	r := route("openai", "anthropic", "fireworks")
+	r := route("openai", "together", "fireworks")
 
 	// Tenant A's own connected openai account is empty.
 	cooled.demote(credential{"org-a", "openai"}, coolBroke)
 
 	got := names(candidates("org-b", r, nil, false))
-	want := []string{"openai", "anthropic", "fireworks"}
+	want := []string{"openai", "together", "fireworks"}
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("tenant B's queue = %v, want %v — A's empty BYO account is a fact about "+
 			"A's credential, not about the vendor, and B does not hold it", got, want)
@@ -312,8 +312,8 @@ func TestCandidatesOrder(t *testing.T) {
 
 	t.Run("declared order is preserved when everyone is healthy", func(t *testing.T) {
 		cooled.forget()
-		got := names(candidates("", route("do-ai", "anthropic", "fireworks"), nil, false))
-		want := []string{"do-ai", "anthropic", "fireworks"}
+		got := names(candidates("", route("do-ai", "together", "fireworks"), nil, false))
+		want := []string{"do-ai", "together", "fireworks"}
 		if strings.Join(got, ",") != strings.Join(want, ",") {
 			t.Errorf("order = %v, want %v — an operator's intent must survive", got, want)
 		}
@@ -322,8 +322,8 @@ func TestCandidatesOrder(t *testing.T) {
 	t.Run("a cooling provider sorts to the back, it is not removed", func(t *testing.T) {
 		cooled.forget()
 		cooled.demote(credential{"", "do-ai"}, time.Minute)
-		got := names(candidates("", route("do-ai", "anthropic", "fireworks"), nil, false))
-		want := []string{"anthropic", "fireworks", "do-ai"}
+		got := names(candidates("", route("do-ai", "together", "fireworks"), nil, false))
+		want := []string{"together", "fireworks", "do-ai"}
 		if strings.Join(got, ",") != strings.Join(want, ",") {
 			t.Errorf("order = %v, want %v", got, want)
 		}
@@ -331,10 +331,10 @@ func TestCandidatesOrder(t *testing.T) {
 
 	t.Run("when everyone is cooling the queue is still offered", func(t *testing.T) {
 		cooled.forget()
-		for _, p := range []string{"do-ai", "anthropic"} {
+		for _, p := range []string{"do-ai", "together"} {
 			cooled.demote(credential{"", p}, time.Minute)
 		}
-		got := names(candidates("", route("do-ai", "anthropic"), nil, false))
+		got := names(candidates("", route("do-ai", "together"), nil, false))
 		if len(got) != 2 {
 			t.Fatalf("got %v — a model whose every vendor is resting must still be attempted; "+
 				"demotion is a latency preference, never an authorization", got)

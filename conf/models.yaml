@@ -47,13 +47,13 @@ router:
     # wins" is what hid it — the router walks past a dead champion and answers
     # from a fallback, so the intended model silently never serves and the only
     # symptom is a preference that does nothing.
-    code: [zen6-coder, zen6-max, qwen3-coder, gpt-5.3-codex, claude-opus-4-8, claude-sonnet-4-6, gpt-5.4, deepseek-v4-pro]
-    reasoning: [zen6-max, deepseek-reasoner, o3, gpt-5.5, claude-opus-4-8, deepseek-v4-pro]
+    code: [zen6-coder, zen6-max, qwen3-coder, gpt-5.3-codex, gpt-5.4, deepseek-v4-pro]
+    reasoning: [zen6-max, deepseek-reasoner, o3, gpt-5.5, deepseek-v4-pro]
     math: [zen6-max, deepseek-reasoner, o3, gpt-5.5, deepseek-v4-pro]
-    creative: [zen6, claude-opus-4-8, gpt-5.5, claude-sonnet-4-6]
-    vision: [zen-vl, claude-sonnet-4-6, gpt-4o, gpt-5.4, llama-4-maverick, nemotron-nano-vl]
-    long_context: [zen6, gpt-5.4, gpt-5.5, gpt-5.6-luna, claude-opus-4-8, deepseek-v4-pro]
-    cheap_chat: [zen6-flash, gpt-4o-mini, claude-haiku-4-5]
+    creative: [zen6, gpt-5.5]
+    vision: [zen-vl, gpt-4o, gpt-5.4, llama-4-maverick, nemotron-nano-vl]
+    long_context: [zen6, gpt-5.4, gpt-5.5, gpt-5.6-luna, deepseek-v4-pro]
+    cheap_chat: [zen6-flash, gpt-4o-mini]
     default: [zen6, gpt-4o, gpt-4o-mini, kimi-k2.6, glm-5.2]
 
 default_pricing:

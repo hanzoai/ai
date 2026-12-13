@@ -57,8 +57,8 @@ const (
 	KindsPaying = "ours,premium,free"
 	// KindsPlan: a paid plan with no cash beside it: nothing pays a premium rung.
 	KindsPlan = "ours,free"
-	// KindsFree: a payer nothing pays for.
-	KindsFree = "free,ours"
+	// KindsFree: a payer nothing pays for — NVIDIA first, then free OpenRouter.
+	KindsFree = "ours,free"
 	// KindsFast: fast mode, which prepaid cash pays for.
 	KindsFast = "premium,ours,free"
 )

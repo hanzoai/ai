@@ -658,84 +658,30 @@ type attempt struct {
 // else's request. free is whether the paid lane is closed to the request
 // (FreeOnlyFor).
 func candidates(org string, route *modelRoute, prior []attempt, free bool) []candidate {
-	if route == nil {
-		return nil
-	}
-	refused := make(map[string]bool, len(prior))
-	for _, a := range prior {
-		refused[a.provider] = true
-	}
-
-	var ready, resting []candidate
-	add := func(provider, upstream string) {
-		if provider == "" || refused[provider] {
-			return
-		}
-		c := candidate{provider, upstream}
-		if cooled.cooling(credential{org, provider}) {
-			resting = append(resting, c)
-			return
-		}
-		ready = append(ready, c)
-	}
-	// With the paid lane closed, a route's own vendors — each sells its answers — are
-	// not asked; the free floor below is. The org's own key is still its own (shut).
-	if !free || (!FreeOnly() && ownRow(org, route.providerName)) {
-		add(route.providerName, route.upstreamModel)
-	}
-	if !free {
-		for _, fb := range route.fallbacks {
-			add(fb.providerName, fb.upstreamModel)
-		}
-	}
-	for _, c := range openrouterTail(route, free) {
-		add(c.provider, c.upstream)
-	}
-
-	queue := append(ready, resting...)
-
-	// The cap bounds THIS route, and a refusal from outside the route does not
-	// spend one of its places.
-	//
-	// The two are different quantities and are not netted against each other. A
-	// declared route is exactly as wide as the cap — primary, Fallback1,
-	// Fallback2 — so subtracting the family pipe's one refusal would leave a model
-	// served by the family unable to reach its own last alternate: an operator
-	// declared three and got two, silently, and only on the requests where the
-	// alternates were the entire point.
-	//
-	// Nothing is unbounded by this. What the cap exists to bound is a route an
-	// operator can lengthen by typing into models.yaml; the family is one fixed
-	// provider that no configuration can multiply. Worst case is its one attempt
-	// plus this queue, which is a constant.
-	if len(queue) > maxProviders {
-		queue = queue[:maxProviders]
-	}
-	return queue
+	return planCandidates(org, route, prior, free, defaultCandidateOptions(org, route))
 }
 
 // openrouterTail is the alternate a route ends in, derived rather than typed out:
-// THE SAME MODEL ON OPENROUTER, and only where OpenRouter's own discovered catalog
-// confirms the id. The id is derived from the upstream one — do-ai spells
-// `openai-gpt-4o` where OpenRouter spells `openai/gpt-4o` — but a derivation is a
-// guess, and the vendors disagree often enough (`claude-4.5-sonnet` against
-// `claude-3.5-sonnet`) that guessing would add a hop that 404s. lookup() is the
-// catalog as last discovered, so a wrong guess contributes nothing.
-//
-// It is the same model, sold by another vendor, so it is offered only with the paid
-// lane on. Nothing else ever is: a route names a third-party model, and a
-// third-party model is served as itself or not at all — never by a free model, an
-// Enso SKU or our own compute standing in for it.
-//
-// It is skipped for a route already served BY openrouter.
+// NVIDIA first (when configured and serving the upstream), then THE SAME MODEL ON
+// OPENROUTER, and only where the catalog confirms the id.
 func openrouterTail(route *modelRoute, free bool) []candidate {
-	if route == nil || route.providerName == freeFamily().name || !freeFamily().enabled() || free {
+	if route == nil {
 		return nil
 	}
-	if id, ok := openrouterEquivalent(route.upstreamModel); ok {
-		return []candidate{{freeFamily().name, id}}
+	var out []candidate
+	if nvidiaFam != nil && route.providerName != nvidiaFam.name && nvidiaFam.enabled() {
+		if m, ok := nvidiaFam.lookup(route.upstreamModel); ok {
+			out = append(out, candidate{nvidiaFam.name, m.ID})
+		}
 	}
-	return nil
+	if route.providerName != freeFamily().name && freeFamily().enabled() {
+		if id, ok := openrouterEquivalent(route.upstreamModel); ok {
+			if !free || isFreeOpenRouterModel(id) {
+				out = append(out, candidate{freeFamily().name, id})
+			}
+		}
+	}
+	return out
 }
 
 // openrouterEquivalent maps an upstream id onto OpenRouter's spelling of the same

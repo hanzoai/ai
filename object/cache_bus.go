@@ -97,6 +97,7 @@ func applyInvalidation(kind string) {
 		invalidateOrgSettingsCacheLocal()
 		invalidatePlacementLocal("")
 	}
+	runCacheHooks(kind)
 }
 
 // broadcastInvalidate publishes a local invalidation to the fleet (best-effort). A

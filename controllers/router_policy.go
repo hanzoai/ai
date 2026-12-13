@@ -15,7 +15,6 @@
 package controllers
 
 import (
-	"maps"
 	"sort"
 	"strings"
 
@@ -180,13 +179,35 @@ var orgRouterCostCeilingLookup = func(owner string) float64 {
 // "*" row > conf — into one table. Copies; never mutates the conf map, so the
 // live ModelConfig map is safe to pass straight in.
 func effectiveRouterPrefer(org string, conf map[string][]string) map[string][]string {
-	out := make(map[string][]string, len(conf))
-	maps.Copy(out, conf)
-	for _, owner := range []string{object.GlobalDefaultOwner, org} {
-		if owner == "" {
-			continue
+	allowAnthropic := false
+	if org != "" && org != object.GlobalDefaultOwner {
+		for id := range effectiveRouterEnabledModels(org) {
+			if isAnthropicModel(id) {
+				allowAnthropic = true
+				break
+			}
 		}
-		for k, v := range orgRouterPreferLookup(owner) {
+	}
+	filter := func(m map[string][]string) map[string][]string {
+		if allowAnthropic {
+			return m
+		}
+		return filterNonAnthropicPrefer(m)
+	}
+
+	out := make(map[string][]string, len(conf))
+	for k, v := range filter(conf) {
+		out[k] = v
+	}
+	if def := orgRouterPreferLookup(object.GlobalDefaultOwner); len(def) > 0 {
+		for k, v := range filter(def) {
+			if len(v) > 0 {
+				out[k] = v
+			}
+		}
+	}
+	if org != "" && org != object.GlobalDefaultOwner {
+		for k, v := range orgRouterPreferLookup(org) {
 			if len(v) > 0 {
 				out[k] = v
 			}

@@ -24,6 +24,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -153,20 +154,83 @@ type judgeVerdict struct {
 // Production reads the "*" GlobalDefaultOwner OrgSettings row via the 60s cache.
 var loadJudgeConfig = object.GetCachedJudgeConfig
 
+var (
+	judgeLifecycleMu sync.Mutex
+	judgeRefreshCh   chan struct{}
+	judgeStopCh      chan struct{}
+	judgeDoneCh      chan struct{}
+	judgeUnregHooks  []func()
+	judgeSigMu       sync.Mutex
+)
+
+// NotifyJudgeConfigChanged wakes the event-driven judge config listener so
+// org_settings / judge_config edits apply immediately without ticker churn.
+func NotifyJudgeConfigChanged() {
+	judgeLifecycleMu.Lock()
+	ch := judgeRefreshCh
+	judgeLifecycleMu.Unlock()
+	if ch != nil {
+		select {
+		case ch <- struct{}{}:
+		default:
+		}
+	}
+}
+
+// StopRouterJudge stops the event-driven judge config listener, waits for it to
+// exit, and unregisters its cache-bus hooks.
+func StopRouterJudge() {
+	judgeLifecycleMu.Lock()
+	stop := judgeStopCh
+	done := judgeDoneCh
+	judgeStopCh = nil
+	judgeDoneCh = nil
+	judgeRefreshCh = nil
+	hooks := judgeUnregHooks
+	judgeUnregHooks = nil
+	judgeLifecycleMu.Unlock()
+	for _, unreg := range hooks {
+		unreg()
+	}
+	if stop != nil {
+		close(stop)
+	}
+	if done != nil {
+		<-done
+	}
+}
+
 // StartRouterJudge arms the LLM-as-a-judge reward path from DYNAMIC, DB-backed
-// config — no env, no restart. Called once at boot (Bootstrap, next to
-// StartRouterProbe/StartRouterTrainer). It loads the config ONCE synchronously (so
-// the judge is armed before the server serves) then refreshes it on a ticker;
-// admin.hanzo.ai edits to the "*" row take effect within one refresh window. ON by
-// default (object.GetCachedJudgeConfig's built-in defaults run the diverse panel on
-// ~10% of eligible traffic); an admin disables or retunes it live. Never fails boot.
+// config — no env, no restart. It loads the config ONCE synchronously and reloads
+// immediately on org_settings / judge_config cache-bus events without polling.
 func StartRouterJudge() {
+	StopRouterJudge()
 	refreshJudgeConfig()
+
+	refreshCh := make(chan struct{}, 1)
+	stopCh := make(chan struct{})
+	doneCh := make(chan struct{})
+	hooks := []func(){
+		object.RegisterCacheInvalidationHook("org_settings", NotifyJudgeConfigChanged),
+		object.RegisterCacheInvalidationHook("judge_config", NotifyJudgeConfigChanged),
+	}
+
+	judgeLifecycleMu.Lock()
+	judgeRefreshCh = refreshCh
+	judgeStopCh = stopCh
+	judgeDoneCh = doneCh
+	judgeUnregHooks = hooks
+	judgeLifecycleMu.Unlock()
+
 	go func() {
-		t := time.NewTicker(judgeRefreshEvery)
-		defer t.Stop()
-		for range t.C {
-			refreshJudgeConfig()
+		defer close(doneCh)
+		for {
+			select {
+			case <-refreshCh:
+				refreshJudgeConfig()
+			case <-stopCh:
+				return
+			}
 		}
 	}()
 }
@@ -210,10 +274,15 @@ func logJudgeConfig(cfg *judgeConfig) {
 	if cfg != nil {
 		sig = fmt.Sprintf("%s@%s×%.2f/%t", strings.Join(cfg.models, ","), cfg.url, cfg.sample, armed)
 	}
-	if sig == lastJudgeSig {
+	judgeSigMu.Lock()
+	changed := sig != lastJudgeSig
+	if changed {
+		lastJudgeSig = sig
+	}
+	judgeSigMu.Unlock()
+	if !changed {
 		return
 	}
-	lastJudgeSig = sig
 	switch {
 	case cfg == nil:
 		log.Info("router judge: disabled (set the \"*\" OrgSettings judgeEnabled=disabled row at admin.hanzo.ai to keep it off; unset ⇒ ON)")

@@ -157,6 +157,12 @@ func routable(id string, allow map[string]bool) bool {
 	if len(allow) > 0 {
 		return allow[strings.ToLower(strings.TrimSpace(id))]
 	}
+	if isAnthropicModel(id) {
+		return false
+	}
+	if r := resolveModelRoute(id); r != nil && (isAnthropicProvider(r.providerName) || isAnthropicModel(r.upstreamModel)) {
+		return false
+	}
 	return ClassOf(id) != object.ClassPremium
 }
 

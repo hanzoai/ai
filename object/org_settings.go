@@ -166,11 +166,11 @@ const (
 const (
 	// JudgeEnabledDefault arms the judge by default (opt-out for admins).
 	JudgeEnabledDefault = true
-	// JudgeModelsDefault is a DIVERSE panel — a cheap Anthropic haiku, a cheap OpenAI
-	// mini, and a small open Meta model. Different model families decorrelate
-	// systematic error (the MFJP diversity property), and all three serve via do-ai
-	// with no balance gate, so the panel works out of the box.
-	JudgeModelsDefault = "claude-3-5-haiku,gpt-4o-mini,llama-3.1-8b"
+	// JudgeModelsDefault is a DIVERSE zero-Anthropic panel — a cheap OpenAI mini,
+	// a small open Meta Llama model, and Google Gemma. Different model families
+	// decorrelate systematic error (the MFJP diversity property), and all three
+	// serve without Anthropic or balance gates.
+	JudgeModelsDefault = "gpt-4o-mini,llama-3.1-8b,gemma-3-31b"
 	// JudgeSampleDefault judges ~10% of eligible turns.
 	JudgeSampleDefault = 0.1
 )
@@ -368,6 +368,7 @@ func orgSettingsTTL() time.Duration {
 // sub-second across pods instead of within the TTL window.
 func invalidateOrgSettingsCache() {
 	invalidateOrgSettingsCacheLocal()
+	runCacheHooks("org_settings")
 	broadcastInvalidate("org_settings")
 }
 

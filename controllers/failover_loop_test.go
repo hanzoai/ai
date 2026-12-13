@@ -177,12 +177,12 @@ func TestUnauthorizedFailsOverAndIsStillLoud(t *testing.T) {
 	f.install(t)
 
 	var w buffer
-	_, served, tried, err := newAsk(route("do-ai", "anthropic"), &w, nil).serve()
+	_, served, tried, err := newAsk(route("do-ai", "fireworks"), &w, nil).serve()
 	if err != nil {
 		t.Fatalf("a dead key of ours must not become the customer's error: %v", err)
 	}
-	if served.name != "anthropic" {
-		t.Errorf("served by %q, want anthropic — the request must reach a vendor that can answer", served.name)
+	if served.name != "fireworks" {
+		t.Errorf("served by %q, want fireworks — the request must reach a vendor that can answer", served.name)
 	}
 	if len(f.asked) != 2 {
 		t.Errorf("asked %v — the dead vendor is tried once, then the request moves", f.asked)
@@ -804,19 +804,19 @@ func TestFailedAttemptLeavesNothingInTheWriter(t *testing.T) {
 
 	f := &fleet{
 		answer: map[string]error{"do-ai": apiErr(503, "died after three tokens")},
-		wrote:  map[string]string{"do-ai": "The capital of France is Berl", "anthropic": "The capital of France is Paris."},
+		wrote:  map[string]string{"do-ai": "The capital of France is Berl", "fireworks": "The capital of France is Paris."},
 	}
 	f.install(t)
 
 	var w buffer
 	// sent stays false: nothing was flushed to the client, so the request is
 	// still movable — this is the non-streaming (buffered) case.
-	_, by, _, err := newAsk(route("do-ai", "anthropic"), &w, func() bool { return w.sent }).serve()
+	_, by, _, err := newAsk(route("do-ai", "fireworks"), &w, func() bool { return w.sent }).serve()
 	if err != nil {
 		t.Fatalf("the alternate must serve: %v", err)
 	}
-	if by.name != "anthropic" {
-		t.Fatalf("served by %q, want anthropic", by.name)
+	if by.name != "fireworks" {
+		t.Fatalf("served by %q, want fireworks", by.name)
 	}
 	if w.text != "The capital of France is Paris." {
 		t.Errorf("client would receive %q — a failed attempt's partial text must never be "+
@@ -860,14 +860,14 @@ func TestServedCarriesTheRowThatSpentTheCredential(t *testing.T) {
 	f.install(t)
 
 	var w buffer
-	_, by, _, err := newAsk(route("do-ai", "anthropic"), &w, nil).serve()
+	_, by, _, err := newAsk(route("do-ai", "fireworks"), &w, nil).serve()
 	if err != nil {
 		t.Fatalf("unexpected: %v", err)
 	}
 	if by.row == nil {
 		t.Fatal("no row came back — billing would attribute the call to whatever auth resolved first")
 	}
-	if by.row.Name != "anthropic" {
-		t.Errorf("row = %q, want anthropic — the fallback served, so the fallback's row is the one that paid", by.row.Name)
+	if by.row.Name != "fireworks" {
+		t.Errorf("row = %q, want fireworks — the fallback served, so the fallback's row is the one that paid", by.row.Name)
 	}
 }

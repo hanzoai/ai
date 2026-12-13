@@ -115,6 +115,10 @@ type native struct {
 	// said is each key's last standing as it was logged, by keyID, so a standing
 	// is logged when it changes and not on every read.
 	said map[string]string
+
+	watchMu   sync.Mutex
+	refreshCh chan struct{}
+	stopCh    chan struct{}
 }
 
 // anthropicNative is Anthropic's own API, asked before OpenRouter for the Claude
@@ -252,12 +256,45 @@ func (n *native) forget() {
 	n.mu.Unlock()
 }
 
-// watch reads every key's list now and every nativeEvery after, for the life of
-// the process.
+func (n *native) ensureWatch() (chan struct{}, chan struct{}) {
+	n.watchMu.Lock()
+	defer n.watchMu.Unlock()
+	if n.refreshCh == nil {
+		n.refreshCh = make(chan struct{}, 1)
+	}
+	if n.stopCh == nil {
+		n.stopCh = make(chan struct{})
+	}
+	return n.refreshCh, n.stopCh
+}
+
+// NotifyRefresh triggers an immediate model-list refresh for n.
+func (n *native) NotifyRefresh() {
+	if n == nil {
+		return
+	}
+	n.watchMu.Lock()
+	ch := n.refreshCh
+	n.watchMu.Unlock()
+	if ch != nil {
+		select {
+		case ch <- struct{}{}:
+		default:
+		}
+	}
+}
+
+// watch reads every key's list once at startup and thereafter on event-driven
+// refresh notifications without fixed-interval sleep polling.
 func (n *native) watch() {
+	refreshCh, stopCh := n.ensureWatch()
 	for {
 		n.refresh()
-		time.Sleep(nativeEvery)
+		select {
+		case <-refreshCh:
+		case <-stopCh:
+			return
+		}
 	}
 }
 

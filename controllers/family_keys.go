@@ -289,13 +289,18 @@ func withKey(p *object.Provider, key string) *object.Provider {
 	return &pk
 }
 
-// watchCredits reads every account's balance now and every creditEvery after, for
-// the life of the process.
+// watchCredits reads every account's balance once at startup and thereafter on
+// event-driven refresh notifications without fixed-interval polling churn.
 func (f *modelFamily) watchCredits() {
+	_, creditCh, stopCh := f.ensureWatchChannels()
 	for {
 		p := f.provider()
 		f.readCredits(p, f.ring(p))
-		time.Sleep(creditEvery)
+		select {
+		case <-creditCh:
+		case <-stopCh:
+			return
+		}
 	}
 }
 

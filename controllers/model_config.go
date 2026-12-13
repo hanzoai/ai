@@ -212,18 +212,20 @@ type ModelConfig struct {
 	pricingURL    string
 	pricingTTL    time.Duration
 	lastPricingAt time.Time
+	refreshCh     chan struct{}
+	unregHook     func()
 	stopCh        chan struct{}
 }
 
-// InitModelConfig loads the YAML config and optionally starts a background
-// refresh goroutine (when live_mode is true). Returns an error if the file
-// cannot be read or parsed. This is non-fatal — the caller can log and fall
-// back to static maps.
+// InitModelConfig loads the YAML config and optionally starts an event-driven
+// background refresh goroutine (when live_mode is true). Returns an error if the
+// file cannot be read or parsed.
 func InitModelConfig(path string) error {
 	mc := &ModelConfig{
-		routes:  make(map[string]modelRoute),
-		pricing: make(map[string]modelPrice),
-		stopCh:  make(chan struct{}),
+		routes:    make(map[string]modelRoute),
+		pricing:   make(map[string]modelPrice),
+		refreshCh: make(chan struct{}, 1),
+		stopCh:    make(chan struct{}),
 	}
 
 	if err := mc.loadFromFile(path); err != nil {
@@ -231,6 +233,7 @@ func InitModelConfig(path string) error {
 	}
 
 	mc.configPath = path
+	mc.unregHook = object.RegisterCacheInvalidationHook("model_config", mc.NotifyRefresh)
 	globalModelConfig = mc
 
 	if mc.features.LiveMode {
@@ -415,11 +418,16 @@ func (mc *ModelConfig) applyConfig(file *ModelConfigFile) error {
 	return nil
 }
 
-// Reload re-reads the config file and triggers a live pricing fetch if enabled.
+// Reload re-reads the config file and triggers a live pricing refresh + fleet
+// invalidation notification if enabled.
 func (mc *ModelConfig) Reload() error {
-	if err := mc.loadFromFile(mc.configPath); err != nil {
-		return err
+	if mc.configPath != "" {
+		if err := mc.loadFromFile(mc.configPath); err != nil {
+			return err
+		}
 	}
+	mc.NotifyRefresh()
+	object.NotifyCacheInvalidation("model_config")
 
 	mc.mu.RLock()
 	live := mc.features.LiveMode

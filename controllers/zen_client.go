@@ -182,6 +182,12 @@ type modelFamily struct {
 	// warmRetry rather than on every read.
 	loading sync.Mutex
 	tried   time.Time
+
+	watchMu    sync.Mutex
+	refreshCh  chan struct{}
+	creditCh   chan struct{}
+	stopCh     chan struct{}
+	unregHooks []func()
 }
 
 var (
@@ -212,6 +218,31 @@ var (
 	engineFam = &modelFamily{
 		name: "engine", typ: "Engine", prefix: "engine/", owner: "hanzo",
 		urlKey: "ENGINE_URL", keyKey: "ENGINE_API_KEY",
+	}
+
+	// nvidiaFam is NVIDIA's free-credit NIM inference endpoint, prioritized first in
+	// deterministic free/default routing when configured.
+	nvidiaFam = &modelFamily{
+		name: "nvidia", typ: "Nvidia", prefix: "nvidia/", owner: "nvidia",
+		urlKey: "NVIDIA_URL", keyKey: "NVIDIA_API_KEY",
+		keyNames: []string{"NVIDIA_API_KEY", "NVIDIA_API_KEY_2", "NVIDIA_API_KEY_3"},
+		spare: func(body []byte) []string {
+			var list struct {
+				Data []struct {
+					ID string `json:"id"`
+				} `json:"data"`
+			}
+			if json.Unmarshal(body, &list) != nil {
+				return nil
+			}
+			out := make([]string, 0, len(list.Data))
+			for _, d := range list.Data {
+				if id := strings.TrimSpace(d.ID); id != "" && !isAnthropicModel(id) {
+					out = append(out, id)
+				}
+			}
+			return out
+		},
 	}
 
 	// modelFamilies is the discovery/route/merge iteration order — the ONE list every
@@ -372,7 +403,18 @@ type spare struct {
 // borrowed ones, and only the order below changes.
 func freeRoutes() []spare {
 	var out []spare
+	if nvidiaFam != nil && nvidiaFam.enabled() {
+		for _, id := range nvidiaFam.spareRoutes() {
+			if isAnthropicModel(id) {
+				continue
+			}
+			out = append(out, spare{nvidiaFam, id})
+		}
+	}
 	for _, id := range freeFamily().spareRoutes() {
+		if isAnthropicModel(id) {
+			continue
+		}
 		out = append(out, spare{freeFamily(), id})
 	}
 	if engineFam.enabled() {
@@ -421,8 +463,22 @@ func fallback(fam *modelFamily, sku string, err error, body []byte) []spare {
 func standIn(fam *modelFamily, sku string) []spare {
 	if word, _ := fam.collection(sku); word == collectionDeny {
 		// A route bought under `deny` never reaches a borrowed free route, which
-		// keeps what it carries: its stand-ins are ours.
-		out := standIns(fam, sku)
+		// keeps what it carries: NVIDIA (when configured), our own stand-ins, and engine.
+		var out []spare
+		if nvidiaFam != nil && nvidiaFam.enabled() {
+			for _, id := range nvidiaFam.spareRoutes() {
+				if isAnthropicModel(id) {
+					continue
+				}
+				out = append(out, spare{nvidiaFam, id})
+			}
+		}
+		for _, s := range standIns(fam, sku) {
+			if isAnthropicModel(s.id) {
+				continue
+			}
+			out = append(out, s)
+		}
 		if engineFam.enabled() {
 			out = append(out, spare{engineFam, engineModel})
 		}
@@ -486,7 +542,7 @@ func inPool(id string) bool {
 	// on a vendor to answer — a slow vendor would otherwise make every debit slow,
 	// and an unreachable one would stall the ledger behind a request that already
 	// succeeded.
-	if freeFamily().isSpare(id) {
+	if (nvidiaFam != nil && nvidiaFam.enabled() && nvidiaFam.isSpare(id)) || freeFamily().isSpare(id) {
 		return true
 	}
 	return engineFam.enabled() && strings.EqualFold(strings.TrimSpace(id), engineModel)
@@ -1153,6 +1209,71 @@ func (f *modelFamily) warm() {
 // WarmFamilies reads every family's catalog once, in the background, so a pod that
 // has just started prices family SKUs from discovery on its first request, and
 // starts reading the balance of every account a family spends.
+func (f *modelFamily) ensureWatchChannels() (refreshCh, creditCh, stopCh chan struct{}) {
+	f.watchMu.Lock()
+	defer f.watchMu.Unlock()
+	if f.refreshCh == nil {
+		f.refreshCh = make(chan struct{}, 1)
+	}
+	if f.creditCh == nil {
+		f.creditCh = make(chan struct{}, 1)
+	}
+	if f.stopCh == nil {
+		f.stopCh = make(chan struct{})
+	}
+	if len(f.unregHooks) == 0 {
+		f.unregHooks = append(f.unregHooks,
+			object.RegisterCacheInvalidationHook("catalog", f.NotifyRefresh),
+			object.RegisterCacheInvalidationHook("family:"+f.name, f.NotifyRefresh),
+			object.RegisterCacheInvalidationHook("routing", f.NotifyRefresh),
+		)
+	}
+	return f.refreshCh, f.creditCh, f.stopCh
+}
+
+// NotifyRefresh wakes the event-driven catalog and credit watchers for f.
+func (f *modelFamily) NotifyRefresh() {
+	if f == nil {
+		return
+	}
+	f.watchMu.Lock()
+	rCh, cCh := f.refreshCh, f.creditCh
+	f.watchMu.Unlock()
+	if rCh != nil {
+		select {
+		case rCh <- struct{}{}:
+		default:
+		}
+	}
+	if cCh != nil {
+		select {
+		case cCh <- struct{}{}:
+		default:
+		}
+	}
+}
+
+// StopWatchers stops event-driven watchers for f and unregisters cache-bus hooks.
+func (f *modelFamily) StopWatchers() {
+	if f == nil {
+		return
+	}
+	f.watchMu.Lock()
+	stop := f.stopCh
+	f.stopCh = nil
+	f.refreshCh = nil
+	f.creditCh = nil
+	hooks := f.unregHooks
+	f.unregHooks = nil
+	f.watchMu.Unlock()
+	for _, unreg := range hooks {
+		unreg()
+	}
+	if stop != nil {
+		close(stop)
+	}
+}
+
 func WarmFamilies() {
 	for _, f := range modelFamilies {
 		go f.warm()

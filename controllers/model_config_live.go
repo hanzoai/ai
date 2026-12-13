@@ -30,8 +30,20 @@ import (
 // default price until then.
 var pricingRetry = 10 * time.Second
 
-// backgroundRefresh is a long-running goroutine that periodically refreshes
-// pricing data from pricing.hanzo.ai. It runs only when live_mode is true.
+// NotifyRefresh wakes the event-driven refresh loop immediately without polling.
+func (mc *ModelConfig) NotifyRefresh() {
+	if mc == nil || mc.refreshCh == nil {
+		return
+	}
+	select {
+	case mc.refreshCh <- struct{}{}:
+	default:
+	}
+}
+
+// backgroundRefresh performs an initial fetch (retrying on transient boot failure)
+// and thereafter waits deterministically for event-driven refresh notifications or
+// shutdown without fixed-interval ticker churn.
 func (mc *ModelConfig) backgroundRefresh() {
 	mc.mu.RLock()
 	ttl := mc.pricingTTL
@@ -41,20 +53,34 @@ func (mc *ModelConfig) backgroundRefresh() {
 		ttl = 6 * time.Hour
 	}
 
-	var wait time.Duration
 	first := pricingRetry
 	retry := first
 	for {
+		if mc.fetchLivePricing() {
+			break
+		}
+		timer := time.NewTimer(retry)
 		select {
-		case <-time.After(wait):
+		case <-timer.C:
+			retry = min(2*retry, ttl)
+		case <-mc.refreshCh:
+			timer.Stop()
+		case <-mc.stopCh:
+			timer.Stop()
+			return
+		}
+	}
+
+	for {
+		select {
+		case <-mc.refreshCh:
+			if mc.configPath != "" {
+				_ = mc.loadFromFile(mc.configPath)
+			}
+			mc.fetchLivePricing()
 		case <-mc.stopCh:
 			return
 		}
-		if mc.fetchLivePricing() {
-			wait, retry = ttl, first
-			continue
-		}
-		wait, retry = retry, min(2*retry, ttl)
 	}
 }
 
@@ -170,8 +196,12 @@ func (mc *ModelConfig) LastPricingRefresh() time.Time {
 	return mc.lastPricingAt
 }
 
-// Stop signals the background refresh goroutine to exit.
+// Stop signals the background refresh goroutine to exit and unregisters hooks.
 func (mc *ModelConfig) Stop() {
+	if mc.unregHook != nil {
+		mc.unregHook()
+		mc.unregHook = nil
+	}
 	select {
 	case mc.stopCh <- struct{}{}:
 	default:
