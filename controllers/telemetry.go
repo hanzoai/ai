@@ -20,11 +20,11 @@ import (
 	"strings"
 	"time"
 
-	"hanzo.ai/ai/object"
-	"hanzo.ai/ai/provenance"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/provenance"
 )
 
 // GenAI span attribute keys. These are a WIRE CONTRACT with o11y: they MUST match
@@ -178,6 +178,9 @@ func buildGenAISpanFields(record *usageRecord, totalCostUSD, billedCostUSD float
 		// below because a cost we were never told is not a cost of zero.
 		attribute.Float64(attrO11yTotalCost, totalCostUSD),
 		attribute.Float64(attrO11yBilledCost, billedCostUSD),
+	}
+	if record.delivery != "" {
+		attrs = append(attrs, attribute.String("hanzo.stream.delivery_outcome", string(record.delivery)))
 	}
 	if providerCostUSD != nil {
 		attrs = append(attrs, attribute.Float64(attrO11yProviderCost, *providerCostUSD))
