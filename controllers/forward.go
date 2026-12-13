@@ -559,8 +559,10 @@ func (c *ApiController) forward(p pass) bool {
 			Stream:    p.req.Stream,
 			Status:    "error",
 			ErrorMsg:  err.Error(),
-			ClientIP:  snap.ip,
-			RequestID: p.id,
+			ClientIP:        snap.ip,
+			RequestID:       p.id,
+			ClientRequestID: snap.requestID,
+			CFRay:           snap.cfRay,
 		}
 		rec.PromptTokens, rec.CompletionTokens = spent(nil, sku, p.prompt, "", err)
 		rec.TotalTokens = rec.PromptTokens + rec.CompletionTokens
@@ -617,6 +619,8 @@ func (c *ApiController) deliver(p pass, cand candidate, row *object.Provider, re
 				delivery:         delivery,
 				ClientIP:         snap.ip,
 				RequestID:        p.id,
+				ClientRequestID:  snap.requestID,
+				CFRay:            snap.cfRay,
 			}
 			rec.bind(snap.ctx, p.user)
 			// Whose key paid is a property of the row that served, not of the one

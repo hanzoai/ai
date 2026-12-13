@@ -230,10 +230,12 @@ func reach(user *iam.User) string {
 // dereferences a released context, in a goroutine whose panic the router never
 // sees.
 type snapshot struct {
-	lang string
-	ip   string
-	org  string
-	ctx  context.Context
+	lang      string
+	ip        string
+	org       string
+	requestID string
+	cfRay     string
+	ctx       context.Context
 }
 
 // takeSnapshot reads the request's outliving parts. Call it before handing a
@@ -242,10 +244,12 @@ func (c *ApiController) takeSnapshot(user *iam.User) snapshot {
 	// A snapshot exists to be read after the handler returns, and each of these
 	// begins life as a view of the connection's buffer. Cloned, they are ours.
 	return snapshot{
-		lang: strings.Clone(c.GetAcceptLanguage()),
-		ip:   strings.Clone(c.Fiber().IP()),
-		org:  strings.Clone(c.billingOrg(user)),
-		ctx:  context.WithoutCancel(c.Context()),
+		lang:      strings.Clone(c.GetAcceptLanguage()),
+		ip:        strings.Clone(c.Fiber().IP()),
+		org:       strings.Clone(c.billingOrg(user)),
+		requestID: strings.Clone(strings.TrimSpace(c.Header("X-Request-Id"))),
+		cfRay:     strings.Clone(strings.TrimSpace(c.Header("CF-Ray"))),
+		ctx:       context.WithoutCancel(c.Context()),
 	}
 }
 
