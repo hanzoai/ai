@@ -45,6 +45,55 @@ CGO_ENABLED=0 go build -o aid ./cmd/aid
 
 `compose.yml` brings up the server with its Postgres.
 
+### Verify fallback to a local Engine
+
+Use the Go version in `go.mod` with CGO enabled for the race detector. Use
+the official Go proxy, which falls back to direct repository access on HTTP
+404 or 410. The `GONOSUMDB` setting excludes Lux and Zap module paths from
+the public checksum database while keeping verification against `go.sum`.
+If the proxy does not have a pinned version, direct downloads require access
+to the module's Git repository.
+
+```bash
+export GOPROXY='https://proxy.golang.org,direct'
+export GONOSUMDB='github.com/luxfi/*,github.com/zap-proto/*'
+go mod download
+```
+
+Run the deterministic test with a pair of local HTTP fixtures.
+
+```bash
+go test -race ./controllers -run '^TestEngineStreamsAfterPrimary503$' -count=1 -v
+```
+
+With the npm-installed Hanzo CLI and Engine, serve Zen Nano on loopback.
+[Hanzo Private AI guide](https://docs.hanzo.ai/docs/guides/private-ai)
+
+```bash
+hanzo engine serve zen-nano -- --serve-ip 127.0.0.1 -p 1234
+```
+
+Use `--cpu` on a CPU-only runner. If Engine cannot fetch the model from
+Hugging Face, download the snapshot and pass its directory in place of
+`zen-nano`. [Zen Nano snapshot](https://huggingface.co/zenlm/zen-nano-0.6b)
+
+Check the listener with `curl -fsS http://127.0.0.1:1234/v1/models`. The
+smoke test sends requests for the `default` model and requires an Engine
+listener that accepts that model ID without API key authentication. Use
+the Engine origin without `/v1`.
+
+```bash
+HANZO_ENGINE_SMOKE_URL=http://127.0.0.1:1234 \
+  go test -race ./controllers -run '^TestEngineStreamsAfterPrimary503Live$' -count=1 -v
+```
+
+The primary fixture returns HTTP 503. The test verifies that AI falls back to
+Engine and returns SSE content, a completion finish reason, and `[DONE]`.
+
+Run the full suite with `go test -race ./...`. If the tokenizer origin is
+unreachable, set `TIKTOKEN_CACHE_DIR` to a cache with the `cl100k_base`
+vocabulary available. [tiktoken-go cache documentation](https://github.com/pkoukk/tiktoken-go/tree/v0.1.7#cache)
+
 ## Models
 
 The gateway owns the catalog; this service does not keep a second list. Ask it:
