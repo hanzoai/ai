@@ -34,7 +34,6 @@ require (
 	github.com/aws/aws-sdk-go-v2/config v1.32.14
 	github.com/aws/aws-sdk-go-v2/service/bedrockruntime v1.8.0
 	github.com/baidubce/bce-qianfan-sdk/go/qianfan v0.0.14
-	github.com/carmel/gooxml v0.0.0-20220216072414-40ff56130850
 	github.com/cohere-ai/cohere-go/v2 v2.5.2
 	github.com/fasthttp/websocket v1.5.12
 	github.com/gage-technologies/mistral-go v1.1.0
