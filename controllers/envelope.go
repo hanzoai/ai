@@ -83,6 +83,10 @@ var (
 	// The embeddings dialect — an object list, no id of its own.
 	listFields   = fields("object", "data", "model", "usage")
 	vectorFields = fields("object", "index", "embedding")
+
+	// The rerank dialect — a scored result list, carrying id/model/results/usage.
+	rerankFields = fields("id", "object", "model", "results", "usage", "error")
+	resultFields = fields("index", "relevance_score", "document")
 )
 
 // shape is the envelope a relay speaks. A mark is minted for exactly one, at the
@@ -93,6 +97,7 @@ const (
 	chatShape    shape = iota // OpenAI chat completion, buffered and chunked
 	messageShape              // Anthropic /v1/messages and its SSE events
 	listShape                 // OpenAI embeddings
+	rerankShape               // Cohere / OpenRouter rerank
 )
 
 func fields(names ...string) map[string]bool {
@@ -193,6 +198,8 @@ func (m *mark) stamp(payload []byte) []byte {
 		return or(m.stampMessage(env), payload)
 	case listShape:
 		return or(m.stampList(env), payload)
+	case rerankShape:
+		return or(m.stampRerank(env), payload)
 	}
 	return or(m.stampChat(env), payload)
 }
@@ -282,6 +289,26 @@ func (m *mark) stampList(env map[string]json.RawMessage) []byte {
 			}
 			if out := wire(vectors); out != nil {
 				env["data"] = out
+			}
+		}
+	}
+	m.trim(env)
+	return wire(env)
+}
+
+// stampRerank normalises the rerank dialect: a result list carrying scores and
+// documents, whose model and usage cost are rewritten/stripped like listShape.
+func (m *mark) stampRerank(env map[string]json.RawMessage) []byte {
+	keep(env, rerankFields)
+	env["model"] = text(m.model)
+	if results, ok := env["results"]; ok {
+		var items []map[string]json.RawMessage
+		if json.Unmarshal(results, &items) == nil {
+			for _, item := range items {
+				keep(item, resultFields)
+			}
+			if out := wire(items); out != nil {
+				env["results"] = out
 			}
 		}
 	}

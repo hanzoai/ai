@@ -18,7 +18,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -26,6 +28,7 @@ import (
 	"hanzo.ai/ai/model"
 	"hanzo.ai/ai/object"
 	"hanzo.ai/ai/upstream"
+	"hanzo.ai/decimal"
 )
 
 // This file completes the OpenAI-compatible surface alongside chat and
@@ -116,18 +119,25 @@ func (c *ApiController) ImagesGenerations() {
 		provider.SubType = req.Model
 	}
 
-	// Zen family: forward to the zen service, billed per image at the discovered
-	// price. zen owns the SKU→upstream mapping; ai authenticates, meters, forwards.
-	if provider.Type == "Zen" {
-		n := min(max(req.N, 1), 10)
-		c.serveZenMedia("images/generations", req.Model, c.Body(), n, orgId, authUser, isPremium, startTime)
-		return
-	}
-
 	// Clamp n to [1,10] BEFORE any cost math so imageCostCents/reserveBudget are
 	// never fed an unbounded n (mirrors the same clamp in doaiImageSubmit). This
 	// makes the money-safety explicit rather than relying on int overflow.
 	n := min(max(req.N, 1), 10)
+
+	// Zen family: forward to the zen service, billed per image at the discovered
+	// price. zen owns the SKU→upstream mapping; ai authenticates, meters, forwards.
+	if provider.Type == "Zen" {
+		c.serveZenMedia("images/generations", req.Model, c.Body(), n, orgId, authUser, isPremium, startTime)
+		return
+	}
+
+	// OpenRouter family: translate /v1/images/generations into OpenRouter's
+	// /v1/chat/completions with modalities:["image"], rotate keys via orSend, and
+	// bill from usage.cost * margin (or imageCostCents fallback).
+	if provider.Type == openrouterFam.typ {
+		c.serveOpenRouterImages(req, n, authUser, isPremium, startTime)
+		return
+	}
 
 	// ── Balance reservation ────────────────────────────────────────────
 	// Reserve the exact per-image cost so concurrent image requests for one
@@ -243,4 +253,186 @@ func (c *ApiController) recordImageUsage(authUser *iam.User, provider *object.Pr
 	rec.bind(c.Context(), authUser)
 	recordUsage(rec)
 	recordTrace(c.Context(), rec, startTime)
+}
+
+// serveOpenRouterImages serves POST /v1/images/generations for OpenRouter image SKUs
+// via OpenRouter's /v1/chat/completions API (modalities: ["image"]), extracting the
+// generated image data URLs / URLs into OpenAI's {"created", "data"} shape.
+func (c *ApiController) serveOpenRouterImages(req imagesGenerationsRequest, n int, authUser *iam.User, isPremium bool, start time.Time) {
+	openrouterFam.warm()
+	zm, listed := openrouterFam.lookup(req.Model)
+	free := listed && !zm.priced()
+	sku := openrouterFam.sku(req.Model)
+
+	var hold *budgetHold
+	ledger := ""
+	if authUser != nil {
+		ledger = c.billingOrg(authUser)
+		if !free {
+			var ok bool
+			if hold, ok = reserveFor(c.Context(), authUser.PayerSubject(ledger), max(imageCostCents(req.Model, n), 1)); !ok {
+				c.refuseFunds(ledger, "image cost", req.Model)
+				return
+			}
+			defer hold.settle(0)
+		}
+	}
+
+	payload := map[string]any{
+		"model":      sku,
+		"messages":   []map[string]string{{"role": "user", "content": req.Prompt}},
+		"modalities": []string{"image"},
+		"provider":   map[string]any{"data_collection": collection(free)},
+	}
+	if ar := imageAspectRatio(req.Size); ar != "" {
+		payload["image_config"] = map[string]any{"aspect_ratio": ar}
+	}
+	b, err := json.Marshal(payload)
+	if err != nil {
+		c.ResponseError(fmt.Sprintf("Failed to encode image request: %s", err.Error()))
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(c.Context(), 120*time.Second)
+	defer cancel()
+	resp, _, err := orSend(ctx, http.MethodPost, "/v1/chat/completions", b, "")
+	if err != nil {
+		c.ResponseFailure(&apiError{status: http.StatusServiceUnavailable, code: codeExhausted, msg: fmt.Sprintf("model %q is temporarily unavailable; try again shortly", req.Model)})
+		return
+	}
+	defer resp.Body.Close()
+
+	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
+	if resp.StatusCode != http.StatusOK {
+		if resp.StatusCode == http.StatusBadRequest || resp.StatusCode == http.StatusUnprocessableEntity {
+			c.ResponseErrorWithStatus(http.StatusBadRequest, fmt.Sprintf("model %q refused the request: %s", req.Model, upstreamErrorMessage(raw)))
+			return
+		}
+		c.ResponseFailure(&apiError{status: http.StatusServiceUnavailable, code: codeExhausted, msg: fmt.Sprintf("model %q is temporarily unavailable; try again shortly", req.Model)})
+		return
+	}
+
+	var out struct {
+		Choices []struct {
+			Message struct {
+				Images []struct {
+					ImageURL struct {
+						URL string `json:"url"`
+					} `json:"image_url"`
+				} `json:"images"`
+			} `json:"message"`
+		} `json:"choices"`
+		Usage struct {
+			Cost        json.Number `json:"cost"`
+			CostDetails struct {
+				Upstream json.Number `json:"upstream_inference_cost"`
+			} `json:"cost_details"`
+		} `json:"usage"`
+	}
+	if err := json.Unmarshal(raw, &out); err != nil {
+		c.ResponseFailure(&apiError{status: http.StatusBadGateway, code: codeExhausted, msg: fmt.Sprintf("model %q returned an unreadable image response", req.Model)})
+		return
+	}
+
+	data := make([]map[string]string, 0, n)
+	for _, ch := range out.Choices {
+		for _, im := range ch.Message.Images {
+			u := strings.TrimSpace(im.ImageURL.URL)
+			if u == "" {
+				continue
+			}
+			if strings.HasPrefix(u, "data:") && !strings.EqualFold(strings.TrimSpace(req.ResponseFormat), "url") {
+				if idx := strings.IndexByte(u, ','); idx >= 0 {
+					data = append(data, map[string]string{"b64_json": u[idx+1:]})
+					continue
+				}
+			}
+			data = append(data, map[string]string{"url": u})
+		}
+	}
+	if len(data) == 0 {
+		c.ResponseFailure(&apiError{status: http.StatusBadGateway, code: codeExhausted, msg: fmt.Sprintf("model %q returned no images", req.Model)})
+		return
+	}
+
+	var stated *int64
+	var costUSD decimal.Decimal
+	costStr := strings.TrimSpace(out.Usage.Cost.String())
+	if costStr == "" {
+		costStr = strings.TrimSpace(out.Usage.CostDetails.Upstream.String())
+	}
+	if costStr != "" {
+		if d, derr := decimal.Parse(costStr); derr == nil && d.Sign() > 0 {
+			costUSD = d
+			v := nanoUp(d)
+			stated = &v
+		}
+	}
+
+	billed := int64(0)
+	if !free {
+		switch {
+		case stated != nil && listed && zm.ID != "":
+			billed = zm.bill(stated, tokens{})
+		case stated != nil:
+			margin, merr := openrouterMarkup()
+			if merr != nil || margin.Sign() <= 0 {
+				margin = platform(false)
+			}
+			billed = nanoUp(costUSD.Mul(margin))
+		default:
+			billed = imageCostCents(req.Model, len(data)) * nanoPerCent
+		}
+	}
+	hold.settleNano(billed)
+
+	if authUser != nil {
+		rec := &usageRecord{
+			Owner:           ledger,
+			Organization:    authUser.Owner,
+			Model:           req.Model,
+			Provider:        openrouterFam.name,
+			Origin:          "openrouter.ai",
+			ImageCount:      len(data),
+			Currency:        "USD",
+			Premium:         !free,
+			Status:          "success",
+			ClientIP:        c.Fiber().IP(),
+			RequestID:       uuid.NewString(),
+			BilledNanoExact: &billed,
+			CostNanoExact:   costed(stated, openrouterFam.name),
+			Free:            free,
+		}
+		rec.bind(c.Context(), authUser)
+		recordUsage(rec)
+		recordTrace(c.Context(), rec, start)
+	}
+
+	c.jsonResponse(map[string]any{
+		"created": time.Now().Unix(),
+		"data":    data,
+	})
+}
+
+func imageAspectRatio(size string) string {
+	s := strings.TrimSpace(size)
+	if s == "" {
+		return ""
+	}
+	if strings.Contains(s, ":") {
+		return s
+	}
+	switch strings.ToLower(s) {
+	case "1024x1024", "512x512", "256x256":
+		return "1:1"
+	case "1792x1024":
+		return "16:9"
+	case "1024x1792":
+		return "9:16"
+	case "1536x1024":
+		return "3:2"
+	case "1024x1536":
+		return "2:3"
+	}
+	return ""
 }

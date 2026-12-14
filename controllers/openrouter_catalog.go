@@ -76,7 +76,14 @@ var openrouterFam = &modelFamily{
 	spare:       openrouterSpare,
 	aliases:     openrouterAliases,
 	makers:      []*native{anthropicNative, openaiNative},
-	lists:       []string{"/v1/models", "/v1/videos/models", "/v1/models?output_modalities=speech"},
+	lists: []string{
+		"/v1/models",
+		"/v1/embeddings/models",
+		"/v1/rerank/models",
+		"/v1/models?output_modalities=image",
+		"/v1/videos/models",
+		"/v1/models?output_modalities=speech",
+	},
 }
 
 // The catalog is read from the store the sync keeps (listing.go); assigned here
@@ -301,6 +308,22 @@ func retailRate(raw json.RawMessage, margin decimal.Decimal) (string, bool) {
 	return d.Mul(margin).String(), true
 }
 
+// hasPositiveRate reports whether any named key in p.All holds a positive decimal rate
+// (encoded either as a JSON string or JSON number).
+func (p openrouterPricing) hasPositiveRate(keys ...string) bool {
+	for _, k := range keys {
+		raw, ok := p.All[k]
+		if !ok {
+			continue
+		}
+		var d decimal.Decimal
+		if d.UnmarshalJSON(raw) == nil && d.Sign() > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // title is the display name without its vendor lead: "Anthropic: Claude Sonnet 4" is
 // "Claude Sonnet 4", since owned_by already names the vendor. A name with no lead is
 // kept whole.
@@ -443,11 +466,16 @@ func (w openrouterWireModel) variable() bool {
 }
 
 // perCall reports a model that answers in audio, an image or video and lists no
-// token price: the vendor bills each call at what it made (Lyria's $0.08 a song),
-// so it is a priced SKU billed at the cost its answer states, never a free one.
+// token price, OR lists a positive per-call/per-image rate (e.g. amazon/rerank-v1
+// listing prompt="0", completion="0", request="0.001"): the vendor bills each call
+// at what it stated or produced, so it is a priced SKU billed at the cost its answer
+// states, never a free one.
 func (w openrouterWireModel) perCall() bool {
 	if !w.Pricing.Prompt.IsZero() || !w.Pricing.Completion.IsZero() || strings.HasSuffix(w.ID, ":free") {
 		return false
+	}
+	if w.Pricing.hasPositiveRate("request", "image", "image_output") {
+		return true
 	}
 	for _, o := range w.Architecture.OutputModalities {
 		switch strings.ToLower(strings.TrimSpace(o)) {
@@ -691,13 +719,15 @@ func openrouterTerms(body []byte, sku zenModel, free bool, session string) []byt
 	if err := json.Unmarshal(body, &m); err != nil || m == nil {
 		return body
 	}
-	claudeCache(m, body)
-	if _, ok := m["session_id"]; !ok && session != "" {
-		if len(session) > maxSession {
-			session = session[:maxSession]
-		}
-		if v, err := json.Marshal(session); err == nil {
-			m["session_id"] = v
+	if _, isChat := m["messages"]; isChat {
+		claudeCache(m, body)
+		if _, ok := m["session_id"]; !ok && session != "" {
+			if len(session) > maxSession {
+				session = session[:maxSession]
+			}
+			if v, err := json.Marshal(session); err == nil {
+				m["session_id"] = v
+			}
 		}
 	}
 	prov := map[string]json.RawMessage{}

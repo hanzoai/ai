@@ -1459,6 +1459,7 @@ var familyFields = map[string]map[string]bool{
 		"temperature", "top_p", "top_k", "stop_sequences", "tools", "tool_choice",
 		"thinking", "metadata", "cache_control"),
 	"embeddings": fieldSet("model", "input", "encoding_format", "dimensions", "user"),
+	"rerank":     fieldSet("model", "query", "documents", "top_n", "return_documents", "max_chunks_per_doc"),
 }
 
 func fieldSet(names ...string) map[string]bool {
@@ -1670,6 +1671,8 @@ func (c *ApiController) pipeToFamily(fam *modelFamily, apiPath, dialect, model s
 		mk.speaks, mk.id = messageShape, "msg_"+reqID
 	case apiPath == "embeddings":
 		mk.speaks = listShape
+	case apiPath == "rerank":
+		mk.speaks = rerankShape
 	default:
 		mk.speaks, mk.id = chatShape, "chatcmpl-"+reqID
 		mk.lift = liftFor(rawBody, model, c.strictAsked())
@@ -1958,11 +1961,11 @@ func (c *ApiController) pipeToFamily(fam *modelFamily, apiPath, dialect, model s
 	// through, so worst-case latency is a property of spareTries rather than of how
 	// many free routes a vendor happens to advertise.
 	pool := func(routes []spare, skip string, bounded bool) (*http.Response, spare) {
-		// The pool holds routes that hold a CONVERSATION. An embeddings request has
-		// no free chat route to fall to, and offering it three anyway spends three
+		// The pool holds routes that hold a CONVERSATION. An embeddings or rerank request
+		// has no free chat route to fall to, and offering it three anyway spends three
 		// round trips of the caller's time to be told three times that a chat model
-		// does not embed.
-		if apiPath == "embeddings" {
+		// does not embed or rerank.
+		if apiPath == "embeddings" || apiPath == "rerank" {
 			return nil, spare{}
 		}
 		// Outside cloud placement no model stands in for another: the receipt
@@ -2145,7 +2148,7 @@ func (c *ApiController) pipeToFamily(fam *modelFamily, apiPath, dialect, model s
 		err := laneOff(ctx, model)
 		c.zenAPIError(dialect, err)
 		return done()
-	} else if !lane && FreeOnlyFor(ctx) && (apiPath != "embeddings" || fam.spends(sku)) {
+	} else if !lane && FreeOnlyFor(ctx) && ((apiPath != "embeddings" && apiPath != "rerank") || fam.spends(sku)) {
 		// The paid lane is off: a priced Hanzo SKU is never sent to its paid route, and
 		// the Hanzo routes that stand in for it answer in its place. An embedding has no
 		// stand-in, and one the family funds from grants and our own compute on every

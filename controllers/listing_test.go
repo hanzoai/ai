@@ -426,3 +426,53 @@ func TestAFreeRequestCountsTheAccountItWentOn(t *testing.T) {
 		t.Errorf("served %+v", rows)
 	}
 }
+
+// OpenRouter's multi-endpoint catalog (/v1/models, /v1/embeddings/models,
+// /v1/rerank/models, /v1/models?output_modalities=image, /v1/videos/models,
+// /v1/models?output_modalities=speech) merges all endpoints, deduplicates shared IDs
+// keeping /v1/models first, and tolerates 404 on optional secondary endpoints.
+func TestOpenRouterListMergesModalityCatalogsAndDeduplicates(t *testing.T) {
+	chatModel := `{"id":"openai/gpt-5-image","name":"OpenAI: GPT-5 Image","context_length":128000,"architecture":{"input_modalities":["text","image"],"output_modalities":["text","image"]},"pricing":{"prompt":"0.000005","completion":"0.000015"}}`
+	imgDup := `{"id":"openai/gpt-5-image","name":"DUPLICATE MUST BE IGNORED","context_length":999,"architecture":{"input_modalities":["text"],"output_modalities":["image"]},"pricing":{"prompt":"0","completion":"0"}}`
+	imgOnly := `{"id":"recraft/recraft-v2","name":"Recraft: Recraft V2","architecture":{"input_modalities":["text"],"output_modalities":["image"]},"pricing":{"prompt":"0","completion":"0","image_output":"0.000005"}}`
+	embModel := `{"id":"cohere/embed-v4","name":"Cohere: Embed v4","context_length":128000,"architecture":{"input_modalities":["text"],"output_modalities":["embeddings"]},"pricing":{"prompt":"0.0000001","completion":"0"}}`
+	rrModel := `{"id":"amazon/rerank-v1","name":"Amazon: Rerank 1.0","context_length":512,"architecture":{"input_modalities":["text"],"output_modalities":["rerank"]},"pricing":{"prompt":"0","completion":"0","request":"0.001"}}`
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.RequestURI() {
+		case "/v1/models":
+			_, _ = io.WriteString(w, listOf(chatModel))
+		case "/v1/embeddings/models":
+			_, _ = io.WriteString(w, listOf(embModel))
+		case "/v1/rerank/models":
+			_, _ = io.WriteString(w, listOf(rrModel))
+		case "/v1/models?output_modalities=image":
+			_, _ = io.WriteString(w, listOf(imgDup, imgOnly))
+		case "/v1/videos/models", "/v1/models?output_modalities=speech":
+			http.NotFound(w, r) // optional secondary endpoints returning 404 must be tolerated
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	withFamily(t, openrouterFam, "")
+	t.Setenv(openrouterFam.urlKey, srv.URL)
+
+	syncNow(t)
+	openrouterFam.mu.Lock()
+	openrouterFam.loaded = false
+	openrouterFam.mu.Unlock()
+	openrouterFam.fresh()
+
+	for _, id := range []string{"openai/gpt-5-image", "recraft/recraft-v2", "cohere/embed-v4", "amazon/rerank-v1"} {
+		if !openrouterFam.serves(id) {
+			t.Errorf("%s not served after multi-endpoint sync", id)
+		}
+	}
+	if m, ok := openrouterFam.lookup("openai/gpt-5-image"); !ok || m.MaxCtx != 128000 || m.Name != "GPT-5 Image" {
+		t.Errorf("shared multimodal id was clobbered by image endpoint: %+v", m)
+	}
+	if m, ok := openrouterFam.lookup("amazon/rerank-v1"); !ok || !m.priced() || !m.Variable {
+		t.Errorf("amazon/rerank-v1 must be priced/variable: %+v", m)
+	}
+}

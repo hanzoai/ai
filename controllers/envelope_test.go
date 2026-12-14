@@ -598,6 +598,41 @@ func TestTheEmbeddingsDialectIsOurs(t *testing.T) {
 	}
 }
 
+func TestTheRerankDialectIsOurs(t *testing.T) {
+	rerankBody := `{"id":"rerank-1","object":"list","provider":"Cohere","model":"upstream/rerank-raw",` +
+		`"results":[{"index":1,"relevance_score":0.95,"document":{"text":"doc b"},"extra":"secret"}],` +
+		`"x_debug":"internal","usage":{"total_tokens":42,"cost":0.00123,"provider_name":"Cohere"}}`
+
+	mk := &mark{model: "cohere/rerank-5-pro", seller: "hanzo", speaks: rerankShape}
+	out := mk.stamp([]byte(rerankBody))
+	discloses(t, "rerank list", out)
+
+	var env map[string]json.RawMessage
+	if err := json.Unmarshal(out, &env); err != nil {
+		t.Fatalf("not JSON: %v\n%s", err, out)
+	}
+	for key := range env {
+		if !rerankFields[key] {
+			t.Errorf("rerank response carries unpublished field %q", key)
+		}
+	}
+	if got := field(t, env, "model"); got != "cohere/rerank-5-pro" {
+		t.Errorf("model = %q, want cohere/rerank-5-pro", got)
+	}
+	var results []map[string]json.RawMessage
+	if err := json.Unmarshal(env["results"], &results); err != nil || len(results) != 1 {
+		t.Fatalf("results corrupted: %v %s", err, env["results"])
+	}
+	for key := range results[0] {
+		if !resultFields[key] {
+			t.Errorf("result item carries unpublished field %q", key)
+		}
+	}
+	if mk.cost == nil || *mk.cost != buyPriceNano {
+		t.Errorf("mark.cost = %v, want %d", mk.cost, buyPriceNano)
+	}
+}
+
 // TestFamilyBodyIsOurs covers the buffered path — the exact bytes measured in
 // production.
 func TestFamilyBodyIsOurs(t *testing.T) {

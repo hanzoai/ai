@@ -2,9 +2,11 @@ package controllers
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -305,5 +307,108 @@ func TestOpenRouterCatalogIsListed(t *testing.T) {
 	}
 	if p, ok := familyModelPrice(got.ID); !ok || p.InputPerMillion <= 0 {
 		t.Error("a resale SKU must be priced at its retail, which the listing reads")
+	}
+}
+
+func TestOpenRouterModalitiesDecodeAndPricingSafety(t *testing.T) {
+	const mixedCatalog = `{"data":[
+		{"id":"anthropic/claude-sonnet-4","context_length":200000,"architecture":{"input_modalities":["text","image"],"output_modalities":["text"]},"pricing":{"prompt":"0.000003","completion":"0.000015"}},
+		{"id":"cohere/embed-v4","name":"Cohere: Embed v4","context_length":128000,"architecture":{"input_modalities":["text","image"],"output_modalities":["embeddings"]},"pricing":{"prompt":"0.00000012","completion":"0"}},
+		{"id":"perplexity/pplx-embed-v2-context-0.6b","name":"Perplexity: Embed V2 Context 0.6B","context_length":32000,"architecture":{"input_modalities":["text","image"],"output_modalities":["embeddings"]},"pricing":{"prompt":"0.00000002","completion":"0","image_token":"0.0000004"}},
+		{"id":"cohere/rerank-5-pro","name":"Cohere: Rerank 5 Pro","context_length":32768,"architecture":{"input_modalities":["text"],"output_modalities":["rerank"]},"pricing":{"prompt":"0.00000005","completion":"0"}},
+		{"id":"amazon/rerank-v1","name":"Amazon: Rerank 1.0","context_length":512,"architecture":{"input_modalities":["text"],"output_modalities":["rerank"]},"pricing":{"prompt":"0","completion":"0","request":"0.001"}},
+		{"id":"nvidia/nemotron-3.5-rerank-8b:free","name":"NVIDIA: Nemotron 3.5 Rerank 8B (free)","context_length":32768,"architecture":{"input_modalities":["text","image"],"output_modalities":["rerank"]},"pricing":{"prompt":"0","completion":"0"}},
+		{"id":"recraft/recraft-v2","name":"Recraft: Recraft V2","architecture":{"input_modalities":["text"],"output_modalities":["image"]},"pricing":{"prompt":"0","completion":"0","image_token":"0.000005269"}},
+		{"id":"black-forest-labs/flux-3-1-image","name":"Black Forest Labs: FLUX 3.1 Image","architecture":{"input_modalities":["text","image"],"output_modalities":["image"]},"pricing":{"prompt":"0","completion":"0","image_output":"0.000001796"}},
+		{"id":"microsoft/mai-image-2.7","name":"Microsoft AI: MAI-Image 2.7","architecture":{"input_modalities":["text","image"],"output_modalities":["image"]},"pricing":{"prompt":"0.000005","completion":"0","image_output":"0.000034"}}
+	]}`
+
+	models, err := openrouterCatalog([]byte(mixedCatalog))
+	if err != nil {
+		t.Fatalf("openrouterCatalog: %v", err)
+	}
+	byID := map[string]zenModel{}
+	for _, m := range models {
+		byID[m.ID] = m
+	}
+
+	for _, id := range []string{"cohere/embed-v4", "perplexity/pplx-embed-v2-context-0.6b"} {
+		m, ok := byID[id]
+		if !ok || !m.priced() || m.minTier() != "paid" || m.Funding != "prepaid" {
+			t.Fatalf("%s = %+v (ok=%v), want priced paid prepaid", id, m, ok)
+		}
+		if ep := endpointOf(m.Outputs); ep != "/v1/embeddings" {
+			t.Errorf("%s endpoint = %q, want /v1/embeddings", id, ep)
+		}
+	}
+
+	cohereRR := byID["cohere/rerank-5-pro"]
+	if !cohereRR.priced() || cohereRR.Variable || cohereRR.minTier() != "paid" || endpointOf(cohereRR.Outputs) != "/v1/rerank" {
+		t.Errorf("cohere/rerank-5-pro = %+v", cohereRR)
+	}
+
+	amazonRR, ok := byID["amazon/rerank-v1"]
+	if !ok {
+		t.Fatal("amazon/rerank-v1 missing from catalog")
+	}
+	if !amazonRR.Variable || !amazonRR.priced() || amazonRR.minTier() != "paid" || amazonRR.Funding != "prepaid" || endpointOf(amazonRR.Outputs) != "/v1/rerank" {
+		t.Errorf("amazon/rerank-v1 must be Variable/paid/prepaid/rerank, got %+v", amazonRR)
+	}
+
+	freeRR := byID["nvidia/nemotron-3.5-rerank-8b:free"]
+	if freeRR.priced() || freeRR.Variable || freeRR.minTier() != "free" {
+		t.Errorf("nvidia/nemotron-3.5-rerank-8b:free = %+v, want free non-variable", freeRR)
+	}
+	for _, sp := range openrouterSpare([]byte(mixedCatalog)) {
+		if sp == "nvidia/nemotron-3.5-rerank-8b:free" {
+			t.Errorf("rerank model %s must never enter openrouterSpare chat pool", sp)
+		}
+	}
+
+	for _, id := range []string{"recraft/recraft-v2", "black-forest-labs/flux-3-1-image", "microsoft/mai-image-2.7"} {
+		m, ok := byID[id]
+		if !ok || !m.priced() || m.minTier() != "paid" || m.Funding != "prepaid" {
+			t.Fatalf("%s = %+v (ok=%v), want priced paid prepaid", id, m, ok)
+		}
+		if ep := endpointOf(m.Outputs); ep != "/v1/images/generations" {
+			t.Errorf("%s endpoint = %q, want /v1/images/generations", id, ep)
+		}
+	}
+}
+
+func TestOpenRouterTermsSkipsSessionOnEmbeddingsAndRerank(t *testing.T) {
+	sku := zenModel{ID: "cohere/rerank-5-pro", Base: zenTier{In: decimal.MustParse("0.05"), Out: decimal.Zero()}}
+	for _, tc := range []struct {
+		name      string
+		body      string
+		wantSess  bool
+		wantCache bool
+	}{
+		{"chat", `{"model":"anthropic/claude-sonnet-4","messages":[{"role":"user","content":"hi"}]}`, true, true},
+		{"embeddings", `{"model":"cohere/embed-v4","input":"hi"}`, false, false},
+		{"rerank", `{"model":"cohere/rerank-5-pro","query":"q","documents":["a"]}`, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			out := openrouterTerms([]byte(tc.body), sku, false, "sess-123")
+			var got map[string]any
+			if err := json.Unmarshal(out, &got); err != nil {
+				t.Fatal(err)
+			}
+			_, hasSess := got["session_id"]
+			if hasSess != tc.wantSess {
+				t.Errorf("session_id present = %v, want %v (%s)", hasSess, tc.wantSess, string(out))
+			}
+			_, hasCache := got["cache_control"]
+			if hasCache != tc.wantCache {
+				t.Errorf("cache_control present = %v, want %v", hasCache, tc.wantCache)
+			}
+			prov, _ := got["provider"].(map[string]any)
+			if prov["data_collection"] != collectionDeny {
+				t.Errorf("data_collection = %v, want %q", prov["data_collection"], collectionDeny)
+			}
+			if !strings.Contains(string(out), `"data_collection":"deny"`) {
+				t.Errorf("unexpected terms output: %s", string(out))
+			}
+		})
 	}
 }

@@ -16,9 +16,16 @@ package controllers
 
 import (
 	"encoding/json"
+	"io"
 	"math"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
 	"testing"
+	"time"
 
+	iam "hanzo.ai/ai/internal/iam"
 	"hanzo.ai/ai/object"
 	"hanzo.ai/ai/upstream"
 )
@@ -158,5 +165,89 @@ func TestRankByCosine(t *testing.T) {
 	// Scores must be in descending order.
 	if !(ranked[0].Score >= ranked[1].Score && ranked[1].Score >= ranked[2].Score) {
 		t.Fatalf("scores not descending: %+v", ranked)
+	}
+}
+
+func TestOpenRouterEmbeddingsAndRerankPipeThroughFamily(t *testing.T) {
+	fees(t, map[string]string{"openrouter": "0", "hanzo": "0"})
+	const catalog = `{"data":[
+		{"id":"cohere/embed-v4","context_length":128000,"architecture":{"input_modalities":["text"],"output_modalities":["embeddings"]},"pricing":{"prompt":"0.0000001","completion":"0"}},
+		{"id":"amazon/rerank-v1","context_length":512,"architecture":{"input_modalities":["text"],"output_modalities":["rerank"]},"pricing":{"prompt":"0","completion":"0","request":"0.001"}}
+	]}`
+
+	var mu sync.Mutex
+	var paths []string
+	var bodies []map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/models":
+			_, _ = io.WriteString(w, catalog)
+		case "/v1/embeddings":
+			b, _ := io.ReadAll(r.Body)
+			var m map[string]any
+			_ = json.Unmarshal(b, &m)
+			mu.Lock()
+			paths = append(paths, r.URL.Path)
+			bodies = append(bodies, m)
+			mu.Unlock()
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, `{"object":"list","model":"upstream/embed","provider":"Cohere","data":[{"object":"embedding","index":0,"embedding":[0.2,0.8]}],"usage":{"prompt_tokens":3,"total_tokens":3,"cost":0.0001}}`)
+		case "/v1/rerank":
+			b, _ := io.ReadAll(r.Body)
+			var m map[string]any
+			_ = json.Unmarshal(b, &m)
+			mu.Lock()
+			paths = append(paths, r.URL.Path)
+			bodies = append(bodies, m)
+			mu.Unlock()
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, `{"id":"rr-1","model":"upstream/rr","provider":"Amazon","results":[{"index":0,"relevance_score":0.88,"extra":"hidden"}],"usage":{"total_tokens":5,"cost":0.001}}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	withFamily(t, openrouterFam, "")
+	t.Setenv(openrouterFam.urlKey, srv.URL)
+	t.Setenv("OPENROUTER_API_KEY", "k-or-test")
+	forgetKeys()
+	t.Cleanup(forgetKeys)
+	openrouterFam.fresh()
+	got := ledger(t)
+	user := &iam.User{Owner: "acme", Name: "alice"}
+
+	c1 := visit(http.MethodPost, "/v1/embeddings")
+	if refused := c1.pipeToFamily(openrouterFam, "embeddings", "openai", "cohere/embed-v4", []byte(`{"model":"cohere/embed-v4","input":"hello"}`), false, 0, "acme", user, true, nil, time.Now()); refused != nil {
+		t.Fatalf("embeddings refused: %+v", refused)
+	}
+	if out := sent(c1); !strings.Contains(out, `"model":"cohere/embed-v4"`) || strings.Contains(out, `"cost":0.0001`) {
+		t.Fatalf("unexpected embeddings output: %s", out)
+	}
+
+	c2 := visit(http.MethodPost, "/v1/rerank")
+	if refused := c2.pipeToFamily(openrouterFam, "rerank", "openai", "amazon/rerank-v1", []byte(`{"model":"amazon/rerank-v1","query":"q","documents":["a"]}`), false, 0, "acme", user, true, nil, time.Now()); refused != nil {
+		t.Fatalf("rerank refused: %+v", refused)
+	}
+	out2 := sent(c2)
+	if !strings.Contains(out2, `"model":"amazon/rerank-v1"`) || strings.Contains(out2, `"extra"`) || strings.Contains(out2, `"cost":0.001`) || strings.Contains(out2, `"Amazon"`) {
+		t.Fatalf("unexpected rerank output: %s", out2)
+	}
+
+	mu.Lock()
+	if len(paths) != 2 || paths[0] != "/v1/embeddings" || paths[1] != "/v1/rerank" {
+		t.Fatalf("paths = %v", paths)
+	}
+	if _, hasSess := bodies[0]["session_id"]; hasSess {
+		t.Errorf("embeddings should not receive session_id: %v", bodies[0])
+	}
+	if _, hasSess := bodies[1]["session_id"]; hasSess {
+		t.Errorf("rerank should not receive session_id: %v", bodies[1])
+	}
+	mu.Unlock()
+
+	ev := got()
+	if len(ev) != 2 || ev[1].USD != "0.001" || ev[1].Model != "amazon/rerank-v1" {
+		t.Fatalf("ledger events = %+v, want amazon/rerank-v1 billed $0.001", ev)
 	}
 }

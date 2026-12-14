@@ -15,8 +15,15 @@
 package controllers
 
 import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"sync"
 	"testing"
+	"time"
 
+	iam "hanzo.ai/ai/internal/iam"
 	"hanzo.ai/ai/model"
 	"hanzo.ai/ai/object"
 )
@@ -153,5 +160,83 @@ func TestImageUpstreamBase(t *testing.T) {
 				t.Errorf("upstreamBase = %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestOpenRouterImagesGenerationsAndBilling(t *testing.T) {
+	fees(t, map[string]string{"openrouter": "5.5", "hanzo": "5.5"})
+	const imgCatalog = `{"data":[
+		{"id":"vendor/chat","context_length":1000,"architecture":{"input_modalities":["text"],"output_modalities":["text"]},"pricing":{"prompt":"0.000001","completion":"0.000002"}},
+		{"id":"recraft/recraft-v2","name":"Recraft: Recraft V2","architecture":{"input_modalities":["text"],"output_modalities":["image"]},"pricing":{"prompt":"0","completion":"0","image_output":"0.04"}}
+	]}`
+	models, err := openrouterCatalog([]byte(imgCatalog))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var imgSKU zenModel
+	for _, m := range models {
+		if m.ID == "recraft/recraft-v2" {
+			imgSKU = m
+		}
+	}
+
+	var mu sync.Mutex
+	var asked map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/chat/completions" {
+			http.NotFound(w, r)
+			return
+		}
+		b, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		_ = json.Unmarshal(b, &asked)
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"id":"gen-img-1","choices":[{"message":{"role":"assistant","images":[{"type":"image_url","image_url":{"url":"data:image/png;base64,iVBORw0KGgo="}}]}}],"usage":{"cost":0.04}}`)
+	}))
+	t.Cleanup(srv.Close)
+
+	fam := spareFamily(t, srv.URL, "vendor/free:free")
+	fam.byID[imgSKU.ID] = imgSKU
+	t.Setenv("OPENROUTER_API_KEY", "k-img-1")
+	forgetKeys()
+	t.Cleanup(forgetKeys)
+	got := ledger(t)
+
+	c := visit(http.MethodPost, "/v1/images/generations")
+	c.serveOpenRouterImages(imagesGenerationsRequest{
+		Model:  imgSKU.ID,
+		Prompt: "a minimalist geometric emblem",
+		N:      1,
+		Size:   "1024x1024",
+	}, 1, &iam.User{Owner: "acme", Name: "alice"}, true, time.Now())
+
+	var resp struct {
+		Created int64               `json:"created"`
+		Data    []map[string]string `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(sent(c)), &resp); err != nil {
+		t.Fatalf("invalid json response: %v body=%s", err, sent(c))
+	}
+	if resp.Created == 0 || len(resp.Data) != 1 || resp.Data[0]["b64_json"] != "iVBORw0KGgo=" {
+		t.Fatalf("unexpected image response: %+v", resp)
+	}
+
+	mu.Lock()
+	if asked["model"] != "recraft/recraft-v2" {
+		t.Errorf("upstream model = %v", asked["model"])
+	}
+	if mods, _ := asked["modalities"].([]any); len(mods) != 1 || mods[0] != "image" {
+		t.Errorf("modalities = %v, want [image]", asked["modalities"])
+	}
+	if ic, _ := asked["image_config"].(map[string]any); ic["aspect_ratio"] != "1:1" {
+		t.Errorf("image_config = %v, want aspect_ratio=1:1", asked["image_config"])
+	}
+	mu.Unlock()
+
+	// $0.04 * 1.113025 = $0.044521 billed; * 1.055 = $0.0422 cost.
+	ev := got()
+	if len(ev) != 1 || ev[0].USD != "0.044521" || ev[0].CostUSD != "0.0422" || ev[0].Model != imgSKU.ID {
+		t.Fatalf("debits = %+v", ev)
 	}
 }

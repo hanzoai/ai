@@ -229,6 +229,33 @@ func (c *ApiController) Rerank() {
 		return
 	}
 
+	// Model families (Enso, OpenRouter): forward to the family service via the
+	// shared family pipe, billed at the discovered price / stated cost.
+	if fam := familyForProviderType(provider.Type); fam != nil {
+		var hold *budgetHold
+		if authUser != nil {
+			ledger := c.billingOrg(authUser)
+			subject := authUser.PayerSubject(ledger)
+			est := int64(1)
+			if zm, ok := fam.lookup(raw.Model); ok {
+				est = max(centsUp(zm.retailNano(tokens{fresh: coarseTokenEstimate(c.Body())})), 1)
+			}
+			var ok2 bool
+			if hold, ok2 = reserveFor(c.Context(), subject, est); !ok2 {
+				c.refuseFunds(ledger, "cost", raw.Model)
+				return
+			}
+			defer hold.settle(0)
+		}
+		refused := c.pipeToFamily(fam, "rerank", "openai", raw.Model, c.Body(), false, 0, orgId, authUser, isPremium, hold, startTime)
+		if refused == nil {
+			return
+		}
+		recordRefusals(c.takeSnapshot(authUser), raw.Model, refused, authUser, isPremium, false, uuid.NewString(), startTime)
+		c.ResponseFailure(exhausted(raw.Model, refused))
+		return
+	}
+
 	// Native rerank provider → proxy the request straight through.
 	if isNativeRerankProvider(provider.Type) {
 		body, rerr := setJSONModel(c.Body(), provider.SubType)
