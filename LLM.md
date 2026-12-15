@@ -1462,7 +1462,7 @@ Enso pricing. Each Enso SKU has one fixed list price, and nothing measured moves
 - **The guard** (`modelFamily.guard`): a SKU is sent only while every arm of its route
   costs us no more than the SKU bills, in every token class, at a long prompt's price
   where an arm charges one, and with the fee of a reseller whose credit buys it. The route
-  is the engine's admin catalog (`GET {ENSO_URL}/v1/admin/catalog` under `ZEN_ADMIN_TOKEN`,
+  is the engine's admin catalog (`GET {ENSO_URL}/v1/admin/catalog` authenticated with a Hanzo IAM `client_credentials` JWT,
   `modelFamily.route`): the first read is waited for, then read again beside the requests
   once a minute (`routeEvery`); a failed read keeps the last; a first read that failed
   answers its failure for 15 s. What cannot be checked is not sent: no price, no route

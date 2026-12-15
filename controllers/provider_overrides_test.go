@@ -50,7 +50,7 @@ func TestPipeToFamily_EnsoForwardsTenantKeyOverridesAndOpenRouterUsesDirectKey(t
 		object.ResetProviderKeyOverrideCache()
 	})
 
-	t.Setenv("ZEN_ADMIN_TOKEN", "test-admin-tok")
+	testIAMTokenServer(t, "hanzo-cloud", "test-iam-secret", testIAMServiceJWT)
 	// 1. Enso (first-party localhost server) receives BOTH X-Hanzo-Override-OpenRouter
 	//    (user override beats org!) and X-Hanzo-Override-Nvidia (org override).
 	var gotEnsoOR, gotEnsoNV string
