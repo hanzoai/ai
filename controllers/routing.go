@@ -27,7 +27,8 @@ package controllers
 //	enso  served by the engine at ENSO_URL (hanzo-inc/engine), through its admin
 //	      routes under /v1/admin.
 //
-// Both admin surfaces take the ZEN_ADMIN_TOKEN key.
+// Enso (/v1/admin/*) authenticates via Hanzo IAM client_credentials JWT; legacy
+// standalone Go zen (/v1/admin/zen/*) still uses ZEN_ADMIN_TOKEN until retired.
 //
 // An edit is proposed (answered with its diff, and with the reason the family's price
 // guard would refuse it, if it would), then applied against the version it was made
@@ -130,13 +131,23 @@ const (
 	engineAdmin = "/v1/admin"
 )
 
-// remoteRouting is a family served at base, through its admin routes under prefix
-// and the ZEN_ADMIN_TOKEN key.
+// remoteRouting is a family served at base, through its admin routes under prefix.
+// Engine families (/v1/admin) present a Hanzo IAM client_credentials JWT; the legacy
+// standalone Go zen service (/v1/admin/zen) uses ZEN_ADMIN_TOKEN.
 func remoteRouting(base, prefix string) *RoutingHost {
 	call := func(ctx context.Context, method, path string, body []byte) ([]byte, error) {
-		token := strings.TrimSpace(object.ResolveKey("ZEN_ADMIN_TOKEN"))
-		if token == "" {
-			return nil, fmt.Errorf("ZEN_ADMIN_TOKEN is not set")
+		var token string
+		if prefix == engineAdmin {
+			var err error
+			token, err = iamServiceToken(ctx)
+			if err != nil {
+				return nil, err
+			}
+		} else {
+			token = strings.TrimSpace(object.ResolveKey("ZEN_ADMIN_TOKEN"))
+			if token == "" {
+				return nil, fmt.Errorf("ZEN_ADMIN_TOKEN is not set")
+			}
 		}
 		ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 		defer cancel()

@@ -565,15 +565,15 @@ func rungsOf(body []byte) (map[string][]rung, error) {
 }
 
 // readRoute reads the family's admin catalog (the engine's GET /v1/admin/catalog,
-// under the admin token ai holds for its families) into each model's rungs.
+// authenticated with a Hanzo IAM client_credentials JWT) into each model's rungs.
 func readRoute(ctx context.Context, f *modelFamily) (map[string][]rung, error) {
 	base := f.baseURL()
 	if base == "" {
 		return nil, fmt.Errorf("%s is not configured", f.name)
 	}
-	token := strings.TrimSpace(object.ResolveKey("ZEN_ADMIN_TOKEN"))
-	if token == "" {
-		return nil, fmt.Errorf("ZEN_ADMIN_TOKEN is not set")
+	token, err := iamServiceToken(ctx)
+	if err != nil {
+		return nil, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, routeWait)
 	defer cancel()

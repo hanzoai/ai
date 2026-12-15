@@ -61,7 +61,8 @@ func ensoServiceAt(t *testing.T) *ensoService {
 	t.Cleanup(e.Close)
 	t.Setenv("ENSO_URL", e.URL)
 	t.Setenv("ENSO_API_KEY", "")
-	t.Setenv("ZEN_ADMIN_TOKEN", zenServiceToken)
+	t.Setenv("ZEN_ADMIN_TOKEN", "")
+	testIAMTokenServer(t, "hanzo-cloud", "test-iam-secret", testIAMServiceJWT)
 	restore(t, ensoFam)
 	unread(t, ensoFam)
 	ensoFam.mu.Lock()
@@ -77,8 +78,8 @@ func ensoServiceAt(t *testing.T) *ensoService {
 func (e *ensoService) serve(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
 	case "/v1/admin/catalog":
-		if r.Header.Get("Authorization") != "Bearer "+zenServiceToken {
-			http.Error(w, `{"error":{"message":"forbidden"}}`, http.StatusForbidden)
+		if r.Header.Get("Authorization") != "Bearer "+testIAMServiceJWT {
+			http.Error(w, `{"error":{"message":"unauthorized"}}`, http.StatusUnauthorized)
 			return
 		}
 		_, _ = io.WriteString(w, e.route)
@@ -414,7 +415,7 @@ func TestTheGuardSendsNothingItCannotCheckOrThatCostsMore(t *testing.T) {
 
 	// A route it cannot read is no route.
 	unread(t, ensoFam)
-	t.Setenv("ZEN_ADMIN_TOKEN", "wrong")
+	t.Setenv("IAM_CLIENT_SECRET", "wrong")
 	if err := ensoFam.guard(context.Background(), "enso-flash"); err == nil || !strings.Contains(err.Error(), "cannot be checked") {
 		t.Errorf("an unreadable route sent: %v", err)
 	}
@@ -441,7 +442,7 @@ func TestTheRouteIsReadUnderTheAdminTokenAndKept(t *testing.T) {
 	if flash[0].long == nil || flash[0].above != 272000 || flash[0].long.out.Cmp(decimal.MustParse("0.75")) != 0 {
 		t.Errorf("enso-flash's first rung = %+v", flash[0])
 	}
-	t.Setenv("ZEN_ADMIN_TOKEN", "wrong")
+	t.Setenv("IAM_CLIENT_SECRET", "wrong")
 	ensoFam.ladder.stale()
 	if _, err := ensoFam.route(context.Background()); err != nil {
 		t.Fatal(err)
@@ -465,7 +466,7 @@ func TestTheRouteIsReadUnderTheAdminTokenAndKept(t *testing.T) {
 	if _, err := ensoFam.route(context.Background()); err == nil {
 		t.Fatal("a refused first read answered a route")
 	}
-	t.Setenv("ZEN_ADMIN_TOKEN", zenServiceToken)
+	t.Setenv("IAM_CLIENT_SECRET", "test-iam-secret")
 	if _, err := ensoFam.route(context.Background()); err == nil {
 		t.Error("a first read that failed was asked again before routeRetry")
 	}

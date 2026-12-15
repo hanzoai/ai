@@ -453,7 +453,7 @@ func TestPipeToFamily_LinkedComputeAndThreadHeadersOnlyGoToFirstParty(t *testing
 		object.SetSecretStore(nil)
 		object.ResetProviderKeyOverrideCache()
 	})
-	t.Setenv("ZEN_ADMIN_TOKEN", "test-admin-tok")
+	testIAMTokenServer(t, "hanzo-cloud", "test-iam-secret", testIAMServiceJWT)
 
 	// 1. First-party Enso receives X-Hanzo-Thread, X-Hanzo-KV-Checkpoint, and KMS linked-compute headers.
 	var gotThread, gotKV, gotURL, gotKey, gotModel string

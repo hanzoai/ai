@@ -215,8 +215,9 @@ func hasLine(diff, op, text string) bool {
 
 // engineFake is the engine's admin surface over servedRoute (hanzo-inc/engine
 // root.rs): GET and PUT /v1/admin/catalog, GET /v1/admin/keys and /v1/admin/free,
-// behind ZEN_ADMIN_TOKEN, and nothing at the Go zen's /v1/admin/zen/*. A catalog
-// carrying "bad" is refused, as the engine refuses one that breaks its law.
+// authenticated via Hanzo IAM client_credentials JWT, and nothing at the Go zen's
+// /v1/admin/zen/*. A catalog carrying "bad" is refused, as the engine refuses one
+// that breaks its law.
 type engineFake struct {
 	mu    sync.Mutex
 	cat   string
@@ -224,8 +225,8 @@ type engineFake struct {
 }
 
 func (e *engineFake) serve(w http.ResponseWriter, r *http.Request) {
-	if r.Header.Get("Authorization") != "Bearer "+zenServiceToken {
-		http.Error(w, `{"error":{"message":"forbidden"}}`, http.StatusForbidden)
+	if r.Header.Get("Authorization") != "Bearer "+testIAMServiceJWT {
+		http.Error(w, `{"error":{"message":"unauthorized"}}`, http.StatusUnauthorized)
 		return
 	}
 	e.mu.Lock()
@@ -257,7 +258,8 @@ func engineAt(t *testing.T) *engineFake {
 	s := httptest.NewServer(http.HandlerFunc(e.serve))
 	t.Cleanup(s.Close)
 	t.Setenv("ENSO_URL", s.URL)
-	t.Setenv("ZEN_ADMIN_TOKEN", zenServiceToken)
+	t.Setenv("ZEN_ADMIN_TOKEN", "")
+	testIAMTokenServer(t, "hanzo-cloud", "test-iam-secret", testIAMServiceJWT)
 	return e
 }
 
