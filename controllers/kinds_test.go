@@ -86,10 +86,10 @@ func billed(t *testing.T, kind string, fast bool, mark func(*ApiController)) (ht
 // the price from cash; a request nothing pays for bills nothing, whichever rung
 // answered. The engine is told the kinds the gate gave.
 func TestBillingFollowsTheKindThatServed(t *testing.T) {
-	paying := func(c *ApiController) { Kinds(c.Ctx, KindsPaying, false, "enso-pro") }
+	paying := func(c *ApiController) { Kinds(c.Ctx, KindsPaying(), false, "enso-pro") }
 
 	told, settled, e := billed(t, kindOurs, false, paying)
-	if told.Get(classesHeader) != KindsPaying || told.Get(fastHeader) != "" {
+	if told.Get(classesHeader) != KindsPaying() || told.Get(fastHeader) != "" {
 		t.Errorf("the engine was told kinds %q fast %q", told.Get(classesHeader), told.Get(fastHeader))
 	}
 	if !e.Plan || e.Cash || !strings.HasPrefix(e.USD, "3.30") || sum(settled) == 0 {
@@ -101,8 +101,8 @@ func TestBillingFollowsTheKindThatServed(t *testing.T) {
 		t.Errorf("premium: plan %v cash %v usd %q settled %v, want the wallet's cash billed 3.3 and the plan nothing", e.Plan, e.Cash, e.USD, settled)
 	}
 
-	told, settled, e = billed(t, kindPremium, true, func(c *ApiController) { Kinds(c.Ctx, KindsFast, true, "enso-pro") })
-	if told.Get(classesHeader) != KindsFast || told.Get(fastHeader) != "1" {
+	told, settled, e = billed(t, kindPremium, true, func(c *ApiController) { Kinds(c.Ctx, KindsFast(), true, "enso-pro") })
+	if told.Get(classesHeader) != KindsFast() || told.Get(fastHeader) != "1" {
 		t.Errorf("fast: the engine was told kinds %q fast %q", told.Get(classesHeader), told.Get(fastHeader))
 	}
 	if e.Plan || !e.Cash || !strings.HasPrefix(e.USD, "9.90") || sum(settled) != 0 {
@@ -113,13 +113,13 @@ func TestBillingFollowsTheKindThatServed(t *testing.T) {
 		Seat(c.Ctx, nil, "acme", "ann", "enso-pro")
 		Free(c.Ctx, "enso-auto")
 	})
-	if told.Get(classesHeader) != KindsFree || !strings.HasPrefix(e.USD, "0") {
+	if told.Get(classesHeader) != KindsFree() || !strings.HasPrefix(e.USD, "0") {
 		t.Errorf("a request nothing pays for, served on our credits: kinds %q billed %q", told.Get(classesHeader), e.USD)
 	}
 
 	told, _, _ = billed(t, kindFree, false, func(*ApiController) {})
-	if told.Get(classesHeader) != KindsFree {
-		t.Errorf("an unmarked request told the engine %q, want %q", told.Get(classesHeader), KindsFree)
+	if told.Get(classesHeader) != KindsFree() {
+		t.Errorf("an unmarked request told the engine %q, want %q", told.Get(classesHeader), KindsFree())
 	}
 }
 
@@ -130,7 +130,7 @@ func TestBillingFollowsTheKindThatServed(t *testing.T) {
 // cheaper one's multiple.
 func TestFastBillsTheTierThatAnswered(t *testing.T) {
 	for _, named := range []string{"enso-auto", "enso-ultra"} {
-		_, _, e := billed(t, kindPremium, true, func(c *ApiController) { Kinds(c.Ctx, KindsFast, true, named) })
+		_, _, e := billed(t, kindPremium, true, func(c *ApiController) { Kinds(c.Ctx, KindsFast(), true, named) })
 		if !e.Cash || !strings.HasPrefix(e.USD, "9.90") {
 			t.Errorf("named %s, answered by enso-pro: cash %v usd %q, want enso-pro's 3x, 9.9", named, e.Cash, e.USD)
 		}

@@ -316,11 +316,11 @@ func BalanceGateFilter(c *zip.Ctx) error {
 		fast := cash && controllers.WantsFast(c) && controllers.FastMultiple(model) > 1
 		switch {
 		case fast:
-			controllers.Kinds(c, controllers.KindsFast, true, asked)
+			controllers.Kinds(c, controllers.KindsFast(), true, asked)
 		case cash:
-			controllers.Kinds(c, controllers.KindsPaying, false, asked)
+			controllers.Kinds(c, controllers.KindsPaying(), false, asked)
 		default:
-			controllers.Kinds(c, controllers.KindsPlan, false, asked)
+			controllers.Kinds(c, controllers.KindsPlan(), false, asked)
 		}
 	}
 	if routed && tier != "" {

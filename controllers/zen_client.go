@@ -2072,7 +2072,7 @@ func (c *ApiController) pipeToFamily(fam *modelFamily, apiPath, dialect, model s
 	}
 
 	// lane is whether the caller is on the free lane: the route they named costs
-	// nothing, or the gate marked the request free (free, ours). Read before any
+	// nothing, or the gate marked the request free (ours, free, at no charge). Read before any
 	// route stands in, since a stand-in rewrites sku.
 	lane := freeLane(fam, sku) || kindsOn(ctx).free
 

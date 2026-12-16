@@ -90,7 +90,7 @@ func TestAnEnsoTierIsServedOnTheRungsItsPayerPays(t *testing.T) {
 	if p.status() != http.StatusOK {
 		t.Fatalf("a funded caller: %d (%s)", p.status(), p.said())
 	}
-	says("a funded caller", p, controllers.KindsPaying, false, "")
+	says("a funded caller", p, controllers.KindsPaying(), false, "")
 	if p.replied(controllers.RoutedModelHeader) != "vendor/priced" {
 		t.Errorf("X-Routed-Model %q", p.replied(controllers.RoutedModelHeader))
 	}
@@ -99,7 +99,7 @@ func TestAnEnsoTierIsServedOnTheRungsItsPayerPays(t *testing.T) {
 	if p.status() != http.StatusOK {
 		t.Fatalf("an empty wallet: %d (%s)", p.status(), p.said())
 	}
-	says("an empty wallet", p, controllers.KindsFree, true, object.CodeInsufficientBalance)
+	says("an empty wallet", p, controllers.KindsFree(), true, object.CodeInsufficientBalance)
 
 	// Plans installed: the policy and the paid lane decide. The first ask prices the
 	// tier; one asked again unpriced is the no-cost lane's.
@@ -123,15 +123,15 @@ func TestAnEnsoTierIsServedOnTheRungsItsPayerPays(t *testing.T) {
 		asked, giveth int
 		reason        string
 	}{
-		{"a paid plan, no cash beside it", 0, answer{grant: g("max-20x", object.PaysPlan)}, free, http.StatusOK, controllers.KindsPlan, false, 1, 0, ""},
-		{"a paid plan with cash beside it", 500, answer{grant: g("max-20x", object.PaysPlan)}, free, http.StatusOK, controllers.KindsPaying, false, 1, 0, ""},
-		{"a paid plan past its usage, its wallet paying", 500, answer{grant: g("dev", object.PaysPrepaid)}, free, http.StatusOK, controllers.KindsPaying, false, 1, 0, ""},
-		{"a paid plan past its usage, its wallet empty", 0, answer{grant: g("dev", object.PaysPrepaid)}, free, http.StatusOK, controllers.KindsFree, true, 2, 1, object.CodeInsufficientBalance},
-		{"a paid plan paying with granted credit", 500, answer{grant: g("dev", object.PaysCredits)}, free, http.StatusOK, controllers.KindsFree, true, 2, 1, object.CodePaidPlan},
-		{"a funded wallet with no plan", 500, answer{grant: g("", object.PaysPrepaid)}, answer{}, http.StatusOK, controllers.KindsPaying, false, 1, 0, ""},
-		{"an empty wallet with no plan", 0, answer{grant: g("", object.PaysPrepaid)}, answer{}, http.StatusOK, controllers.KindsFree, true, 2, 1, object.CodeInsufficientBalance},
-		{"a free user, nothing to pay", 0, answer{hit: &object.LimitHit{Code: object.CodePaidPlan, Message: "a paid plan or prepaid balance is required"}}, answer{}, http.StatusOK, controllers.KindsFree, true, 2, 0, object.CodePaidPlan},
-		{"a free user on the free plan with a cap", 0, answer{grant: g("free", object.PaysFree)}, answer{}, http.StatusOK, controllers.KindsFree, true, 2, 1, object.CodePaidPlan},
+		{"a paid plan, no cash beside it", 0, answer{grant: g("max-20x", object.PaysPlan)}, free, http.StatusOK, controllers.KindsPlan(), false, 1, 0, ""},
+		{"a paid plan with cash beside it", 500, answer{grant: g("max-20x", object.PaysPlan)}, free, http.StatusOK, controllers.KindsPaying(), false, 1, 0, ""},
+		{"a paid plan past its usage, its wallet paying", 500, answer{grant: g("dev", object.PaysPrepaid)}, free, http.StatusOK, controllers.KindsPaying(), false, 1, 0, ""},
+		{"a paid plan past its usage, its wallet empty", 0, answer{grant: g("dev", object.PaysPrepaid)}, free, http.StatusOK, controllers.KindsFree(), true, 2, 1, object.CodeInsufficientBalance},
+		{"a paid plan paying with granted credit", 500, answer{grant: g("dev", object.PaysCredits)}, free, http.StatusOK, controllers.KindsFree(), true, 2, 1, object.CodePaidPlan},
+		{"a funded wallet with no plan", 500, answer{grant: g("", object.PaysPrepaid)}, answer{}, http.StatusOK, controllers.KindsPaying(), false, 1, 0, ""},
+		{"an empty wallet with no plan", 0, answer{grant: g("", object.PaysPrepaid)}, answer{}, http.StatusOK, controllers.KindsFree(), true, 2, 1, object.CodeInsufficientBalance},
+		{"a free user, nothing to pay", 0, answer{hit: &object.LimitHit{Code: object.CodePaidPlan, Message: "a paid plan or prepaid balance is required"}}, answer{}, http.StatusOK, controllers.KindsFree(), true, 2, 0, object.CodePaidPlan},
+		{"a free user on the free plan with a cap", 0, answer{grant: g("free", object.PaysFree)}, answer{}, http.StatusOK, controllers.KindsFree(), true, 2, 1, object.CodePaidPlan},
 		{"a paid plan past its windows", 500, answer{hit: overWindows}, answer{hit: overWindows}, http.StatusTooManyRequests, "", false, 2, 0, ""},
 	} {
 		bg.ledger.SetBalance("acme", tc.balance)
@@ -181,7 +181,7 @@ func TestAnEnsoTierIsServedOnTheRungsItsPayerPays(t *testing.T) {
 	if p.status() != http.StatusOK || asks != 0 {
 		t.Errorf("a program's call: status %d, policy asked %d (%s)", p.status(), asks, p.said())
 	}
-	says("a program's call", p, controllers.KindsPaying, false, "")
+	says("a program's call", p, controllers.KindsPaying(), false, "")
 
 	// A tier named outright is the same tier: nothing paying, its no-cost rungs.
 	object.SetLimits(func(_ stdcontext.Context, q object.LimitAsk) (*object.LimitGrant, *object.LimitHit, error) {
@@ -195,7 +195,7 @@ func TestAnEnsoTierIsServedOnTheRungsItsPayerPays(t *testing.T) {
 	if p.status() != http.StatusOK {
 		t.Fatalf("the tier named outright, nothing paying: %d (%s)", p.status(), p.said())
 	}
-	says("the tier named outright", p, controllers.KindsFree, true, object.CodePaidPlan)
+	says("the tier named outright", p, controllers.KindsFree(), true, object.CodePaidPlan)
 
 	// The platform's switch off: the no-cost rungs, asked unpriced, and nothing said
 	// as limited mode, since no one's payment was refused.
@@ -209,13 +209,13 @@ func TestAnEnsoTierIsServedOnTheRungsItsPayerPays(t *testing.T) {
 	if len(asked) != 1 || asked[0] {
 		t.Errorf("the switch off: asked %v, want one unpriced ask", asked)
 	}
-	says("the switch off", p, controllers.KindsFree, true, "")
+	says("the switch off", p, controllers.KindsFree(), true, "")
 	controllers.FreeOnly = func() bool { return false }
 
 	// A caller the gate cannot name is never marked onto the paid rungs.
 	object.SetLimits(nil)
 	p = ask(http.MethodPost, "/v1/chat/completions").body([]byte(sent)).through(BalanceGateFilter)
-	if order, _, _ := controllers.Order(p.left()); order != controllers.KindsFree {
+	if order, _, _ := controllers.Order(p.left()); order != controllers.KindsFree() {
 		t.Errorf("an anonymous request was marked %q", order)
 	}
 }
@@ -240,11 +240,11 @@ func TestFastModeIsServedOnlyWhereCashPaysIt(t *testing.T) {
 		order   string
 		fast    bool
 	}{
-		{"fast in the body, cash beside the plan", 500, `{"model":"enso-auto","fast":true,"messages":[]}`, "", "enso-ultra", controllers.KindsFast, true},
-		{"X-Fast, cash beside the plan", 500, `{"model":"enso-auto","messages":[]}`, "1", "enso-ultra", controllers.KindsFast, true},
-		{"fast with no cash", 0, `{"model":"enso-auto","fast":true,"messages":[]}`, "", "enso-ultra", controllers.KindsPlan, false},
-		{"no fast asked", 500, `{"model":"enso-auto","messages":[]}`, "", "enso-ultra", controllers.KindsPaying, false},
-		{"fast on a tier with no fast mode", 500, `{"model":"enso-auto","fast":true,"messages":[]}`, "", "vendor/priced", controllers.KindsPaying, false},
+		{"fast in the body, cash beside the plan", 500, `{"model":"enso-auto","fast":true,"messages":[]}`, "", "enso-ultra", controllers.KindsFast(), true},
+		{"X-Fast, cash beside the plan", 500, `{"model":"enso-auto","messages":[]}`, "1", "enso-ultra", controllers.KindsFast(), true},
+		{"fast with no cash", 0, `{"model":"enso-auto","fast":true,"messages":[]}`, "", "enso-ultra", controllers.KindsPlan(), false},
+		{"no fast asked", 500, `{"model":"enso-auto","messages":[]}`, "", "enso-ultra", controllers.KindsPaying(), false},
+		{"fast on a tier with no fast mode", 500, `{"model":"enso-auto","fast":true,"messages":[]}`, "", "vendor/priced", controllers.KindsPaying(), false},
 	} {
 		routeDepth = func(_ stdcontext.Context, model string, _ []byte, _, _, _ string) (string, func(string) *controllers.Routing, bool) {
 			if model != "enso-auto" {
