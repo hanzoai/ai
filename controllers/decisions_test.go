@@ -48,7 +48,7 @@ const decisionAnswer = `{"id":"dec_1","model":"kai","provider":"Hanzo","answers"
 const decisionBody = `{"model":"kai","state":{"message":"Payment failed twice"},"questions":{"is_bug":{"type":"noul","instructions":"Is this a bug?"}}}`
 
 // decisionsServed is every model /v1/decisions serves, as its 400 names them.
-const decisionsServed = "kai, typesafe/jev-1.13, zenlm/zen6, zenlm/zen6-flash, ~typesafe/jev-latest"
+const decisionsServed = "kai, kai-2, typesafe/jev-1.13, zenlm/zen6, zenlm/zen6-flash, ~typesafe/jev-latest"
 
 var decisionsSeq atomic.Int64
 
@@ -375,7 +375,7 @@ func TestDecisionPriceIsTheTableRow(t *testing.T) {
 // The shipped catalog and the static table say one price each: Kai $0.021 and Jev
 // its list $0.042 per million input tokens, output free.
 func TestDecisionPricesAgree(t *testing.T) {
-	want := map[string]float64{"kai": 0.021, "typesafe/jev-1.13": 0.042, "~typesafe/jev-latest": 0.042}
+	want := map[string]float64{"kai": 0.021, "kai-2": 0.021, "typesafe/jev-1.13": 0.042, "~typesafe/jev-latest": 0.042}
 	for model, in := range want {
 		if p := modelPricing[model]; p.InputPerMillion != in || p.OutputPerMillion != 0 {
 			t.Errorf("static %s = %+v, want $%v/M in, free out", model, p, in)
@@ -642,7 +642,7 @@ func TestZapDecisions(t *testing.T) {
 // Jev ids callable and unlisted, and the static fallback agrees. A Zen id lists as
 // the decision service's, priced on both legs.
 func TestDecisionsCatalog(t *testing.T) {
-	want := []string{"kai", "typesafe/jev-1.13", "zenlm/zen6", "zenlm/zen6-flash", "~typesafe/jev-latest"}
+	want := []string{"kai", "kai-2", "typesafe/jev-1.13", "zenlm/zen6", "zenlm/zen6-flash", "~typesafe/jev-latest"}
 	if got := strings.Join(decisionModels(), ", "); got != decisionsServed {
 		t.Fatalf("decisionModels = %s, want what a 400 names: %s", got, decisionsServed)
 	}
@@ -747,10 +747,10 @@ func TestDecisionRouteReadsTheStaticTableWithNoConfig(t *testing.T) {
 		t.Fatal("a config is still loaded")
 	}
 	ids := decisionModels()
-	if len(ids) != 5 {
+	if len(ids) != 6 {
 		t.Fatalf("static decision models = %v", ids)
 	}
-	for _, id := range append(ids, " ZenLM/Zen6 ", "KAI") {
+	for _, id := range append(ids, " ZenLM/Zen6 ", "KAI", "KAI-2") {
 		if !decisionRoute(id) {
 			t.Errorf("%q is a route to the decision service; decisionRoute says not", id)
 		}

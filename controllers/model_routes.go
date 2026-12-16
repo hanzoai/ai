@@ -176,6 +176,7 @@ var modelRoutes = map[string]modelRoute{
 	// Released: kai when api.hanzo.ai first served it (cloud f80ce7a0a, ai v1.833.242),
 	// the Jev ids when OpenRouter listed them (its `created`).
 	"kai":                  {providerName: object.KaiName, upstreamModel: "kai", ownedBy: "hanzo", outputs: []string{"decision"}, created: 1790550362, description: "Hanzo's decision model, which answers typed questions at /v1/decisions rather than a chat turn."},
+	"kai-2":                {providerName: object.KaiName, upstreamModel: "kai", ownedBy: "hanzo", outputs: []string{"decision"}, created: 1797379200, description: "Kai 2.0 (UltraBERT + confidence-gated Zen7 causal backbone), answering typed questions at /v1/decisions rather than a chat turn."},
 	"typesafe/jev-1.13":    {providerName: object.KaiName, upstreamModel: "typesafe/jev-1.13", ownedBy: "typesafe", outputs: []string{"decision"}, hidden: true, created: 1789689684},
 	"~typesafe/jev-latest": {providerName: object.KaiName, upstreamModel: "~typesafe/jev-latest", ownedBy: "typesafe", outputs: []string{"decision"}, hidden: true, created: 1789689685},
 	// Zen answers a decision through the same service, by a chat completion from

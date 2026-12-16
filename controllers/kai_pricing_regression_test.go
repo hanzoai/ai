@@ -51,8 +51,15 @@ models:
     upstream: kai
     owned_by: hanzo
     outputs: [decision]
-    name: Kai 1.7
+    name: Kai 2.0
     description: Hanzo's decision model, which answers typed questions at /v1/decisions rather than a chat turn.
+  "kai-2":
+    provider: kai
+    upstream: kai
+    owned_by: hanzo
+    outputs: [decision]
+    name: Kai 2.0
+    description: Kai 2.0 (UltraBERT + confidence-gated Zen7 causal backbone), answering typed questions at /v1/decisions rather than a chat turn.
   "typesafe/jev-1.13":
     provider: kai
     upstream: typesafe/jev-1.13
@@ -73,6 +80,7 @@ models:
 
 	want := map[string]float64{
 		"kai":                  0.021,
+		"kai-2":                0.021,
 		"hanzo/kai":            0.021,
 		"typesafe/jev-1.13":    0.042,
 		"~typesafe/jev-latest": 0.042,

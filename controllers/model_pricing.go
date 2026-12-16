@@ -281,6 +281,7 @@ var modelPricing = map[string]modelPrice{
 	// through OpenRouter under its vendor ids — is billed at that list price on the
 	// input tokens its answer reports. Output is free for both.
 	"kai":                  {InputPerMillion: 0.021},
+	"kai-2":                {InputPerMillion: 0.021},
 	"typesafe/jev-1.13":    {InputPerMillion: 0.042},
 	"~typesafe/jev-latest": {InputPerMillion: 0.042},
 	// Zen answering a decision is a chat completion the decision service buys from

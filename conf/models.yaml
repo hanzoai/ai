@@ -385,6 +385,14 @@ models:
     pricing: {input: 0.021, output: 0.00}
     released: 2026-09-27T23:06:02Z
     description: Hanzo's decision model, which answers typed questions at /v1/decisions rather than a chat turn.
+  kai-2:
+    provider: kai
+    upstream: kai
+    owned_by: hanzo
+    outputs: [decision]
+    pricing: {input: 0.021, output: 0.00}
+    released: 2026-12-16T00:00:00Z
+    description: Kai 2.0 (UltraBERT + confidence-gated Zen7 causal backbone), answering typed questions at /v1/decisions rather than a chat turn.
   typesafe/jev-1.13:
     provider: kai
     upstream: typesafe/jev-1.13
