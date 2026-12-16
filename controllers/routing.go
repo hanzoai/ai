@@ -465,7 +465,7 @@ func zapRoutingHandler(ctx context.Context, method, path, query, auth string, bo
 		if note == "" {
 			note = "rollback to version " + strconv.FormatInt(old.Id, 10)
 		}
-		v, status, err := RoutingApply(ctx, e.Family, json.RawMessage(old.Catalog), e.Base, actor, note)
+		v, status, err := RoutingApply(ctx, e.Family, rollbackOrder(e.Family, old.Catalog), e.Base, actor, note)
 		if err != nil {
 			return zapError(status, err.Error())
 		}
@@ -523,6 +523,10 @@ func RoutingRead(ctx context.Context, family string) RoutingView {
 		if live, err := canonicalJSON(snap); err == nil {
 			v.Drift = object.CatalogSum(live) != v.Version.Sum
 			v.Redeployed = v.Drift && deployment(live) != v.Version.Boot
+			// A replica serving another order than the newest version's has drifted too.
+			if orderedFamilies[family] && !slices.Equal(TierOrder(), orderOf(v.Version.Catalog)) {
+				v.Drift = true
+			}
 		}
 	}
 	return v
@@ -596,6 +600,17 @@ var routingMu sync.Mutex
 // RoutingApply applies catalog to family and records it, refusing an edit made from
 // any version but the newest and a catalog the family's price guard would refuse.
 func RoutingApply(ctx context.Context, family string, catalog json.RawMessage, base int64, actor, note string) (*object.RoutingVersion, int, error) {
+	v, status, err := applyRouting(ctx, family, catalog, base, actor, note)
+	if err == nil {
+		// Announced once the lock is released: a bus that stalls holds this request, never
+		// convergence or the next apply.
+		object.PublishRouting(ctx, object.RoutingChanged{Family: family, Version: v.Id})
+	}
+	return v, status, err
+}
+
+// applyRouting is RoutingApply's one step under routingMu.
+func applyRouting(ctx context.Context, family string, catalog json.RawMessage, base int64, actor, note string) (*object.RoutingVersion, int, error) {
 	routingMu.Lock()
 	defer routingMu.Unlock()
 	h, err := routingHost(family)
@@ -650,7 +665,10 @@ func RoutingApply(ctx context.Context, family string, catalog json.RawMessage, b
 	}
 	// What the family serves after the edit is the version: its own reading of the
 	// catalog, with every derived field it fills in.
-	applied := string(served)
+	applied, err := canonicalJSON(served)
+	if err != nil {
+		return nil, http.StatusBadRequest, err
+	}
 	if after, err := h.Snapshot(ctx); err == nil {
 		if c, err := canonicalJSON(after); err == nil {
 			applied = c
@@ -666,7 +684,6 @@ func RoutingApply(ctx context.Context, family string, catalog json.RawMessage, b
 	}
 	adoptOrder(family, v)
 	log.Info("routing: %s applied version %d by %s: %s", family, v.Id, actor, note)
-	object.PublishRouting(ctx, object.RoutingChanged{Family: family, Version: v.Id})
 	return v, http.StatusOK, nil
 }
 
@@ -765,7 +782,11 @@ func converge(ctx context.Context, family string) {
 	routingMu.Lock()
 	defer routingMu.Unlock()
 	latest, err := object.LatestRoutingVersion(family)
-	if err != nil || latest == nil {
+	if err != nil {
+		log.Warn("routing: %s: the newest version cannot be read, so it is not served: %v", family, err)
+		return
+	}
+	if latest == nil {
 		return
 	}
 	adoptOrder(family, latest)

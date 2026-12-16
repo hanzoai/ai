@@ -77,15 +77,20 @@ func TierOrder() []string {
 	return slices.Clone(DefaultOrder)
 }
 
-// SetTierOrder puts order in force (nil restores DefaultOrder). The caller has
-// validated it (validOrder).
-func SetTierOrder(order []string) {
+// setTierOrder puts order in force (nil restores DefaultOrder). An order that does not
+// name each kind once is refused and the one in force stays: no caller can hand a payer a
+// kind it may not use by way of a malformed order.
+func setTierOrder(order []string) error {
 	if len(order) == 0 {
 		tierOrder.Store(nil)
-		return
+		return nil
+	}
+	if err := validOrder(order); err != nil {
+		return err
 	}
 	o := slices.Clone(order)
 	tierOrder.Store(&o)
+	return nil
 }
 
 // validOrder is why order is not a tier order: it must name each kind once.

@@ -111,8 +111,25 @@ func currentOrder(family string) []string {
 // the engine orders by kinds.
 func adoptOrder(family string, newest *object.RoutingVersion) {
 	if orderedFamilies[family] && newest != nil {
-		SetTierOrder(orderOf(newest.Catalog))
+		_ = setTierOrder(orderOf(newest.Catalog)) // orderOf answers a valid order or the default
 	}
+}
+
+// rollbackOrder is an older version's catalog as it is applied again: a version made
+// before the order was data names none, and applying it again serves the default order,
+// as serving it then did.
+func rollbackOrder(family, catalog string) json.RawMessage {
+	if !orderedFamilies[family] {
+		return json.RawMessage(catalog)
+	}
+	var doc map[string]json.RawMessage
+	if json.Unmarshal([]byte(catalog), &doc) != nil {
+		return json.RawMessage(catalog)
+	}
+	if _, named := doc[orderKey]; named {
+		return json.RawMessage(catalog)
+	}
+	return withOrder([]byte(catalog), DefaultOrder)
 }
 
 // withCurrentOrder is a family's canonical catalog as the page edits it: the order in

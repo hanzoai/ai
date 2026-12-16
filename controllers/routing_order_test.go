@@ -11,20 +11,23 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"hanzo.ai/ai/object"
 )
 
 func withTierOrder(t *testing.T, order ...string) {
 	t.Helper()
-	SetTierOrder(order)
-	t.Cleanup(func() { SetTierOrder(nil) })
+	if err := setTierOrder(order); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = setTierOrder(nil) })
 }
 
 // Our own credits (NVIDIA) are asked first, then the free lane, then every prepaid
 // provider; premium needs cash, and fast mode alone asks it first.
 func TestTheDefaultTierOrderAsksOurCreditsThenTheFreeLaneThenPrepaid(t *testing.T) {
-	SetTierOrder(nil)
+	_ = setTierOrder(nil)
 	for name, c := range map[string][2]string{
 		"a payer with cash":        {KindsPaying(), "ours,free,premium"},
 		"a plan with no cash":      {KindsPlan(), "ours,free"},
@@ -115,8 +118,8 @@ func ensoRouting(t *testing.T) *fakeEngine {
 	srv := f.serve(t)
 	t.Setenv("ENSO_URL", srv.URL)
 	testIAMTokenServer(t, "hanzo-cloud", "test-secret", testIAMServiceJWT)
-	SetTierOrder(nil)
-	t.Cleanup(func() { SetTierOrder(nil); object.SetRoutingPublisher(nil) })
+	_ = setTierOrder(nil)
+	t.Cleanup(func() { _ = setTierOrder(nil); object.SetRoutingPublisher(nil) })
 	return f
 }
 
@@ -192,7 +195,7 @@ func TestTheTierOrderIsEditedInTheEnsoCatalog(t *testing.T) {
 
 	// Another replica still holds the order it booted with. It serves the newest version's
 	// on the event, and hearing it twice changes nothing.
-	SetTierOrder(nil)
+	_ = setTierOrder(nil)
 	ConvergeRouting(ctx, "enso")
 	if !slices.Equal(TierOrder(), want) {
 		t.Fatalf("a replica hearing the event serves %v", TierOrder())
@@ -240,5 +243,81 @@ func TestAnOrderThatIsNotAPermutationOfTheKindsIsRefused(t *testing.T) {
 	t.Cleanup(func() { Zen = nil })
 	if _, st, err := RoutingApply(ctx, "zen", withOrder([]byte(zen.cat), DefaultOrder), 0, "admin/a", "order"); err == nil || st != http.StatusBadRequest {
 		t.Fatalf("zen took an order: %d %v", st, err)
+	}
+}
+
+// No caller can put a malformed order in force: it is refused and the one standing stays.
+func TestAMalformedOrderIsNeverPutInForce(t *testing.T) {
+	withTierOrder(t, "free", "ours", "premium")
+	for _, o := range [][]string{{"ours", "ours", "free"}, {"ours"}, {"ours", "free", "cheap"}, {"premium", "premium", "premium"}} {
+		if err := setTierOrder(o); err == nil {
+			t.Fatalf("order %v was put in force", o)
+		}
+	}
+	if !slices.Equal(TierOrder(), []string{"free", "ours", "premium"}) {
+		t.Fatalf("a refused order changed the one in force: %v", TierOrder())
+	}
+	for _, k := range []string{KindsPlan(), KindsFree()} {
+		if strings.Contains(k, "premium") {
+			t.Fatalf("a payer with no cash is asked premium: %q", k)
+		}
+	}
+}
+
+// The version is announced after the lock is released: a publisher that asks for the
+// family to be served again, as a replica hearing the event does, is not held behind the
+// apply that announced it.
+func TestAVersionIsAnnouncedAfterTheLockIsReleased(t *testing.T) {
+	ensoRouting(t)
+	ctx := context.Background()
+	done := make(chan struct{})
+	object.SetRoutingPublisher(func(ctx context.Context, c object.RoutingChanged) {
+		ConvergeRouting(ctx, c.Family)
+		close(done)
+	})
+	go func() {
+		if _, st, err := RoutingApply(ctx, "enso", withOrder([]byte(ensoFile), []string{"free", "ours", "premium"}), 0, "admin/a", "order"); err != nil || st != http.StatusOK {
+			t.Errorf("apply %d %v", st, err)
+		}
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the announcement ran under the apply's lock")
+	}
+}
+
+// A version made before the order was data names none; applying it again serves the
+// default order, as serving it then did, not whichever order is standing.
+func TestRollingBackAVersionThatNamesNoOrderServesTheDefault(t *testing.T) {
+	ensoRouting(t)
+	ctx := context.Background()
+	old, err := object.AddRoutingVersion(&object.RoutingVersion{Family: "enso", Catalog: mustCanonical(t, ensoFile), Actor: "admin/a", Note: "before the order was data"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	moved, st, err := RoutingApply(ctx, "enso", withOrder([]byte(ensoFile), []string{"free", "premium", "ours"}), old.Id, "admin/a", "reorder")
+	if err != nil || st != http.StatusOK || !slices.Equal(TierOrder(), []string{"free", "premium", "ours"}) {
+		t.Fatalf("apply %d %v, order %v", st, err, TierOrder())
+	}
+	back, st, err := RoutingApply(ctx, "enso", rollbackOrder("enso", old.Catalog), moved.Id, "admin/a", "rollback")
+	if err != nil || st != http.StatusOK || !slices.Equal(TierOrder(), DefaultOrder) || !slices.Equal(orderOf(back.Catalog), DefaultOrder) {
+		t.Fatalf("rollback %d %v, order %v", st, err, TierOrder())
+	}
+}
+
+// A replica serving another order than the newest version's has drifted, and the page says so.
+func TestAReplicaServingAnotherOrderHasDrifted(t *testing.T) {
+	ensoRouting(t)
+	ctx := context.Background()
+	if _, st, err := RoutingApply(ctx, "enso", withOrder([]byte(ensoFile), []string{"free", "ours", "premium"}), 0, "admin/a", "order"); err != nil || st != http.StatusOK {
+		t.Fatalf("apply %d %v", st, err)
+	}
+	if v := RoutingRead(ctx, "enso"); v.Drift {
+		t.Fatal("a replica serving the newest version's order drifted")
+	}
+	_ = setTierOrder(nil)
+	if v := RoutingRead(ctx, "enso"); !v.Drift {
+		t.Fatal("a replica that missed the event does not say it has drifted")
 	}
 }
