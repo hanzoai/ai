@@ -25,17 +25,20 @@ package controllers
 //	         plan, Unlimited included
 //	free     the no-cost pool: billed nothing
 //
-// The balance gate decides the order from who pays and the engine walks it
-// (X-Hanzo-Classes): a paying caller ours, premium, free, premium only while its
-// wallet holds cash, since nothing else pays for it; a caller nothing pays for free,
-// ours, at no charge. FAST MODE puts premium first and bills its multiple of the
-// price (ensoFast) from prepaid cash. A request the gate did not mark is served free,
-// ours: no unmarked request reaches a prepaid rung.
+// The balance gate decides which kinds a request may use from who pays, and the engine
+// walks them in the tier order (X-Hanzo-Classes, below): a paying caller every kind,
+// premium only while its wallet holds cash, since nothing else pays for it; a caller
+// nothing pays for ours and free, at no charge. FAST MODE puts premium first and bills
+// its multiple of the price (ensoFast) from prepaid cash. A request the gate did not
+// mark is served ours, free: no unmarked request reaches a prepaid rung.
 
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"slices"
 	"strings"
+	"sync/atomic"
 
 	"hanzo.ai/ai/object"
 	"zap-proto.io/zip"
@@ -51,17 +54,70 @@ const (
 	fastHeader = "X-Hanzo-Fast"
 )
 
-// The orders the gate gives a request.
-const (
-	// KindsPaying: a payer whose plan or prepaid cash pays, its wallet holding cash.
-	KindsPaying = "ours,premium,free"
-	// KindsPlan: a paid plan with no cash beside it: nothing pays a premium rung.
-	KindsPlan = "ours,free"
-	// KindsFree: a payer nothing pays for.
-	KindsFree = "free,ours"
-	// KindsFast: fast mode, which prepaid cash pays for.
-	KindsFast = "premium,ours,free"
-)
+// The tier order is catalog data: the order the kinds are asked in. A SuperAdmin edits
+// it at /v1/ai/router/catalog as the enso catalog's `order`, every replica holds the
+// newest version's (routing_order.go), and DefaultOrder is in force until one is applied:
+// ours (NVIDIA on our own credits, and the curated free endpoints as the catalog writes
+// them), then free (the live free lane), then premium (every other prepaid provider).
+//
+// A request is asked the kinds its payer may use, in that order: premium needs cash, and
+// fast mode asks it first. The order is the default. A rung that cannot take the
+// request's modality or window, one that cooled, a payer's own keys and the placement an
+// org chose all act on a rung before the order does.
+var DefaultOrder = []string{kindOurs, kindFree, kindPremium}
+
+// tierOrder is the order in force; nil is DefaultOrder.
+var tierOrder atomic.Pointer[[]string]
+
+// TierOrder is the order the kinds are asked in.
+func TierOrder() []string {
+	if o := tierOrder.Load(); o != nil {
+		return slices.Clone(*o)
+	}
+	return slices.Clone(DefaultOrder)
+}
+
+// SetTierOrder puts order in force (nil restores DefaultOrder). The caller has
+// validated it (validOrder).
+func SetTierOrder(order []string) {
+	if len(order) == 0 {
+		tierOrder.Store(nil)
+		return
+	}
+	o := slices.Clone(order)
+	tierOrder.Store(&o)
+}
+
+// validOrder is why order is not a tier order: it must name each kind once.
+func validOrder(order []string) error {
+	if len(order) != len(DefaultOrder) {
+		return fmt.Errorf("order must name each of %s once, in the order they are asked", strings.Join(DefaultOrder, ", "))
+	}
+	for _, k := range DefaultOrder {
+		if !slices.Contains(order, k) {
+			return fmt.Errorf("order lacks %q: it must name each of %s once", k, strings.Join(DefaultOrder, ", "))
+		}
+	}
+	return nil
+}
+
+// KindsPaying is the order for a payer whose plan or prepaid cash pays, its wallet
+// holding cash: every kind, in tier order.
+func KindsPaying() string { return strings.Join(TierOrder(), ",") }
+
+// KindsPlan is the order for a paid plan with no cash beside it: nothing pays a premium
+// rung, so every other kind, in tier order.
+func KindsPlan() string {
+	return strings.Join(slices.DeleteFunc(TierOrder(), func(k string) bool { return k == kindPremium }), ",")
+}
+
+// KindsFree is the order for a payer nothing pays for: the kinds of a plan with no cash,
+// served at no charge.
+func KindsFree() string { return KindsPlan() }
+
+// KindsFast is the order for fast mode, which prepaid cash pays for: premium first, then
+// the rest in tier order.
+func KindsFast() string { return kindPremium + "," + KindsPlan() }
 
 // Kind words as the engine says them.
 const (
@@ -91,7 +147,7 @@ func Kinds(c *zip.Ctx, order string, fast bool, named string) {
 // Free marks a request nothing pays for: served free, ours, billed nothing. A request
 // no grant covers is covered by a free grant, so no wallet is asked for it.
 func Free(c *zip.Ctx, named string) {
-	setKinds(c, kinds{order: KindsFree, free: true, named: named})
+	setKinds(c, kinds{order: KindsFree(), free: true, named: named})
 	if grantOf(c) == nil {
 		Cover(c, &object.LimitGrant{Pays: object.PaysFree, Class: object.ClassFree, Settle: func(int64) {}})
 	}
@@ -119,7 +175,7 @@ func kindsOn(ctx context.Context) kinds {
 			return l
 		}
 	}
-	return kinds{order: KindsFree}
+	return kinds{order: KindsFree()}
 }
 
 // WantsFast reports whether a request asked for fast mode: X-Fast, or `fast` in its

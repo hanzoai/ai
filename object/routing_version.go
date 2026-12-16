@@ -31,7 +31,7 @@ type RoutingVersion struct {
 	Id      int64  `db:"pk" json:"id"`
 	Family  string `json:"family"`  // "zen" | "enso"
 	Catalog string `json:"catalog"` // the family's admin catalog, JSON
-	Sum     string `json:"sum"`     // sha256 of Catalog, hex
+	Sum     string `json:"sum"`     // sha256 of what the family serves of Catalog (less its order), hex
 	Base    int64  `json:"base"`    // the version this one was made from; 0 for the first
 	Actor   string `json:"actor"`   // owner/name of the SuperAdmin who applied it
 	Note    string `json:"note"`
@@ -56,7 +56,9 @@ func AddRoutingVersion(v *RoutingVersion) (*RoutingVersion, error) {
 		return nil, fmt.Errorf("routing: no store")
 	}
 	v.Id = 0
-	v.Sum = CatalogSum(v.Catalog)
+	if v.Sum == "" {
+		v.Sum = CatalogSum(v.Catalog)
+	}
 	v.CreatedTime = util.GetCurrentTime()
 	if err := adapter.db.Model(v).Insert(); err != nil {
 		return nil, err

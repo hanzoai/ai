@@ -142,7 +142,7 @@ func TestTheFreePlanInAnAppIsAnsweredByTheFreeModel(t *testing.T) {
 	if len(asked) != 2 || asked[1].Model != "enso-flash" || asked[1].Priced {
 		t.Errorf("the router's start was not asked of the policy, unpriced: %+v", asked)
 	}
-	if order, _, free := controllers.Order(p.left()); order != controllers.KindsFree || !free {
+	if order, _, free := controllers.Order(p.left()); order != controllers.KindsFree() || !free {
 		t.Errorf("limited mode marked %q free %v, want the no-cost rungs at no charge", order, free)
 	}
 

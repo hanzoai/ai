@@ -227,6 +227,7 @@ func bare(catalog string) string {
 			}
 		}
 	}
+	delete(c, orderKey)
 	if ps, ok := c["providers"].(map[string]any); ok {
 		for _, p := range ps {
 			drop(p, derived.provider)
@@ -493,10 +494,14 @@ func RoutingRead(ctx context.Context, family string) RoutingView {
 		v.Error = err.Error()
 		return v
 	}
-	if snap, err := h.Snapshot(ctx); err != nil {
+	var snap []byte
+	if snap, err = h.Snapshot(ctx); err != nil {
 		v.Error = err.Error()
 	} else {
 		v.Catalog = snap
+		if orderedFamilies[family] {
+			v.Catalog = withOrder(snap, currentOrder(family))
+		}
 	}
 	if h.Stats != nil {
 		if s, err := h.Stats(ctx); err == nil {
@@ -514,8 +519,8 @@ func RoutingRead(ctx context.Context, family string) RoutingView {
 			v.Versions = append(v.Versions, &short)
 		}
 	}
-	if v.Version != nil && len(v.Catalog) > 0 {
-		if live, err := canonicalJSON(v.Catalog); err == nil {
+	if v.Version != nil && len(snap) > 0 {
+		if live, err := canonicalJSON(snap); err == nil {
 			v.Drift = object.CatalogSum(live) != v.Version.Sum
 			v.Redeployed = v.Drift && deployment(live) != v.Version.Boot
 		}
@@ -536,6 +541,10 @@ func RoutingPropose(ctx context.Context, family string, catalog json.RawMessage)
 	if err != nil {
 		return p, err
 	}
+	served, order, err := splitOrder(family, []byte(next))
+	if err != nil {
+		return p, err
+	}
 	snap, err := h.Snapshot(ctx)
 	if err != nil {
 		return p, err
@@ -547,10 +556,10 @@ func RoutingPropose(ctx context.Context, family string, catalog json.RawMessage)
 	if latest, _ := object.LatestRoutingVersion(family); latest != nil {
 		p.Base = latest.Id
 	}
-	if p.Refused, err = guardRefuses(family, []byte(next)); err != nil {
+	if p.Refused, err = guardRefuses(family, served); err != nil {
 		return p, err
 	}
-	p.Diff = lineDiff(live, next)
+	p.Diff = lineDiff(withCurrentOrder(family, live), edited(family, served, order))
 	return p, nil
 }
 
@@ -597,6 +606,10 @@ func RoutingApply(ctx context.Context, family string, catalog json.RawMessage, b
 	if err != nil {
 		return nil, http.StatusBadRequest, err
 	}
+	served, order, err := splitOrder(family, []byte(next))
+	if err != nil {
+		return nil, http.StatusBadRequest, err
+	}
 	var latestID int64
 	latest, _ := object.LatestRoutingVersion(family)
 	if latest != nil {
@@ -605,7 +618,7 @@ func RoutingApply(ctx context.Context, family string, catalog json.RawMessage, b
 	if base != latestID {
 		return nil, http.StatusConflict, fmt.Errorf("%s changed since this edit was made (version %d is newest, the edit was made from %d); reload and edit again", family, latestID, base)
 	}
-	if why, err := guardRefuses(family, []byte(next)); err != nil {
+	if why, err := guardRefuses(family, served); err != nil {
 		return nil, http.StatusBadRequest, err
 	} else if why != "" {
 		return nil, http.StatusBadRequest, fmt.Errorf("%s would not be served: %s", family, why)
@@ -627,28 +640,31 @@ func RoutingApply(ctx context.Context, family string, catalog json.RawMessage, b
 			// not yet served it again: an edit made from what serves now would drop
 			// the newest version's own edits. Once convergence has failed to serve
 			// it on this deployment, an edit is the way forward and is let through.
-			return nil, http.StatusConflict, fmt.Errorf("%s restarted and serves its deployment, not version %d yet; it is applied again within a minute: reload and edit again", family, latestID)
+			return nil, http.StatusConflict, fmt.Errorf("%s restarted and serves its deployment, not version %d yet; it serves it again when this replica hears the version applied: reload and edit again", family, latestID)
 		}
 	}
-	if err := h.Apply(ctx, []byte(next)); err != nil {
+	if err := h.Apply(ctx, served); err != nil {
 		// The family refused it: the catalog breaks its law (a price, a provider, a
 		// fallback). Nothing was applied and nothing is recorded.
 		return nil, http.StatusBadRequest, fmt.Errorf("%s refused the catalog: %v", family, err)
 	}
 	// What the family serves after the edit is the version: its own reading of the
 	// catalog, with every derived field it fills in.
-	applied := next
+	applied := string(served)
 	if after, err := h.Snapshot(ctx); err == nil {
 		if c, err := canonicalJSON(after); err == nil {
 			applied = c
 		}
 	}
+	recorded := edited(family, []byte(applied), order)
 	v, err := object.AddRoutingVersion(&object.RoutingVersion{
-		Family: family, Catalog: applied, Base: base, Actor: actor, Note: note, Diff: lineDiff(live, applied), Boot: boot,
+		Family: family, Catalog: recorded, Sum: object.CatalogSum(applied), Base: base, Actor: actor, Note: note,
+		Diff: lineDiff(withCurrentOrder(family, live), recorded), Boot: boot,
 	})
 	if err != nil {
 		return nil, http.StatusInternalServerError, fmt.Errorf("%s applied the catalog, and its version was not recorded: %v", family, err)
 	}
+	adoptOrder(family, v)
 	log.Info("routing: %s applied version %d by %s: %s", family, v.Id, actor, note)
 	object.PublishRouting(ctx, object.RoutingChanged{Family: family, Version: v.Id})
 	return v, http.StatusOK, nil
@@ -752,6 +768,7 @@ func converge(ctx context.Context, family string) {
 	if err != nil || latest == nil {
 		return
 	}
+	adoptOrder(family, latest)
 	h, err := routingHost(family)
 	if err != nil {
 		return

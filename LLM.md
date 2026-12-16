@@ -1556,11 +1556,25 @@ and enso-ultra, and nothing is named or labelled free. `enso`, `enso-auto` and
   user turn ≤ 4,000 chars, turns, tools, tokens, media, task) and counts at 0.9 within
   600 ms. The deepest wins; `routing.by` says which (effort, default, router, kai). Each
   decision is a RoutingEvent (`RequestedModel` the router id, `Source` enso-<by>).
-- **Every Enso tier is served to every caller; who pays orders its rungs** (`kinds.go`,
-  `X-Hanzo-Classes` to the engine): paying `ours,premium,free` (premium only while the
-  wallet holds cash; a plan with none `ours,free`), nothing paying `free,ours` at no
-  charge (`Free`, a covering free grant), fast `premium,ours,free` plus `X-Hanzo-Fast`.
-  An unmarked request is `free,ours`. A refusal for want of payment serves the tier on its
+- **Every Enso tier is served to every caller; who pays picks its kinds, the tier order
+  sorts them** (`kinds.go`, `routing_order.go`, `X-Hanzo-Classes` to the engine). The
+  order is catalog data: `order` in the enso catalog a SuperAdmin edits at
+  `/v1/ai/router/catalog` (admin.hanzo.ai's Model routing, Tier order card), `ours` (NVIDIA,
+  then the curated free endpoints as the catalog writes them), `free` (the live free lane),
+  `premium` (every other prepaid provider), `ours,free,premium` until a version says
+  otherwise. Paying: all three (premium only while the wallet holds cash; a plan with none
+  `ours,free`), nothing paying `ours,free` at no charge (`Free`, a covering free grant),
+  fast `premium` first, then the rest, plus `X-Hanzo-Fast`. An unmarked request is
+  `ours,free`. The order is split off before the family takes the catalog (the engine never
+  sees it), recorded in the version (its sum is the catalog's less the order), put in force
+  at boot and on each `object.RoutingChanged` (`ConvergeRouting`; no clock), and an edit
+  that names none keeps it. A permutation of the three kinds is the only valid order; zen
+  has none (its chain is its rungs as written) and refuses a catalog that names one. It is
+  the default: a rung that cannot take the request's modality or window, one that cooled,
+  a payer's own keys and an org's placement act before it. Tests:
+  `TestTheDefaultTierOrderAsksOurCreditsThenTheFreeLaneThenPrepaid`,
+  `TestTheTierOrderIsEditedInTheEnsoCatalog`, `TestAnOrderThatIsNotAPermutationOfTheKindsIsRefused`,
+  `TestOnlyANamedClaudeModelIsTheMakersModel`. A refusal for want of payment serves the tier on its
   no-cost rungs in limited mode (`fallBack` naming the tier), never another model;
   `prepaid_required` (fast with no money of the payer's own) is refused.
 - **Billing follows the rung** (`recordFamilyUsage`): the engine's `X-Hanzo-Class` says
