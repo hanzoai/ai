@@ -46,7 +46,6 @@ require (
 	github.com/hanzoai/dashscopego v0.6.0
 	github.com/hanzoai/go-cosyvoice v1.0.0
 	github.com/hanzoai/go-openai v1.41.0
-	github.com/hanzoai/go-openrouter v1.0.0
 	github.com/hanzoai/pdf v1.2.0
 	github.com/hanzoai/search-go v0.36.0
 	github.com/hanzoai/thinking v0.1.1

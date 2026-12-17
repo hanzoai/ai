@@ -189,7 +189,7 @@ var upstreams = map[Upstream]func(Spec) (ModelProvider, error){
 		return NewGrokModelProvider(s.Model, s.Secret, s.Temperature, s.TopP)
 	},
 	OpenRouter: func(s Spec) (ModelProvider, error) {
-		return NewOpenRouterModelProvider(s.Model, s.Secret, s.Temperature, s.TopP)
+		return NewLocalModelProvider(string(s.Upstream), s.Model, s.Secret, s.Temperature, s.TopP, s.Frequency, s.Presence, openRouterURL, "openai", s.InputPrice, s.OutputPrice, s.Currency)
 	},
 	BaiduCloud: func(s Spec) (ModelProvider, error) {
 		return NewBaiduCloudModelProvider(s.Model, s.Secret, s.Temperature, s.TopP)
