@@ -26,7 +26,7 @@ import (
 
 	"hanzo.ai/ai/i18n"
 	"hanzo.ai/ai/util"
-	"github.com/luxfi/crypto"
+	"github.com/luxfi/geth/crypto"
 	ethereum "github.com/luxfi/geth"
 	"github.com/luxfi/geth/accounts/abi"
 	"github.com/luxfi/geth/accounts/abi/bind"
