@@ -160,3 +160,48 @@ func TestEgressTLSConfigEnforcesPQCurves(t *testing.T) {
 	}
 	_ = tls.MLKEM1024
 }
+
+func TestAuthorizeIdempotentPathUnderEgressEnforce(t *testing.T) {
+	t.Cleanup(func() { ResetEgressFromEnv() })
+	t.Setenv("HANZO_EGRESS_URL", "https://egress.internal:9654")
+	t.Setenv("HANZO_EGRESS_ENFORCE", "true")
+	t.Setenv("EGRESS_TOKEN", "test-egress-jwt")
+	t.Setenv("EGRESS_CLIENT_ID", "")
+	t.Setenv("EGRESS_CLIENT_SECRET", "")
+	t.Setenv("IAM_CLIENT_ID", "")
+	t.Setenv("IAM_CLIENT_SECRET", "")
+	ResetEgressFromEnv()
+
+	if !EgressEnforced() {
+		t.Fatal("EgressEnforced() = false, want true")
+	}
+
+	req, err := http.NewRequest(http.MethodPost, "https://openrouter.ai/api/v1/chat/completions", nil)
+	if err != nil {
+		t.Fatalf("new req: %v", err)
+	}
+	p := &object.Provider{Name: "openrouter", Type: "OpenRouter", ClientSecret: "sk-should-be-stripped"}
+	Authorize(req, p)
+	// Second Authorize (e.g. family_keys sendKeyed after zen_client) must preserve X-Egress-Path.
+	Authorize(req, p)
+
+	if got := req.Header.Get(HeaderEgressPath); got != "/api/v1/chat/completions" {
+		t.Fatalf("%s = %q, want /api/v1/chat/completions", HeaderEgressPath, got)
+	}
+	if got := req.Header.Get("Authorization"); got != "Bearer test-egress-jwt" {
+		t.Fatalf("Authorization = %q, want Bearer test-egress-jwt", got)
+	}
+}
+
+func TestEgressTransportIdempotent(t *testing.T) {
+	rt := EgressTransport(nil)
+	if !IsEgressTransport(rt) {
+		t.Fatal("IsEgressTransport(EgressTransport(nil)) = false, want true")
+	}
+	if EgressTransport(rt) != rt {
+		t.Fatal("EgressTransport should not double-wrap")
+	}
+	if IsEgressTransport(http.DefaultTransport) {
+		t.Fatal("IsEgressTransport(http.DefaultTransport) = true, want false")
+	}
+}

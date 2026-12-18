@@ -948,7 +948,10 @@ const engineModel = "default"
 // property of a constant here rather than of a catalogue an operator does not own.
 const spareTries = 3
 
-var zenDiscoveryClient = &http.Client{Timeout: listWait, Transport: reaching(&http.Transport{Proxy: http.ProxyFromEnvironment})}
+var zenDiscoveryClient = &http.Client{
+	Timeout:   listWait,
+	Transport: upstream.EgressTransport(reaching(&http.Transport{Proxy: http.ProxyFromEnvironment})),
+}
 
 // reaching is t with the plugin and Pure-PQ ZAP schemes registered on it:
 // plugin://<name> is answered in-process (package plugin), zap:// and zaps://

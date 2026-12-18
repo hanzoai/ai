@@ -115,6 +115,13 @@ func EgressEnabled() bool {
 	return defaultEgress.enabled()
 }
 
+// EgressEnforced reports whether HANZO_EGRESS_ENFORCE is enabled.
+func EgressEnforced() bool {
+	defaultEgress.mu.Lock()
+	defer defaultEgress.mu.Unlock()
+	return defaultEgress.enforce
+}
+
 // EgressURL returns the configured egress relay base URL, or "" when disabled.
 func EgressURL() string {
 	defaultEgress.mu.Lock()
@@ -172,7 +179,16 @@ func EgressTransport(base http.RoundTripper) http.RoundTripper {
 	if base == nil {
 		base = http.DefaultTransport
 	}
+	if _, ok := base.(*egressRoundTripper); ok {
+		return base
+	}
 	return &egressRoundTripper{base: base}
+}
+
+// IsEgressTransport reports whether rt is wrapped with EgressTransport.
+func IsEgressTransport(rt http.RoundTripper) bool {
+	_, ok := rt.(*egressRoundTripper)
+	return ok
 }
 
 type egressRoundTripper struct {
@@ -241,9 +257,12 @@ func (c *egressClient) rewrite(req *http.Request, providerType, label string) {
 		return
 	}
 
-	origPath := req.URL.RequestURI()
-	if !strings.HasPrefix(origPath, "/") {
-		origPath = "/" + origPath
+	origPath := req.Header.Get(HeaderEgressPath)
+	if origPath == "" {
+		origPath = req.URL.RequestURI()
+		if !strings.HasPrefix(origPath, "/") {
+			origPath = "/" + origPath
+		}
 	}
 
 	target := *base

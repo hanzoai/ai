@@ -278,8 +278,7 @@ func zapProxyJSON(ctx context.Context, provider *object.Provider, apiPath string
 	req.Header.Set("Content-Type", "application/json")
 	upstream.Authorize(req, provider)
 
-	client := &http.Client{Timeout: 120 * time.Second}
-	resp, err := client.Do(req)
+	resp, err := embeddingsClient.Do(req)
 	if err != nil {
 		if authUser != nil {
 			errRec := &usageRecord{
