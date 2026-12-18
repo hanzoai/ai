@@ -68,6 +68,7 @@ type egressClient struct {
 	audience string
 	enforce  bool
 	static   string
+	labels   map[string][]string
 
 	token   string
 	expires time.Time
@@ -86,6 +87,7 @@ func newEgressClientFromEnv() *egressClient {
 		audience: firstEnv("EGRESS_AUDIENCE", "HANZO_EGRESS_AUDIENCE"),
 		enforce:  envBool("HANZO_EGRESS_ENFORCE", "EGRESS_ENFORCE"),
 		static:   firstEnv("EGRESS_TOKEN"),
+		labels:   parseEgressLabelsFromEnv(),
 		http:     &http.Client{Timeout: 10 * time.Second},
 		now:      time.Now,
 	}
@@ -130,6 +132,99 @@ func EgressURL() string {
 		return ""
 	}
 	return defaultEgress.relayURL.String()
+}
+
+// EgressLabels returns the configured hanzo-egress credential labels for
+// providerType from EGRESS_LABELS_<PROVIDER> (e.g. default,key-2,...), or nil
+// when unset.
+func EgressLabels(providerType string) []string {
+	prov := normalizeEgressProvider(providerType)
+	defaultEgress.mu.Lock()
+	labels := defaultEgress.labels[prov]
+	defaultEgress.mu.Unlock()
+	if len(labels) == 0 {
+		return nil
+	}
+	out := make([]string, len(labels))
+	copy(out, labels)
+	return out
+}
+
+func normalizeEgressProvider(providerType string) string {
+	p := strings.ToLower(strings.TrimSpace(providerType))
+	if p == "claude" {
+		return "anthropic"
+	}
+	return p
+}
+
+func parseEgressLabelsFromEnv() map[string][]string {
+	out := map[string][]string{}
+	for prov := range egressProviders {
+		norm := normalizeEgressProvider(prov)
+		if _, seen := out[norm]; seen {
+			continue
+		}
+		raw := strings.TrimSpace(os.Getenv("EGRESS_LABELS_" + strings.ToUpper(norm)))
+		if raw == "" {
+			continue
+		}
+		var list []string
+		for _, part := range strings.Split(raw, ",") {
+			l := strings.TrimSpace(part)
+			if safeLabel(l) {
+				list = append(list, l)
+			}
+		}
+		if len(list) > 0 {
+			out[norm] = list
+		}
+	}
+	return out
+}
+
+func (c *egressClient) resolveLabel(providerType, label string) string {
+	prov := normalizeEgressProvider(providerType)
+	raw := strings.TrimSpace(label)
+
+	c.mu.Lock()
+	configured := c.labels[prov]
+	c.mu.Unlock()
+
+	if len(configured) > 0 {
+		for _, cand := range configured {
+			if raw == cand {
+				return cand
+			}
+		}
+		norm := canonicalSlotLabel(prov, raw)
+		for _, cand := range configured {
+			if norm == cand {
+				return cand
+			}
+		}
+		return configured[0]
+	}
+
+	if raw == "" || strings.EqualFold(raw, prov) || strings.EqualFold(raw, strings.TrimSpace(providerType)) {
+		return "default"
+	}
+	return raw
+}
+
+func canonicalSlotLabel(prov, raw string) string {
+	if raw == "" || strings.EqualFold(raw, prov) {
+		return "default"
+	}
+	upper := strings.ToUpper(raw)
+	prefix := strings.ToUpper(prov) + "_API_KEY"
+	if upper == prefix {
+		return "default"
+	}
+	if rest, ok := strings.CutPrefix(upper, prefix+"_"); ok && rest != "" {
+		return "key-" + strings.ToLower(rest)
+	}
+	return raw
 }
 
 // EgressTLSConfig returns a PQ TLS 1.3 client configuration (MLKEM1024 first,
@@ -273,8 +368,9 @@ func (c *egressClient) rewrite(req *http.Request, providerType, label string) {
 	req.Header.Del("Authorization")
 	req.Header.Set(HeaderEgressProvider, strings.TrimSpace(providerType))
 	req.Header.Set(HeaderEgressPath, origPath)
-	if safeLabel(label) {
-		req.Header.Set(HeaderEgressLabel, label)
+	resolved := c.resolveLabel(providerType, label)
+	if safeLabel(resolved) {
+		req.Header.Set(HeaderEgressLabel, resolved)
 	} else {
 		req.Header.Del(HeaderEgressLabel)
 	}

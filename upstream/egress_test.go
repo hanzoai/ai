@@ -205,3 +205,38 @@ func TestEgressTransportIdempotent(t *testing.T) {
 		t.Fatal("IsEgressTransport(http.DefaultTransport) = true, want false")
 	}
 }
+
+func TestEgressLabelResolutionAndEnvLabels(t *testing.T) {
+	t.Cleanup(func() { ResetEgressFromEnv() })
+	t.Setenv("HANZO_EGRESS_URL", "http://hanzo-egress.hanzo.svc.cluster.local:8080")
+	t.Setenv("HANZO_EGRESS_ENFORCE", "true")
+	t.Setenv("EGRESS_TOKEN", "jwt-test")
+	t.Setenv("EGRESS_CLIENT_ID", "")
+	t.Setenv("EGRESS_CLIENT_SECRET", "")
+	t.Setenv("IAM_CLIENT_ID", "")
+	t.Setenv("IAM_CLIENT_SECRET", "")
+	t.Setenv("EGRESS_LABELS_OPENROUTER", "default,key-2,key-3")
+	ResetEgressFromEnv()
+
+	labels := EgressLabels("OpenRouter")
+	if len(labels) != 3 || labels[0] != "default" || labels[1] != "key-2" || labels[2] != "key-3" {
+		t.Fatalf("EgressLabels(OpenRouter) = %v, want [default key-2 key-3]", labels)
+	}
+
+	for _, tc := range []struct {
+		provName string
+		want     string
+	}{
+		{"openrouter", "default"},
+		{"OPENROUTER_API_KEY", "default"},
+		{"OPENROUTER_API_KEY_2", "key-2"},
+		{"key-3", "key-3"},
+		{"unknown-name", "default"},
+	} {
+		req, _ := http.NewRequest(http.MethodPost, "https://openrouter.ai/api/v1/chat/completions", nil)
+		Authorize(req, &object.Provider{Type: "OpenRouter", Name: tc.provName})
+		if got := req.Header.Get(HeaderEgressLabel); got != tc.want {
+			t.Errorf("provider.Name=%q -> X-Egress-Label=%q, want %q", tc.provName, got, tc.want)
+		}
+	}
+}

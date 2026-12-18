@@ -238,7 +238,7 @@ func spends(key string, free bool) bool {
 // A key whose balance cannot be read files nothing: an unread account neither
 // loses its place nor gains one.
 func (f *modelFamily) readCredits(p *object.Provider, keys []string) {
-	if f.credits == nil || p == nil || strings.TrimSpace(p.ProviderUrl) == "" {
+	if f.credits == nil || p == nil || strings.TrimSpace(p.ProviderUrl) == "" || upstream.EgressEnforced() {
 		return
 	}
 	var wg sync.WaitGroup
@@ -305,7 +305,19 @@ func (f *modelFamily) keys() []string {
 	if len(f.keyNames) == 0 {
 		return nil
 	}
-	return object.FamilyKeys(f.name, f.keyNames, f.keyList)
+	if upstream.EgressEnforced() {
+		if labels := upstream.EgressLabels(f.typ); len(labels) > 0 {
+			return labels
+		}
+		return []string{"default"}
+	}
+	keys := object.FamilyKeys(f.name, f.keyNames, f.keyList)
+	if len(keys) == 0 && upstream.EgressEnabled() {
+		if labels := upstream.EgressLabels(f.typ); len(labels) > 0 {
+			return labels
+		}
+	}
+	return keys
 }
 
 // ring is every credential a family with a ring spends: its named keys, or the
@@ -446,7 +458,12 @@ func sendKeyed(r *http.Request, p *object.Provider, names []string, list string,
 			rr.Body = b
 		}
 		pk := *p
-		pk.ClientSecret = k
+		if upstream.EgressEnforced() || (pk.ClientSecret == "" && upstream.EgressEnabled() && len(upstream.EgressLabels(pk.Type)) > 0) {
+			pk.Name = k
+			pk.ClientSecret = ""
+		} else {
+			pk.ClientSecret = k
+		}
 		upstream.Authorize(rr, &pk)
 
 		resp, err := do(rr)
