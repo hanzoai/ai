@@ -105,6 +105,8 @@ func getLocalClientFromUrl(authToken string, url string) *openai.Client {
 
 	if hc := proxy.Local(url); hc != nil {
 		config.HTTPClient = hc
+	} else if proxy.ProxyHttpClient != nil {
+		config.HTTPClient = proxy.ProxyHttpClient
 	}
 
 	c := openai.NewClientWithConfig(config)
@@ -116,8 +118,8 @@ func (p *LocalModelProvider) GetPricing() string {
 }
 
 func (p *LocalModelProvider) CalculatePrice(modelResult *ModelResult, lang string) error {
-	// Use provider-configured pricing for custom models and DigitalOcean
-	if p.subType == "custom-model" || p.typ == "DigitalOcean" || p.inputPricePerThousandTokens > 0 {
+	// Use provider-configured pricing for custom models, DigitalOcean, and NVIDIA NIM
+	if p.subType == "custom-model" || p.typ == "DigitalOcean" || p.typ == "Nvidia" || p.inputPricePerThousandTokens > 0 {
 		inputPrice := getPrice(modelResult.PromptTokenCount, p.inputPricePerThousandTokens)
 		outputPrice := getPrice(modelResult.ResponseTokenCount, p.outputPricePerThousandTokens)
 		modelResult.TotalPrice = AddPrices(inputPrice, outputPrice)

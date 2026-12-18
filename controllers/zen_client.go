@@ -1403,10 +1403,10 @@ var commitWait = zenPipeHeader
 // zenPipeClient forwards inference to a family. No client-level timeout: that would
 // count the body, which is the part that is long on purpose.
 var zenPipeClient = &http.Client{
-	Transport: reaching(&http.Transport{
+	Transport: upstream.EgressTransport(reaching(&http.Transport{
 		Proxy:                 http.ProxyFromEnvironment,
 		ResponseHeaderTimeout: zenPipeHeader,
-	}),
+	})),
 }
 
 var (

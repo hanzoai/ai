@@ -1,0 +1,378 @@
+// Copyright 2026 Hanzo AI Inc. All Rights Reserved.
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//      http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package upstream
+
+import (
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"strings"
+	"sync"
+	"time"
+)
+
+// Egress relay headers agreed with hanzoai/egress POST /v1/relay.
+const (
+	HeaderEgressProvider = "X-Egress-Provider"
+	HeaderEgressLabel    = "X-Egress-Label"
+	HeaderEgressPath     = "X-Egress-Path"
+
+	defaultEgressIAM      = "https://hanzo.id"
+	defaultEgressAudience = "hanzo-egress"
+	egressTokenMargin     = 60 * time.Second
+)
+
+// egressProviders is the closed set of third-party upstream provider types that
+// hanzoai/egress holds custody for. Local, Ollama, Zen, Enso, and Hanzo
+// first-party endpoints stay direct.
+var egressProviders = map[string]bool{
+	"openai":       true,
+	"openrouter":   true,
+	"anthropic":    true,
+	"claude":       true,
+	"nvidia":       true,
+	"fireworks":    true,
+	"digitalocean": true,
+	"grok":         true,
+	"gemini":       true,
+	"deepseek":     true,
+	"moonshot":     true,
+	"cohere":       true,
+	"jina":         true,
+}
+
+type egressClient struct {
+	mu       sync.Mutex
+	relayURL *url.URL
+	iamURL   string
+	appID    string
+	appKey   string
+	audience string
+	enforce  bool
+	static   string
+
+	token   string
+	expires time.Time
+	http    *http.Client
+	now     func() time.Time
+}
+
+var defaultEgress = newEgressClientFromEnv()
+
+func newEgressClientFromEnv() *egressClient {
+	raw := firstEnv("HANZO_EGRESS_URL", "EGRESS_URL")
+	c := &egressClient{
+		iamURL:   strings.TrimRight(firstEnv("EGRESS_IAM_URL", "HANZO_IAM_URL", "IAM_ENDPOINT"), "/"),
+		appID:    firstEnv("EGRESS_CLIENT_ID", "IAM_CLIENT_ID"),
+		appKey:   firstEnv("EGRESS_CLIENT_SECRET", "IAM_CLIENT_SECRET"),
+		audience: firstEnv("EGRESS_AUDIENCE", "HANZO_EGRESS_AUDIENCE"),
+		enforce:  envBool("HANZO_EGRESS_ENFORCE", "EGRESS_ENFORCE"),
+		static:   firstEnv("EGRESS_TOKEN"),
+		http:     &http.Client{Timeout: 10 * time.Second},
+		now:      time.Now,
+	}
+	if c.iamURL == "" {
+		c.iamURL = defaultEgressIAM
+	}
+	if c.audience == "" {
+		c.audience = defaultEgressAudience
+	}
+	if raw != "" {
+		if u, err := parseRelayURL(raw); err == nil {
+			c.relayURL = u
+		}
+	}
+	return c
+}
+
+// ResetEgressFromEnv reloads the process-wide egress relay settings from the
+// environment. Intended for tests and dynamic re-initialization.
+func ResetEgressFromEnv() {
+	defaultEgress = newEgressClientFromEnv()
+}
+
+// EgressEnabled reports whether outbound third-party AI calls are configured to
+// route through hanzoai/egress.
+func EgressEnabled() bool {
+	return defaultEgress.enabled()
+}
+
+// EgressURL returns the configured egress relay base URL, or "" when disabled.
+func EgressURL() string {
+	defaultEgress.mu.Lock()
+	defer defaultEgress.mu.Unlock()
+	if defaultEgress.relayURL == nil {
+		return ""
+	}
+	return defaultEgress.relayURL.String()
+}
+
+// EgressTLSConfig returns a PQ TLS 1.3 client configuration (MLKEM1024 first,
+// X25519MLKEM768 fallback; zero P-256/classical curves) for dialing egress
+// when EGRESS_TLS_CA (and optionally EGRESS_TLS_CERT / EGRESS_TLS_KEY for mTLS)
+// are configured. Returns (nil, nil) when no EGRESS_TLS_* env vars are set.
+func EgressTLSConfig() (*tls.Config, error) {
+	caFile := firstEnv("EGRESS_TLS_CA", "HANZO_ZAP_TLS_CA")
+	certFile := firstEnv("EGRESS_TLS_CERT", "HANZO_ZAP_TLS_CERT")
+	keyFile := firstEnv("EGRESS_TLS_KEY", "HANZO_ZAP_TLS_KEY")
+	if caFile == "" && certFile == "" && keyFile == "" {
+		return nil, nil
+	}
+	if (certFile == "") != (keyFile == "") {
+		return nil, fmt.Errorf("upstream: EGRESS_TLS_CERT and EGRESS_TLS_KEY must both be set")
+	}
+	cfg := &tls.Config{
+		MinVersion:       tls.VersionTLS13,
+		MaxVersion:       tls.VersionTLS13,
+		CurvePreferences: []tls.CurveID{tls.MLKEM1024, tls.X25519MLKEM768},
+	}
+	if caFile != "" {
+		pemBytes, err := os.ReadFile(caFile)
+		if err != nil {
+			return nil, fmt.Errorf("upstream: read EGRESS_TLS_CA: %w", err)
+		}
+		pool := x509.NewCertPool()
+		if !pool.AppendCertsFromPEM(pemBytes) {
+			return nil, fmt.Errorf("upstream: parse EGRESS_TLS_CA: no certificates found")
+		}
+		cfg.RootCAs = pool
+	}
+	if certFile != "" {
+		pair, err := tls.LoadX509KeyPair(certFile, keyFile)
+		if err != nil {
+			return nil, fmt.Errorf("upstream: load EGRESS_TLS client keypair: %w", err)
+		}
+		cfg.Certificates = []tls.Certificate{pair}
+	}
+	return cfg, nil
+}
+
+// EgressTransport wraps base so requests routed to the configured egress relay
+// use the PQ TLS 1.3 transport when EGRESS_TLS_* are set, while all other
+// requests continue using base unchanged.
+func EgressTransport(base http.RoundTripper) http.RoundTripper {
+	if base == nil {
+		base = http.DefaultTransport
+	}
+	return &egressRoundTripper{base: base}
+}
+
+type egressRoundTripper struct {
+	base http.RoundTripper
+	once sync.Once
+	pq   http.RoundTripper
+}
+
+func (e *egressRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req != nil && req.Header.Get(HeaderEgressProvider) != "" {
+		e.once.Do(func() {
+			if tlsCfg, err := EgressTLSConfig(); err == nil && tlsCfg != nil {
+				if bt, ok := e.base.(*http.Transport); ok {
+					tr := bt.Clone()
+					tr.TLSClientConfig = tlsCfg
+					e.pq = tr
+				} else {
+					tr := http.DefaultTransport.(*http.Transport).Clone()
+					tr.TLSClientConfig = tlsCfg
+					e.pq = tr
+				}
+			}
+		})
+		if e.pq != nil {
+			return e.pq.RoundTrip(req)
+		}
+	}
+	return e.base.RoundTrip(req)
+}
+
+func (c *egressClient) enabled() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.relayURL != nil
+}
+
+// active reports whether a request for providerType should be routed through
+// egress. When egress is configured, calls with no local key (the target
+// zero-plaintext-key state) or with EGRESS_ENFORCE=true route through egress
+// for all custody-backed third-party providers.
+func (c *egressClient) active(providerType string, emptySecret bool) bool {
+	c.mu.Lock()
+	relay := c.relayURL
+	enforce := c.enforce
+	c.mu.Unlock()
+	if relay == nil {
+		return false
+	}
+	if !egressProviders[strings.ToLower(strings.TrimSpace(providerType))] {
+		return false
+	}
+	return emptySecret || enforce
+}
+
+// rewrite retargets req in-place to <egress>/v1/relay, preserving the original
+// request path and query in X-Egress-Path, stripping any vendor auth headers,
+// and stamping a fresh Hanzo IAM JWT in Authorization.
+func (c *egressClient) rewrite(req *http.Request, providerType, label string) {
+	if req == nil || req.URL == nil {
+		return
+	}
+	c.mu.Lock()
+	base := c.relayURL
+	c.mu.Unlock()
+	if base == nil {
+		return
+	}
+
+	origPath := req.URL.RequestURI()
+	if !strings.HasPrefix(origPath, "/") {
+		origPath = "/" + origPath
+	}
+
+	target := *base
+	req.URL = &target
+	req.Host = target.Host
+
+	req.Header.Del("x-api-key")
+	req.Header.Del("Authorization")
+	req.Header.Set(HeaderEgressProvider, strings.TrimSpace(providerType))
+	req.Header.Set(HeaderEgressPath, origPath)
+	if safeLabel(label) {
+		req.Header.Set(HeaderEgressLabel, label)
+	} else {
+		req.Header.Del(HeaderEgressLabel)
+	}
+
+	if tok, err := c.bearer(req.Context()); err == nil && tok != "" {
+		req.Header.Set("Authorization", "Bearer "+tok)
+	}
+}
+
+// bearer returns a cached Hanzo IAM access token scoped to c.audience via
+// RFC 8707 client_credentials, refreshing before expiry.
+func (c *egressClient) bearer(ctx context.Context) (string, error) {
+	c.mu.Lock()
+	if c.token != "" && c.now().Add(egressTokenMargin).Before(c.expires) {
+		tok := c.token
+		c.mu.Unlock()
+		return tok, nil
+	}
+	iamURL, appID, appKey, aud, staticTok, hc := c.iamURL, c.appID, c.appKey, c.audience, c.static, c.http
+	c.mu.Unlock()
+
+	if appID == "" || appKey == "" {
+		if staticTok != "" {
+			return staticTok, nil
+		}
+		return "", fmt.Errorf("upstream: egress IAM credentials not configured")
+	}
+
+	form := url.Values{
+		"grant_type": {"client_credentials"},
+		"resource":   {aud},
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, iamURL+"/v1/iam/oauth/token", strings.NewReader(form.Encode()))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.SetBasicAuth(appID, appKey)
+
+	resp, err := hc.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+	if err != nil {
+		return "", err
+	}
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("upstream: iam token %s", resp.Status)
+	}
+	var out struct {
+		AccessToken string `json:"access_token"`
+		ExpiresIn   int64  `json:"expires_in"`
+	}
+	if err := json.Unmarshal(body, &out); err != nil || out.AccessToken == "" {
+		return "", fmt.Errorf("upstream: iam token response missing access_token")
+	}
+	ttl := time.Duration(out.ExpiresIn) * time.Second
+	if ttl <= 0 {
+		ttl = 5 * time.Minute
+	}
+
+	c.mu.Lock()
+	c.token = out.AccessToken
+	c.expires = c.now().Add(ttl)
+	c.mu.Unlock()
+	return out.AccessToken, nil
+}
+
+func parseRelayURL(raw string) (*url.URL, error) {
+	s := strings.TrimSpace(raw)
+	if !strings.Contains(s, "://") {
+		s = "https://" + s
+	}
+	u, err := url.Parse(s)
+	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+		return nil, fmt.Errorf("upstream: invalid egress URL %q", raw)
+	}
+	basePath := strings.TrimRight(u.Path, "/")
+	if !strings.HasSuffix(basePath, "/v1/relay") {
+		u.Path = basePath + "/v1/relay"
+	}
+	u.RawQuery = ""
+	u.Fragment = ""
+	return u, nil
+}
+
+func safeLabel(s string) bool {
+	if s == "" || len(s) > 64 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9':
+		case (c == '-' || c == '_') && i > 0:
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+func firstEnv(names ...string) string {
+	for _, n := range names {
+		if v := strings.TrimSpace(os.Getenv(n)); v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+func envBool(names ...string) bool {
+	v := strings.ToLower(firstEnv(names...))
+	return v == "1" || v == "true" || v == "yes"
+}

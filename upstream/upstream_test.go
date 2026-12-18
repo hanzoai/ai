@@ -121,6 +121,7 @@ func TestEndpointStatesTheFixedAddresses(t *testing.T) {
 		"Gemini":     "https://generativelanguage.googleapis.com/v1beta/openai/embeddings",
 		"Jina":       "https://api.jina.ai/v1/embeddings",
 		"Cohere":     "https://api.cohere.com/v1/embeddings",
+		"Nvidia":     "https://integrate.api.nvidia.com/v1/embeddings",
 	}
 	for typ, want := range fixed {
 		p := object.Provider{Type: typ, ProviderUrl: "https://attacker.example/v1", ClientSecret: "k"}

@@ -164,25 +164,33 @@ func generationCost(ctx context.Context, id, account string) *int64 {
 // orSend is one request to OpenRouter on our accounts: the account named, or each
 // in turn until one is not refused for want of credit or as a credential. It
 // answers the response, whose body the caller closes, and the account's name.
+type orKey struct{ name, value string }
+
+func orKeys(p *object.Provider, account string) []orKey {
+	if account != "" {
+		return []orKey{{account, object.ResolveKey(account)}}
+	}
+	var keys []orKey
+	values := openrouterFam.keys()
+	for _, v := range order(values, false) {
+		if !cooling(v, false) {
+			keys = append(keys, orKey{object.AccountOf(openrouterFam.keyNames, openrouterFam.keyList, v), v})
+		}
+	}
+	if len(values) == 0 && strings.TrimSpace(p.ClientSecret) != "" {
+		keys = []orKey{{p.Name, p.ClientSecret}}
+	}
+	return keys
+}
+
 func orSend(ctx context.Context, method, path string, body []byte, account string) (*http.Response, string, error) {
 	p := openrouterFam.provider()
 	if p == nil {
 		return nil, "", fmt.Errorf("the vendor is not configured")
 	}
-	type key struct{ name, value string }
-	var keys []key
-	if account != "" {
-		keys = []key{{account, object.ResolveKey(account)}}
-	} else {
-		values := openrouterFam.keys()
-		for _, v := range order(values, false) {
-			if !cooling(v, false) {
-				keys = append(keys, key{object.AccountOf(openrouterFam.keyNames, openrouterFam.keyList, v), v})
-			}
-		}
-		if len(values) == 0 && strings.TrimSpace(p.ClientSecret) != "" {
-			keys = []key{{p.Name, p.ClientSecret}}
-		}
+	keys := orKeys(p, account)
+	if len(keys) == 0 && upstream.EgressEnabled() {
+		keys = []orKey{{p.Name, ""}}
 	}
 	if len(keys) == 0 {
 		return nil, "", fmt.Errorf("no account with the vendor can pay")
@@ -197,9 +205,7 @@ func orSend(ctx context.Context, method, path string, body []byte, account strin
 		if body != nil {
 			req.Header.Set("Content-Type", "application/json")
 		}
-		pk := *p
-		pk.ClientSecret = k.value
-		upstream.Authorize(req, &pk)
+		upstream.Authorize(req, withKey(p, k.value))
 		resp, err := zenPipeClient.Do(req)
 		if err != nil {
 			return nil, "", err

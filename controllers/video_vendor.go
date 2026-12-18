@@ -435,9 +435,7 @@ func (j *clipJob) fetch(v vendorJob, key string) (clipFile, error) {
 	if err != nil {
 		return clipFile{}, err
 	}
-	pk := *p
-	pk.ClientSecret = object.ResolveKey(row.Account)
-	upstream.Authorize(req, &pk)
+	upstream.Authorize(req, withKey(p, object.ResolveKey(row.Account)))
 	resp, err := zenPipeClient.Do(req)
 	if err != nil {
 		return clipFile{}, err

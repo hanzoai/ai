@@ -25,7 +25,7 @@ func TestEveryRowIsANamedUpstream(t *testing.T) {
 		AlibabaCloud, AmazonBedrock, Anthropic, Azure, Baichuan, BaiduCloud,
 		ChatGLM, Cohere, DeepSeek, DigitalOcean, Dummy, Enso, Fireworks, Gemini,
 		GitHub, Grok, Hanzo, HuggingFace, IFlytek, Jina, Local, MiniMax,
-		Mistral, Moonshot, Ollama, OpenAI, OpenRouter, SiliconFlow, StepFun,
+		Mistral, Moonshot, Nvidia, Ollama, OpenAI, OpenRouter, SiliconFlow, StepFun,
 		TencentCloud, VolcanoEngine, Word2Vec, Writer, Yi, Zen,
 	} {
 		if named[v] {
@@ -66,5 +66,19 @@ func TestAnthropicIsTheUpstreamNotTheModel(t *testing.T) {
 	}
 	if _, ok := made.(*AnthropicModelProvider); !ok {
 		t.Errorf("Anthropic reached %T", made)
+	}
+}
+
+func TestNvidiaOpensWithDefaultNIMURL(t *testing.T) {
+	made, err := Open(Spec{Upstream: Nvidia, Model: "qwen/qwen4-35b-a3b", Secret: "nvapi-test", Currency: "USD"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	lp, ok := made.(*LocalModelProvider)
+	if !ok {
+		t.Fatalf("Nvidia reached %T, want *LocalModelProvider", made)
+	}
+	if lp.providerUrl != "https://integrate.api.nvidia.com/v1" {
+		t.Errorf("providerUrl = %q, want https://integrate.api.nvidia.com/v1", lp.providerUrl)
 	}
 }
