@@ -20,7 +20,7 @@ import (
 	"sync"
 	"time"
 
-	metric "github.com/luxfi/metric"
+	metric "lux.network/metric"
 )
 
 // Admission control for the speech models (whisper, kokoro).

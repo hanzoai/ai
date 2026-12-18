@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"hanzo.ai/ai/object"
-	"github.com/luxfi/zap"
+	"lux.network/zap"
 )
 
 func init() {

@@ -25,8 +25,8 @@ import (
 	"testing"
 	"time"
 
-	zaplib "github.com/luxfi/zap"
-	"github.com/luxfi/zap/forward"
+	zaplib "lux.network/zap"
+	"lux.network/zap/forward"
 	"zap-proto.io/fiber/v3/middleware/adaptor"
 	"zap-proto.io/zip"
 )

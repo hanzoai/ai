@@ -10,7 +10,7 @@ import (
 
 	iam "hanzo.ai/ai/internal/iam"
 	"hanzo.ai/ai/object"
-	"github.com/luxfi/zap"
+	"lux.network/zap"
 )
 
 // The listings for these tables are scoped and the writes were not, so a row

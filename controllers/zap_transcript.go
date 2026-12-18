@@ -62,7 +62,7 @@ import (
 	"hanzo.ai/account"
 	"hanzo.ai/ai/object"
 	"hanzo.ai/ai/upstream"
-	"github.com/luxfi/zap"
+	"lux.network/zap"
 )
 
 const transcriptPath = "/v1/audio/transcript"

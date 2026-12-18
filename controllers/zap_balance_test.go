@@ -26,7 +26,7 @@ import (
 	"hanzo.ai/ai/internal/authtest"
 	iam "hanzo.ai/ai/internal/iam"
 	"hanzo.ai/ai/object"
-	"github.com/luxfi/zap"
+	"lux.network/zap"
 )
 
 // cloudCall builds a MsgType-100 native cloud request: method, auth, body.

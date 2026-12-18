@@ -45,7 +45,7 @@ import (
 	"hanzo.ai/ai/log"
 	openai "github.com/hanzoai/go-openai"
 	"github.com/klauspost/compress/zstd"
-	"github.com/luxfi/zap"
+	"lux.network/zap"
 
 	"hanzo.ai/ai/model"
 	"hanzo.ai/ai/object"

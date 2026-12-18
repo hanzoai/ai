@@ -34,7 +34,7 @@ import (
 	"time"
 
 	"hanzo.ai/ai/log"
-	"github.com/luxfi/zap"
+	"lux.network/zap"
 )
 
 // ── Message types ───────────────────────────────────────────────────────

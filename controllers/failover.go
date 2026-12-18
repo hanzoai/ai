@@ -24,7 +24,7 @@ import (
 	"sync"
 	"time"
 
-	metric "github.com/luxfi/metric"
+	metric "lux.network/metric"
 
 	iam "hanzo.ai/ai/internal/iam"
 	"hanzo.ai/ai/log"

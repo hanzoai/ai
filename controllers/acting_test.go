@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"hanzo.ai/account"
-	"github.com/luxfi/zap"
+	"lux.network/zap"
 
 	iam "hanzo.ai/ai/internal/iam"
 	"hanzo.ai/ai/object"

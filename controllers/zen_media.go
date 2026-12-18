@@ -27,7 +27,7 @@ import (
 	iam "hanzo.ai/ai/internal/iam"
 	"hanzo.ai/ai/object"
 	"hanzo.ai/ai/upstream"
-	"github.com/luxfi/zap"
+	"lux.network/zap"
 )
 
 // The zen media plane on ai's side: forward an image/audio/video/rerank request to

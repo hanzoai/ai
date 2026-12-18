@@ -20,7 +20,7 @@ import (
 
 	iam "hanzo.ai/ai/internal/iam"
 	"hanzo.ai/ai/object"
-	"github.com/luxfi/zap"
+	"lux.network/zap"
 )
 
 // The cloud-ops message carries an auth field. Undeploy deletes an entire

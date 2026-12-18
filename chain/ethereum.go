@@ -26,13 +26,13 @@ import (
 
 	"hanzo.ai/ai/i18n"
 	"hanzo.ai/ai/util"
-	"github.com/luxfi/geth/crypto"
-	ethereum "github.com/luxfi/geth"
-	"github.com/luxfi/geth/accounts/abi"
-	"github.com/luxfi/geth/accounts/abi/bind"
-	"github.com/luxfi/geth/common"
-	"github.com/luxfi/geth/core/types"
-	"github.com/luxfi/geth/ethclient"
+	"lux.network/geth/crypto"
+	ethereum "lux.network/geth"
+	"lux.network/geth/accounts/abi"
+	"lux.network/geth/accounts/abi/bind"
+	"lux.network/geth/common"
+	"lux.network/geth/core/types"
+	"lux.network/geth/ethclient"
 )
 
 type EthereumClient struct {

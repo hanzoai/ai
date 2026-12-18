@@ -18,7 +18,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/luxfi/zap"
+	"lux.network/zap"
 )
 
 // gwResp reads status + body back out of a gateway response message (the shape
