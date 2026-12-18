@@ -156,3 +156,55 @@ func TestConnectionsUsageDegradesCleanlyUnderEgressEnforce(t *testing.T) {
 type fakeUsageDoerFunc func(*http.Request) (*http.Response, error)
 
 func (f fakeUsageDoerFunc) Do(req *http.Request) (*http.Response, error) { return f(req) }
+
+// TestFamilyKeysRotateThroughEgressLabelsOn402 verifies that under
+// HANZO_EGRESS_ENFORCE=true, openrouterFam rotates through EGRESS_LABELS_OPENROUTER
+// via X-Egress-Label and fails over past a drained 402 rung to the funded rung.
+func TestFamilyKeysRotateThroughEgressLabelsOn402(t *testing.T) {
+	forgetKeys()
+	t.Cleanup(forgetKeys)
+
+	var seenLabels []string
+	egressSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		lbl := r.Header.Get(upstream.HeaderEgressLabel)
+		seenLabels = append(seenLabels, lbl)
+		if lbl == "default" {
+			w.WriteHeader(http.StatusPaymentRequired)
+			_, _ = w.Write([]byte(`{"error":"insufficient credits"}`))
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"ok","choices":[{"message":{"content":"EGRESS_OK"}}]}`))
+	}))
+	defer egressSrv.Close()
+
+	t.Cleanup(func() { upstream.ResetEgressFromEnv() })
+	t.Setenv("HANZO_EGRESS_URL", egressSrv.URL)
+	t.Setenv("HANZO_EGRESS_ENFORCE", "true")
+	t.Setenv("EGRESS_TOKEN", "egress-jwt-ring")
+	t.Setenv("EGRESS_CLIENT_ID", "")
+	t.Setenv("EGRESS_CLIENT_SECRET", "")
+	t.Setenv("IAM_CLIENT_ID", "")
+	t.Setenv("IAM_CLIENT_SECRET", "")
+	t.Setenv("EGRESS_LABELS_OPENROUTER", "default,key-2,key-3")
+	upstream.ResetEgressFromEnv()
+
+	keys := openrouterFam.keys()
+	if len(keys) != 3 || keys[0] != "default" || keys[1] != "key-2" {
+		t.Fatalf("openrouterFam.keys() = %v, want [default key-2 key-3]", keys)
+	}
+
+	p := &object.Provider{Name: "openrouter", Type: "OpenRouter", ProviderUrl: "https://openrouter.ai/api"}
+	req, _ := http.NewRequest(http.MethodPost, "https://openrouter.ai/api/v1/chat/completions", nil)
+	resp, err := openrouterFam.send(req, p, false, false)
+	if err != nil {
+		t.Fatalf("openrouterFam.send: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200 (seen labels=%v)", resp.StatusCode, seenLabels)
+	}
+	if len(seenLabels) != 2 || seenLabels[0] != "default" || seenLabels[1] != "key-2" {
+		t.Fatalf("seenLabels = %v, want [default key-2]", seenLabels)
+	}
+}
