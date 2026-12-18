@@ -334,3 +334,34 @@ func TestBillingOrgHomeForCredentialsThatCannotSwitch(t *testing.T) {
 		}
 	}
 }
+
+func TestResolveLedgerOrgSuperAdminActsInAnyOrgBillsHome(t *testing.T) {
+	orgs := []account.OrgRef{{Org: "admin", Role: "admin"}, {Org: "lecce", Role: "admin"}}
+	super := &iam.User{Owner: "admin", Name: "z", Sudo: true}
+
+	// SuperAdmin acting in "hanzo" (not in claims.Orgs) must succeed and bill "admin".
+	ledger, err := ResolveLedgerOrg(super, orgs, "hanzo")
+	if err != nil {
+		t.Fatalf("SuperAdmin ResolveLedgerOrg(hanzo) returned error: %v", err)
+	}
+	if ledger != "admin" {
+		t.Fatalf("SuperAdmin ResolveLedgerOrg(hanzo) = %q, want %q (home org)", ledger, "admin")
+	}
+
+	// SuperAdmin with unsafe header value must still be refused.
+	if _, err := ResolveLedgerOrg(super, orgs, "hanzo\ninjected"); err == nil {
+		t.Fatal("SuperAdmin ResolveLedgerOrg accepted unsafe rune in requested org")
+	}
+
+	// Non-SuperAdmin with owner="admin" (no host sudo verdict) must still be refused for orgs outside claims.Orgs.
+	notSuper := &iam.User{Owner: "admin", Name: "z", Sudo: false}
+	if _, err := ResolveLedgerOrg(notSuper, orgs, "hanzo"); err == nil {
+		t.Fatal("non-SuperAdmin ResolveLedgerOrg(hanzo) succeeded, want ErrOrgForbidden")
+	}
+
+	// Regular member in "hanzo" must still be refused for org outside claims.Orgs.
+	member := &iam.User{Owner: "hanzo", Name: "alice"}
+	if _, err := ResolveLedgerOrg(member, []account.OrgRef{{Org: "hanzo", Role: "member"}}, "acme"); err == nil {
+		t.Fatal("member ResolveLedgerOrg(acme) succeeded, want ErrOrgForbidden")
+	}
+}

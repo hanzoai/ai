@@ -29,11 +29,8 @@ import (
 
 	"lux.network/zap"
 
-	"hanzo.ai/account"
-
 	iam "hanzo.ai/ai/internal/iam"
 	"hanzo.ai/ai/object"
-	"hanzo.ai/ai/util"
 )
 
 func init() {
@@ -124,11 +121,11 @@ func zapDecisionPrincipal(token, model, asked string) (*iam.User, string, bool, 
 		if err != nil {
 			return nil, "", false, authError("invalid access token: %s", err.Error())
 		}
-		effective, err := account.EffectiveOrg(user.Owner, claims.Orgs, asked)
+		ledger, err := ResolveLedgerOrg(user, claims.Orgs, asked)
 		if err != nil {
 			return nil, "", false, forbiddenError("organization %q is not available to this principal", asked)
 		}
-		return user, account.LedgerOrg(effective, user.Owner, util.IsSuperAdmin(user)), premium, nil
+		return user, ledger, premium, nil
 	}
 	// A vendor key pays as the org that owns its row, and its balance is asked here:
 	// it carries no request the router's gate saw.
