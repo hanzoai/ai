@@ -87,6 +87,10 @@ func Endpoint(provider *object.Provider, path string) string {
 		// Cohere v1 exposes /v1/embeddings and /v1/rerank.
 		return "https://api.cohere.com/v1/" + path
 
+	case "Nvidia":
+		// NVIDIA NIM (integrate.api.nvidia.com) serves OpenAI-compatible chat/completions and embeddings.
+		return "https://integrate.api.nvidia.com/v1/" + path
+
 	case "Azure":
 		base := strings.TrimRight(provider.ProviderUrl, "/")
 		version := provider.ApiVersion
@@ -130,6 +134,10 @@ func Endpoint(provider *object.Provider, path string) string {
 // with one), which is a fact about the call, not a mistake to guard against.
 func Authorize(req *http.Request, provider *object.Provider) {
 	if provider == nil {
+		return
+	}
+	if defaultEgress.active(provider.Type, provider.ClientSecret == "") {
+		defaultEgress.rewrite(req, provider.Type, provider.Name)
 		return
 	}
 	switch provider.Type {

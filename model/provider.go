@@ -116,6 +116,7 @@ const (
 	MiniMax       Upstream = "MiniMax"
 	Mistral       Upstream = "Mistral"
 	Moonshot      Upstream = "Moonshot"
+	Nvidia        Upstream = "Nvidia"
 	Ollama        Upstream = "Ollama"
 	OpenAI        Upstream = "OpenAI"
 	OpenRouter    Upstream = "OpenRouter"
@@ -202,6 +203,13 @@ var upstreams = map[Upstream]func(Spec) (ModelProvider, error){
 	Cohere: func(s Spec) (ModelProvider, error) { return NewCohereModelProvider(s.Model, s.Secret) },
 	Moonshot: func(s Spec) (ModelProvider, error) {
 		return NewMoonshotModelProvider(s.Model, s.Secret, s.Temperature, s.TopP)
+	},
+	Nvidia: func(s Spec) (ModelProvider, error) {
+		u := s.URL
+		if u == "" {
+			u = "https://integrate.api.nvidia.com/v1"
+		}
+		return NewLocalModelProvider(string(s.Upstream), s.Model, s.Secret, s.Temperature, s.TopP, s.Frequency, s.Presence, u, "openai", s.InputPrice, s.OutputPrice, s.Currency)
 	},
 	AmazonBedrock: func(s Spec) (ModelProvider, error) {
 		return NewAmazonBedrockModelProvider(s.Model, s.Secret, float64(s.Temperature))
