@@ -27,13 +27,10 @@ import (
 	"sync"
 	"time"
 
-	"hanzo.ai/account"
-
 	"hanzo.ai/ai/conf"
 	"hanzo.ai/ai/controllers"
 	"hanzo.ai/ai/log"
 	"hanzo.ai/ai/object"
-	"hanzo.ai/ai/util"
 	"zap-proto.io/zip"
 )
 
@@ -1283,11 +1280,10 @@ func billingKey(c *zip.Ctx) (subject, namespace, userKey string, held bool) {
 	// not cover is refused here, not resolved to the home wallet: "" is this
 	// function's "no billing subject", which the controller refuses.
 	if claims := (&controllers.ApiController{Ctx: c}).GetSessionClaims(); claims != nil && claims.User.Owner != "" {
-		effective, orgErr := account.EffectiveOrg(claims.User.Owner, claims.Orgs, requested)
+		ledger, orgErr := controllers.ResolveLedgerOrg(&claims.User, claims.Orgs, requested)
 		if orgErr != nil {
 			return "", "", "", true
 		}
-		ledger := account.LedgerOrg(effective, claims.User.Owner, util.IsSuperAdmin(&claims.User))
 		return claims.User.PayerSubject(ledger), ledger, claims.User.Owner + "/" + claims.User.Name, true
 	}
 

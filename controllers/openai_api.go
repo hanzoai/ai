@@ -156,14 +156,13 @@ func resolveProviderFromJwt(ctx context.Context, req *zip.Ctx, token string, req
 	}
 
 	user := &claims.User
-	// An explicit org the signed claim does not cover is refused, not silently
-	// billed to the caller's personal wallet. Unauthorized and nonexistent are one
-	// answer so the header cannot be used to enumerate orgs.
-	effective, orgErr := account.EffectiveOrg(user.Owner, claims.Orgs, requested)
+	// An explicit org the signed claim does not cover is refused for non-SuperAdmins,
+	// not silently billed to the caller's personal wallet. SuperAdmins may act inside
+	// any valid org while billing their own home org (ResolveLedgerOrg / LedgerOrg).
+	ledger, orgErr := ResolveLedgerOrg(user, claims.Orgs, requested)
 	if orgErr != nil {
 		return nil, nil, "", forbiddenError("organization %q is not available to this principal", requested)
 	}
-	ledger := account.LedgerOrg(effective, user.Owner, util.IsSuperAdmin(user))
 	return resolveProviderForUser(ctx, user, ledger, requestedModel, lang)
 }
 

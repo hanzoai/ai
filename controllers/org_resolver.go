@@ -197,6 +197,32 @@ func administers(user *iam.User, orgs []account.OrgRef, org string) bool {
 	return util.IsSuperAdmin(user) || tenancy(user, orgs).OrgAdmin(org)
 }
 
+// ResolveLedgerOrg resolves the billing ledger org for a verified JWT principal.
+// SuperAdmin (host-attested util.IsSuperAdmin) may act in any valid requested org
+// while billing their own home org (account.LedgerOrg's sudo→home rule: "their org's
+// data, our org's bill"). Any non-SuperAdmin is confined to their signed `orgs`
+// claim (account.EffectiveOrg) and refused with account.ErrOrgForbidden otherwise.
+func ResolveLedgerOrg(user *iam.User, orgs []account.OrgRef, requested string) (string, error) {
+	if user == nil {
+		return "", account.ErrOrgForbidden
+	}
+	if util.IsSuperAdmin(user) {
+		if requested != "" && authz.HasUnsafeRune(requested) {
+			return "", account.ErrOrgForbidden
+		}
+		effective := requested
+		if effective == "" {
+			effective = user.Owner
+		}
+		return account.LedgerOrg(effective, user.Owner, true), nil
+	}
+	effective, err := account.EffectiveOrg(user.Owner, orgs, requested)
+	if err != nil {
+		return "", err
+	}
+	return account.LedgerOrg(effective, user.Owner, false), nil
+}
+
 // GetOrg resolves the organization a request ACTS IN — data scoping, routing,
 // pricing, usage reads, record attribution — from the VERIFIED request
 // principal, never a raw client header.
@@ -324,9 +350,9 @@ func (c *ApiController) billingOrg(user *iam.User) string {
 	// bill to their personal wallet. "" is the existing "nobody to bill" answer
 	// that every caller already rejects rather than serving free, so a refusal
 	// cannot be spent, only refused.
-	effective, err := account.EffectiveOrg(user.Owner, orgs, requested)
+	ledger, err := ResolveLedgerOrg(user, orgs, requested)
 	if err != nil {
 		return ""
 	}
-	return account.LedgerOrg(effective, user.Owner, util.IsSuperAdmin(user))
+	return ledger
 }
