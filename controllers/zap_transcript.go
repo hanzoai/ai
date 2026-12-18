@@ -545,7 +545,10 @@ func sweepTranscripts(now time.Time) {
 // transcriptClient is separate from the chat and zen pools: a push is small and
 // frequent and must not wait behind a minutes-long completion, and its timeout is
 // the ack's, not a generation's.
-var transcriptClient = &http.Client{Timeout: 30 * time.Second}
+var transcriptClient = &http.Client{
+	Timeout:   30 * time.Second,
+	Transport: upstream.EgressTransport(nil),
+}
 
 // provider is nil for a call inside an open window: the pod was reached with the
 // credential once, and the window's own address is what identifies it after that.

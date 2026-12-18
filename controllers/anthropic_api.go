@@ -1536,13 +1536,17 @@ func heldFile(body []byte) (bool, error) {
 // cut however long it runs, and one that stalls is cut wherever it stopped.
 var upstreamIdle = 120 * time.Second
 
+var idleUpstreamClient = &http.Client{
+	Transport: upstream.EgressTransport(nil),
+}
+
 // sendIdle sends req with the idle deadline upstreamIdle in place of a deadline on
 // the whole exchange, which cut every stream still running at two minutes.
 func sendIdle(req *http.Request) (*http.Response, error) {
 	idle := upstreamIdle
 	ctx, cancel := context.WithCancel(req.Context())
 	timer := time.AfterFunc(idle, cancel)
-	resp, err := (&http.Client{}).Do(req.WithContext(ctx))
+	resp, err := idleUpstreamClient.Do(req.WithContext(ctx))
 	if err != nil {
 		timer.Stop()
 		cancel()

@@ -90,10 +90,10 @@ const (
 )
 
 // nativeStreams sends the requests whose answer is a stream.
-var nativeStreams = &http.Client{Transport: &http.Transport{
+var nativeStreams = &http.Client{Transport: upstream.EgressTransport(&http.Transport{
 	Proxy:                 http.ProxyFromEnvironment,
 	ResponseHeaderTimeout: nativeHead,
-}}
+})}
 
 // native is a model vendor's own API, as a resale family asks it.
 type native struct {

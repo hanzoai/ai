@@ -358,6 +358,17 @@ func (c *ApiController) jsonResponse(v any) {
 	c.Bytes(http.StatusOK, b)
 }
 
+var (
+	embeddingsClient = &http.Client{
+		Timeout:   120 * time.Second,
+		Transport: upstream.EgressTransport(nil),
+	}
+	rerankEmbeddingsClient = &http.Client{
+		Timeout:   60 * time.Second,
+		Transport: upstream.EgressTransport(nil),
+	}
+)
+
 // proxyJSON forwards a pre-marshalled JSON body to the provider's apiPath
 // endpoint (e.g. "embeddings", "rerank") and returns the upstream response
 // verbatim, recording usage for billing. It is the non-streaming twin of the
@@ -379,8 +390,7 @@ func (c *ApiController) proxyJSON(provider *object.Provider, apiPath string, bod
 	req.Header.Set("Content-Type", "application/json")
 	upstream.Authorize(req, provider)
 
-	client := &http.Client{Timeout: 120 * time.Second}
-	resp, err := client.Do(req)
+	resp, err := embeddingsClient.Do(req)
 	if err != nil {
 		if authUser != nil {
 			errRecord := &usageRecord{
@@ -530,8 +540,7 @@ func embedTexts(provider *object.Provider, upstreamModel string, texts []string)
 	req.Header.Set("Content-Type", "application/json")
 	upstream.Authorize(req, provider)
 
-	client := &http.Client{Timeout: 60 * time.Second}
-	resp, err := client.Do(req)
+	resp, err := rerankEmbeddingsClient.Do(req)
 	if err != nil {
 		return nil, err
 	}

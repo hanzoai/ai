@@ -51,6 +51,7 @@ import (
 
 	"hanzo.ai/ai/log"
 	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/upstream"
 )
 
 // ── the normalized shape (wire-mirrored by @hanzo/usage provider-usage.ts) ──────────
@@ -141,7 +142,10 @@ type usageHTTPDoer interface {
 
 // providerUsageHTTP bounds every provider usage round-trip. A package var so tests can
 // substitute a fake doer (no live provider account required).
-var providerUsageHTTP usageHTTPDoer = &http.Client{Timeout: 20 * time.Second}
+var providerUsageHTTP usageHTTPDoer = &http.Client{
+	Timeout:   20 * time.Second,
+	Transport: upstream.EgressTransport(nil),
+}
 
 // providerUsageGet issues an authorized JSON GET and returns the body + status. Auth
 // headers are passed by the caller (Authorization: Bearer for OpenAI, x-api-key for
@@ -220,9 +224,14 @@ func (c *ApiController) GetAIConnectionUsage() {
 
 	if err := authorizeUsage(map[string]string{}, row); err != nil {
 		// The row is active but the sealed key can't be resolved on this deployment
-		// (KMS unconfigured / secret tombstoned). Honest, not a crash.
+		// (KMS unconfigured, secret tombstoned, or egress enforcement active with no
+		// raw key locally). Honest, not a crash.
 		out.Available = false
-		out.Note = "The connected key can't be read on this deployment yet."
+		if upstream.EgressEnforced() {
+			out.Note = "Usage import requires a direct provider admin key, which is unavailable while egress enforcement is enabled."
+		} else {
+			out.Note = "The connected key can't be read on this deployment yet."
+		}
 		c.ResponseOk(out)
 		return
 	}
@@ -408,6 +417,13 @@ func (o openaiUsageImporter) importUsage(ctx context.Context, row *object.Provid
 	limit := windowDayLimit(from, to, 180)
 	hdr := map[string]string{}
 	if err := authorizeUsage(hdr, row); err != nil {
+		if errors.Is(err, errKeyUnreadable) && upstream.EgressEnforced() {
+			return ProviderUsage{
+				Currency:  "usd",
+				Available: false,
+				Note:      "Usage import requires a direct provider admin key, which is unavailable while egress enforcement is enabled.",
+			}, nil
+		}
 		return ProviderUsage{}, err
 	}
 	build := func(path string, extra url.Values) string {
@@ -572,6 +588,13 @@ func (a anthropicUsageImporter) importUsage(ctx context.Context, row *object.Pro
 	rawURL := strings.TrimRight(a.base, "/") + "/v1/organizations/usage_report/messages?" + v.Encode()
 	hdr := map[string]string{"anthropic-version": "2023-06-01"}
 	if err := authorizeUsage(hdr, row); err != nil {
+		if errors.Is(err, errKeyUnreadable) && upstream.EgressEnforced() {
+			return ProviderUsage{
+				Currency:  "usd",
+				Available: false,
+				Note:      "Usage import requires a direct provider admin key, which is unavailable while egress enforcement is enabled.",
+			}, nil
+		}
 		return ProviderUsage{}, err
 	}
 
@@ -690,6 +713,13 @@ func (openrouterUsageImporter) provider() string { return "openrouter" }
 func (o openrouterUsageImporter) importUsage(ctx context.Context, row *object.Provider, from, to time.Time) (ProviderUsage, error) {
 	hdr := map[string]string{}
 	if err := authorizeUsage(hdr, row); err != nil {
+		if errors.Is(err, errKeyUnreadable) && upstream.EgressEnforced() {
+			return ProviderUsage{
+				Currency:  "usd",
+				Available: false,
+				Note:      "Usage import requires a direct provider admin key, which is unavailable while egress enforcement is enabled.",
+			}, nil
+		}
 		return ProviderUsage{}, err
 	}
 	root := strings.TrimRight(o.base, "/")

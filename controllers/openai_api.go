@@ -2707,6 +2707,11 @@ func (c *ApiController) ListModels() {
 // proxyToolRequestAnthropic handles tool-calling requests for Claude/Anthropic
 // providers by converting the OpenAI format to Anthropic Messages API format
 // and converting the response back.
+var anthropicCompatClient = &http.Client{
+	Timeout:   120 * time.Second,
+	Transport: upstream.EgressTransport(nil),
+}
+
 // sku is the model the CALLER named. request.Model already carries the upstream's
 // own id by the time this runs, so it is what the outbound Anthropic body is built
 // from and nothing else: the envelope, the usage row and the price all read sku,
@@ -2860,8 +2865,7 @@ func (c *ApiController) proxyToolRequestAnthropic(
 	upstream.Authorize(req, provider)
 	req.Header.Set("anthropic-version", "2023-06-01")
 
-	client := &http.Client{Timeout: 120 * time.Second}
-	resp, err := client.Do(req)
+	resp, err := anthropicCompatClient.Do(req)
 	if err != nil {
 		c.ResponseError(fmt.Sprintf("Anthropic request failed: %s", err.Error()))
 		return

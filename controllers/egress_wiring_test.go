@@ -1,0 +1,158 @@
+// Copyright 2026 Hanzo AI Inc. All Rights Reserved.
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//      http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package controllers
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/upstream"
+)
+
+// TestAllUpstreamHTTPClientsWrappedInEgressTransport ensures every HTTP client
+// used after upstream.Authorize is wrapped in upstream.EgressTransport so
+// PQ TLS 1.3 client certificates to hanzo-egress apply uniformly across all AI
+// endpoints.
+func TestAllUpstreamHTTPClientsWrappedInEgressTransport(t *testing.T) {
+	clients := map[string]*http.Client{
+		"zenPipeClient":          zenPipeClient,
+		"zenDiscoveryClient":     zenDiscoveryClient,
+		"nativeStreams":          nativeStreams,
+		"idleUpstreamClient":     idleUpstreamClient,
+		"anthropicCompatClient":  anthropicCompatClient,
+		"embeddingsClient":       embeddingsClient,
+		"rerankEmbeddingsClient": rerankEmbeddingsClient,
+		"transcriptClient":       transcriptClient,
+		"decisionsClient":        decisionsClient,
+	}
+	if hc, ok := providerUsageHTTP.(*http.Client); ok {
+		clients["providerUsageHTTP"] = hc
+	}
+	for name, hc := range clients {
+		if hc == nil {
+			t.Fatalf("%s is nil", name)
+		}
+		if !upstream.IsEgressTransport(hc.Transport) {
+			t.Errorf("%s.Transport (%T) is not wrapped with upstream.EgressTransport", name, hc.Transport)
+		}
+	}
+}
+
+// TestOpenRouterCatalogRoutesViaEgressWithoutRawKey verifies that when
+// HANZO_EGRESS_ENFORCE=true and no raw OpenRouter key exists locally,
+// openrouterFam discovery routes safely through egress and readCredits degrades
+// cleanly without crashing or leaking.
+func TestOpenRouterCatalogRoutesViaEgressWithoutRawKey(t *testing.T) {
+	var gotProvider, gotPath, gotAuth string
+	egressSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotProvider = r.Header.Get(upstream.HeaderEgressProvider)
+		gotPath = r.Header.Get(upstream.HeaderEgressPath)
+		gotAuth = r.Header.Get("Authorization")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"data":[{"id":"openai/gpt-4o","name":"OpenAI: GPT-4o","context_length":128000,"pricing":{"prompt":"0.0000025","completion":"0.00001"}}]}`))
+	}))
+	defer egressSrv.Close()
+
+	t.Cleanup(func() { upstream.ResetEgressFromEnv() })
+	t.Setenv("HANZO_EGRESS_URL", egressSrv.URL)
+	t.Setenv("HANZO_EGRESS_ENFORCE", "true")
+	t.Setenv("EGRESS_TOKEN", "egress-jwt-catalog")
+	t.Setenv("EGRESS_CLIENT_ID", "")
+	t.Setenv("EGRESS_CLIENT_SECRET", "")
+	t.Setenv("IAM_CLIENT_ID", "")
+	t.Setenv("IAM_CLIENT_SECRET", "")
+	upstream.ResetEgressFromEnv()
+
+	p := &object.Provider{
+		Name:        "openrouter",
+		Type:        "OpenRouter",
+		ProviderUrl: "https://openrouter.ai/api",
+	}
+
+	body, err := openrouterFam.listAt(context.Background(), p, "/v1/models")
+	if err != nil {
+		t.Fatalf("openrouterFam.listAt with egress enforce failed: %v", err)
+	}
+	if gotProvider != "OpenRouter" {
+		t.Fatalf("X-Egress-Provider = %q, want OpenRouter", gotProvider)
+	}
+	if gotPath != "/api/v1/models" {
+		t.Fatalf("X-Egress-Path = %q, want /api/v1/models", gotPath)
+	}
+	if gotAuth != "Bearer egress-jwt-catalog" {
+		t.Fatalf("Authorization = %q, want Bearer egress-jwt-catalog", gotAuth)
+	}
+	if _, err := openrouterCatalog(body); err != nil {
+		t.Fatalf("openrouterCatalog decode failed: %v", err)
+	}
+
+	// readCredits with no local keys must be a clean no-op (no crash, no leak).
+	openrouterFam.readCredits(p, nil)
+}
+
+// TestConnectionsUsageDegradesCleanlyUnderEgressEnforce verifies that when
+// HANZO_EGRESS_ENFORCE=true and no raw key exists, usage importers degrade
+// cleanly to Available=false without crashing or making unauthorized outbound calls.
+func TestConnectionsUsageDegradesCleanlyUnderEgressEnforce(t *testing.T) {
+	t.Cleanup(func() { upstream.ResetEgressFromEnv() })
+	t.Setenv("HANZO_EGRESS_ENFORCE", "true")
+	upstream.ResetEgressFromEnv()
+
+	called := false
+	withFakeUsageHTTP(t, fakeUsageDoerFunc(func(req *http.Request) (*http.Response, error) {
+		called = true
+		return nil, context.Canceled
+	}))
+
+	from := time.Now().AddDate(0, 0, -7)
+	to := time.Now()
+	importers := []struct {
+		name string
+		imp  providerUsageImporter
+		typ  string
+	}{
+		{"openai", openaiUsageImporter{base: "https://api.openai.com/v1"}, "OpenAI"},
+		{"anthropic", anthropicUsageImporter{base: "https://api.anthropic.com"}, "Anthropic"},
+		{"openrouter", openrouterUsageImporter{base: "https://openrouter.ai/api/v1"}, "OpenRouter"},
+	}
+	for _, tc := range importers {
+		t.Run(tc.name, func(t *testing.T) {
+			out, err := tc.imp.importUsage(context.Background(), &object.Provider{
+				Name: tc.name,
+				Type: tc.typ,
+			}, from, to)
+			if err != nil {
+				t.Fatalf("expected clean degradation under HANZO_EGRESS_ENFORCE=true, got err: %v", err)
+			}
+			if out.Available {
+				t.Fatalf("expected Available=false, got true")
+			}
+			if out.Note == "" {
+				t.Fatalf("expected explanatory Note")
+			}
+		})
+	}
+	if called {
+		t.Fatal("outbound HTTP call should not be attempted when no raw key exists")
+	}
+}
+
+type fakeUsageDoerFunc func(*http.Request) (*http.Response, error)
+
+func (f fakeUsageDoerFunc) Do(req *http.Request) (*http.Response, error) { return f(req) }
