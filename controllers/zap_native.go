@@ -45,7 +45,7 @@ import (
 	iam "hanzo.ai/ai/internal/iam"
 	"hanzo.ai/ai/log"
 	openai "github.com/hanzoai/go-openai"
-	"github.com/luxfi/zap"
+	"lux.network/zap"
 
 	"hanzo.ai/ai/model"
 	"hanzo.ai/ai/object"

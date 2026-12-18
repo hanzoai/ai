@@ -46,7 +46,7 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/luxfi/zap"
+	"lux.network/zap"
 
 	"hanzo.ai/ai/cluster"
 	"hanzo.ai/ai/object"

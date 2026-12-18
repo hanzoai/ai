@@ -56,7 +56,7 @@ import (
 	"hanzo.ai/ai/object"
 	"hanzo.ai/ai/util"
 
-	"github.com/luxfi/zap"
+	"lux.network/zap"
 )
 
 // zapBrandHost is the brand-resolution host on the ZAP wire. The native handler

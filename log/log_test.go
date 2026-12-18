@@ -20,7 +20,7 @@ import (
 	"strings"
 	"testing"
 
-	luxlog "github.com/luxfi/log"
+	luxlog "lux.network/log"
 )
 
 // reference reproduces the controller layer/logs.formatLog verbatim. format must agree with

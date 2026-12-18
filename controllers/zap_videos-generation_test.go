@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"hanzo.ai/ai/object"
-	"github.com/luxfi/zap"
+	"lux.network/zap"
 )
 
 // status reads the native-cloud response status the handlers set, mirroring the

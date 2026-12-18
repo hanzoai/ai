@@ -55,7 +55,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/luxfi/zap"
+	"lux.network/zap"
 
 	"hanzo.ai/ai/object"
 )

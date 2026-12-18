@@ -22,7 +22,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 
-	"github.com/luxfi/zap"
+	"lux.network/zap"
 
 	"hanzo.ai/ai/object"
 )

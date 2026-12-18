@@ -21,7 +21,7 @@ import (
 
 	iam "hanzo.ai/ai/internal/iam"
 	"hanzo.ai/ai/object"
-	"github.com/luxfi/zap"
+	"lux.network/zap"
 )
 
 // decodeCloud reads a native-cloud (MsgType 100) response back into its status,

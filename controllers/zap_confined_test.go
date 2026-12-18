@@ -24,7 +24,7 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v4"
-	"github.com/luxfi/zap"
+	"lux.network/zap"
 
 	"hanzo.ai/ai/object"
 )

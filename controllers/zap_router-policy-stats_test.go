@@ -21,7 +21,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/luxfi/zap"
+	"lux.network/zap"
 
 	"hanzo.ai/ai/conf"
 	"hanzo.ai/ai/object"

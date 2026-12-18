@@ -58,7 +58,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/luxfi/zap"
+	"lux.network/zap"
 
 	iam "hanzo.ai/ai/internal/iam"
 

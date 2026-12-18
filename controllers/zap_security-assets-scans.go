@@ -52,7 +52,7 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"github.com/luxfi/zap"
+	"lux.network/zap"
 
 	iam "hanzo.ai/ai/internal/iam"
 

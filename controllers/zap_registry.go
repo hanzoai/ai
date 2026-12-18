@@ -60,7 +60,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/luxfi/zap"
+	"lux.network/zap"
 )
 
 // errDecline is the "not mine" answer an HTTP-shaped gateway handler returns for

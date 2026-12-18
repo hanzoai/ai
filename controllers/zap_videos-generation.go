@@ -53,7 +53,7 @@ import (
 	"github.com/google/uuid"
 	iam "hanzo.ai/ai/internal/iam"
 	"hanzo.ai/ai/log"
-	"github.com/luxfi/zap"
+	"lux.network/zap"
 
 	"hanzo.ai/ai/model"
 	"hanzo.ai/ai/object"

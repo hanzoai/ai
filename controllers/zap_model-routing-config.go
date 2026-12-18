@@ -39,7 +39,7 @@ import (
 	iam "hanzo.ai/ai/internal/iam"
 	"hanzo.ai/ai/object"
 	"hanzo.ai/ai/util"
-	"github.com/luxfi/zap"
+	"lux.network/zap"
 )
 
 // The canonical gateway registry (zapGatewayHandler + registerGatewayRoute) lives

@@ -21,7 +21,7 @@ import (
 
 	iam "hanzo.ai/ai/internal/iam"
 	"hanzo.ai/ai/object"
-	"github.com/luxfi/zap"
+	"lux.network/zap"
 )
 
 // These reads name a row by id and sit behind the coarse filter, which asks only

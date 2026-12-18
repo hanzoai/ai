@@ -34,7 +34,7 @@ import (
 	"hanzo.ai/ai/internal/iam"
 	"hanzo.ai/ai/object"
 	"hanzo.ai/decimal"
-	"github.com/luxfi/zap"
+	"lux.network/zap"
 )
 
 // usd is n US dollars in nano-dollars.

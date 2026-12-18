@@ -62,7 +62,7 @@ import (
 
 	"hanzo.ai/ai/log"
 	"hanzo.ai/ai/object"
-	"github.com/luxfi/zap"
+	"lux.network/zap"
 )
 
 // RoutingHost is a family catalog served in this process: its snapshot and the one

@@ -40,7 +40,7 @@ import (
 	iam "hanzo.ai/ai/internal/iam"
 	"hanzo.ai/ai/object"
 	"hanzo.ai/ai/placement"
-	"github.com/luxfi/zap"
+	"lux.network/zap"
 )
 
 var placementSeq atomic.Int64

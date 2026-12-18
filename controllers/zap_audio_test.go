@@ -22,7 +22,7 @@ import (
 	"testing"
 
 	"hanzo.ai/ai/object"
-	"github.com/luxfi/zap"
+	"lux.network/zap"
 )
 
 // cloudStatus decodes the native cloud response status + error message.

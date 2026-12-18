@@ -56,14 +56,9 @@ require (
 	github.com/henomis/lingoose v0.1.0
 	github.com/hupe1980/go-huggingface v0.0.15
 	github.com/jackc/pgx/v5 v5.11.0
-	github.com/klauspost/compress v1.18.6
+	github.com/klauspost/compress v1.19.1
 	github.com/leverly/ChatGLM v1.2.0
 	github.com/lib/pq v1.12.3
-	github.com/luxfi/geth v1.20.5
-	github.com/luxfi/log v1.6.0
-	github.com/luxfi/metric v1.10.0
-	github.com/luxfi/trace v1.4.0
-	github.com/luxfi/zap v1.2.7
 	github.com/microsoft/go-mssqldb v1.9.5
 	github.com/openai/openai-go/v2 v2.1.1
 	github.com/oschwald/geoip2-golang v1.11.0
@@ -91,21 +86,26 @@ require (
 	golang.org/x/time v0.15.0
 	gopkg.in/yaml.v3 v3.0.1
 	hanzo.ai/account v0.3.4
-	hanzo.ai/authz v1.10.48
+	hanzo.ai/authz v1.10.50
 	hanzo.ai/dbx v1.17.6
 	hanzo.ai/decimal v0.1.3
 	hanzo.ai/money v0.2.6
 	hanzo.ai/outbound v1.0.1
 	hanzo.ai/sqlite v0.5.12
-	hanzo.ai/tasks v1.53.13
+	hanzo.ai/tasks v1.53.20
 	hanzo.ai/types v0.1.2
 	k8s.io/api v0.36.2
 	k8s.io/apimachinery v0.36.2
 	k8s.io/metrics v0.36.1
+	lux.network/geth v1.20.7
+	lux.network/log v1.6.5
+	lux.network/metric v1.11.5
+	lux.network/trace v1.4.1
+	lux.network/zap v1.2.13
 	sigs.k8s.io/kustomize/api v0.21.1
 	sigs.k8s.io/kustomize/kyaml v0.21.1
 	zap-proto.io/fiber/v3 v3.4.2
-	zap-proto.io/zip v1.37.50
+	zap-proto.io/zip v1.37.51
 )
 
 require (
@@ -199,7 +199,6 @@ require (
 	github.com/hanzoai/authz v1.10.30 // indirect
 	github.com/hanzoai/go-openai-realtime v1.0.0 // indirect
 	github.com/hanzoai/go-openai-realtime/contrib/ws-gorilla v1.0.0 // indirect
-	github.com/hanzoai/vfs v0.6.6 // indirect
 	github.com/hanzos3/crc64nvme v1.1.2 // indirect
 	github.com/hanzos3/md5-simd v1.1.3 // indirect
 	github.com/hashicorp/golang-lru v1.0.2 // indirect
@@ -217,16 +216,6 @@ require (
 	github.com/klauspost/cpuid/v2 v2.3.0 // indirect
 	github.com/klauspost/crc32 v1.3.0 // indirect
 	github.com/lithammer/shortuuid v3.0.0+incompatible // indirect
-	github.com/luxfi/accel v1.2.4 // indirect
-	github.com/luxfi/cache v1.3.1 // indirect
-	github.com/luxfi/container v0.2.2 // indirect
-	github.com/luxfi/crypto v1.20.15 // indirect
-	github.com/luxfi/crypto/ipa v1.2.4 // indirect
-	github.com/luxfi/ids v1.3.2 // indirect
-	github.com/luxfi/math v1.5.4 // indirect
-	github.com/luxfi/mdns v0.1.1 // indirect
-	github.com/luxfi/mock v0.1.1 // indirect
-	github.com/luxfi/pq v1.1.0 // indirect
 	github.com/mattn/go-colorable v0.1.15 // indirect
 	github.com/mattn/go-isatty v0.0.22 // indirect
 	github.com/mattn/go-runewidth v0.0.21 // indirect
@@ -310,6 +299,16 @@ require (
 	k8s.io/klog/v2 v2.140.0 // indirect
 	k8s.io/kube-openapi v0.0.0-20260330154417-16be699c7b31 // indirect
 	k8s.io/utils v0.0.0-20260319190234-28399d86e0b5 // indirect
+	lux.network/accel v1.3.4 // indirect
+	lux.network/cache v1.3.7 // indirect
+	lux.network/container v0.2.8 // indirect
+	lux.network/crypto v1.20.18 // indirect
+	lux.network/crypto/ipa v1.2.5 // indirect
+	lux.network/ids v1.3.6 // indirect
+	lux.network/math v1.5.6 // indirect
+	lux.network/mdns v0.2.2 // indirect
+	lux.network/mock v0.2.1 // indirect
+	lux.network/pq v1.1.3 // indirect
 	modernc.org/libc v1.72.3 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.11.0 // indirect

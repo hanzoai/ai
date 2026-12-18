@@ -29,7 +29,7 @@ import (
 
 	"hanzo.ai/ai/log"
 	"hanzo.ai/authz"
-	"github.com/luxfi/zap/forward"
+	"lux.network/zap/forward"
 
 	"hanzo.ai/ai/object"
 )

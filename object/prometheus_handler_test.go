@@ -19,7 +19,7 @@ import (
 	"strings"
 	"testing"
 
-	metric "github.com/luxfi/metric"
+	metric "lux.network/metric"
 )
 
 // TestMetricsHandlerContract locks the invariant that GET /v1/metrics answers

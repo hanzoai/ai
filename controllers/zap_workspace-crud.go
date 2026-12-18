@@ -42,7 +42,7 @@ import (
 	"hanzo.ai/ai/conf"
 	iam "hanzo.ai/ai/internal/iam"
 	"hanzo.ai/ai/util"
-	"github.com/luxfi/zap"
+	"lux.network/zap"
 )
 
 func init() {

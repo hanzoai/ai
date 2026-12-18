@@ -21,7 +21,7 @@ import (
 	"testing"
 
 	iam "hanzo.ai/ai/internal/iam"
-	"github.com/luxfi/zap"
+	"lux.network/zap"
 
 	"hanzo.ai/ai/object"
 )

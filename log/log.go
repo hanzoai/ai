@@ -28,7 +28,7 @@ import (
 	"fmt"
 	"strings"
 
-	luxlog "github.com/luxfi/log"
+	luxlog "lux.network/log"
 )
 
 // Info logs at info level.

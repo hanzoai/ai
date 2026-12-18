@@ -19,7 +19,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/luxfi/zap"
+	"lux.network/zap"
 
 	"hanzo.ai/ai/object"
 )
