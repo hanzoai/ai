@@ -101,10 +101,12 @@ require (
 	lux.network/log v1.6.5
 	lux.network/metric v1.11.5
 	lux.network/trace v1.4.1
-	lux.network/zap v1.2.13
+	lux.network/zap v1.2.14
 	sigs.k8s.io/kustomize/api v0.21.1
 	sigs.k8s.io/kustomize/kyaml v0.21.1
 	zap-proto.io/fiber/v3 v3.4.2
+	zap-proto.io/go v1.9.7
+	zap-proto.io/http v0.3.14
 	zap-proto.io/zip v1.37.51
 )
 
@@ -317,8 +319,6 @@ require (
 	sigs.k8s.io/randfill v1.0.0 // indirect
 	sigs.k8s.io/structured-merge-diff/v6 v6.3.2 // indirect
 	sigs.k8s.io/yaml v1.6.0 // indirect
-	zap-proto.io/go v1.9.5 // indirect
-	zap-proto.io/http v0.3.13 // indirect
 	zap-proto.io/mcp v1.0.7 // indirect
 )
 

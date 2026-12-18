@@ -950,12 +950,16 @@ const spareTries = 3
 
 var zenDiscoveryClient = &http.Client{Timeout: listWait, Transport: reaching(&http.Transport{Proxy: http.ProxyFromEnvironment})}
 
-// reaching is t with the plugin scheme registered on it: a family or decision
-// service whose address is plugin://<name> is answered in this process by the
-// plugin registered under that name (package plugin), every other address by t.
-// The address decides; the code that relays is the same either way.
+// reaching is t with the plugin and Pure-PQ ZAP schemes registered on it:
+// plugin://<name> is answered in-process (package plugin), zap:// and zaps://
+// speak zap-proto.io/http over Pure-PQ mTLS 1.3 (MLKEM1024 + ML-DSA-65/87),
+// and every other address uses t. The address decides; the code that relays
+// is the same either way.
 func reaching(t *http.Transport) *http.Transport {
 	t.RegisterProtocol(plugin.Scheme, plugin.Transport{Head: t.ResponseHeaderTimeout})
+	zt := newZapTransport()
+	t.RegisterProtocol("zap", zt)
+	t.RegisterProtocol("zaps", zt)
 	return t
 }
 
