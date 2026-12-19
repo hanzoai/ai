@@ -15,16 +15,31 @@
 package upstream
 
 import (
+	"bufio"
+	"crypto/ed25519"
+	"crypto/mldsa"
+	"crypto/rand"
 	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/json"
+	"encoding/pem"
+	"io"
+	"math/big"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/valyala/fasthttp"
 	"hanzo.ai/ai/object"
+	"zap-proto.io/go/transport"
+	zaphttp "zap-proto.io/http"
 )
 
 func TestAuthorizeRoutesThroughEgressWithIAMJWT(t *testing.T) {
@@ -238,5 +253,266 @@ func TestEgressLabelResolutionAndEnvLabels(t *testing.T) {
 		if got := req.Header.Get(HeaderEgressLabel); got != tc.want {
 			t.Errorf("provider.Name=%q -> X-Egress-Label=%q, want %q", tc.provName, got, tc.want)
 		}
+	}
+}
+
+type testEgressPQPKI struct {
+	caFile    string
+	certFile  string
+	keyFile   string
+	serverTLS *tls.Config
+}
+
+func makeTestEgressMLDSA65PKI(t *testing.T) testEgressPQPKI {
+	t.Helper()
+	dir := t.TempDir()
+
+	caKey, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	if err != nil {
+		t.Fatalf("mldsa.GenerateKey(CA): %v", err)
+	}
+	caTmpl := &x509.Certificate{
+		SerialNumber:          big.NewInt(1),
+		Subject:               pkix.Name{CommonName: "hanzo-egress-test-mldsa65-ca"},
+		NotBefore:             time.Now().Add(-time.Hour),
+		NotAfter:              time.Now().Add(time.Hour),
+		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageCRLSign,
+		BasicConstraintsValid: true,
+		IsCA:                  true,
+	}
+	caDER, err := x509.CreateCertificate(rand.Reader, caTmpl, caTmpl, caKey.Public(), caKey)
+	if err != nil {
+		t.Fatalf("CreateCertificate(CA): %v", err)
+	}
+	caCert, err := x509.ParseCertificate(caDER)
+	if err != nil {
+		t.Fatalf("ParseCertificate(CA): %v", err)
+	}
+	caPool := x509.NewCertPool()
+	caPool.AddCert(caCert)
+
+	caFile := filepath.Join(dir, "ca.crt")
+	if err := os.WriteFile(caFile, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caDER}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	signLeaf := func(serial int64, cn string, extUsage x509.ExtKeyUsage) (tls.Certificate, []byte, []byte) {
+		leafKey, err := mldsa.GenerateKey(mldsa.MLDSA65())
+		if err != nil {
+			t.Fatalf("mldsa.GenerateKey(%s): %v", cn, err)
+		}
+		tmpl := &x509.Certificate{
+			SerialNumber: big.NewInt(serial),
+			Subject:      pkix.Name{CommonName: cn},
+			NotBefore:    time.Now().Add(-time.Hour),
+			NotAfter:     time.Now().Add(time.Hour),
+			KeyUsage:     x509.KeyUsageDigitalSignature,
+			ExtKeyUsage:  []x509.ExtKeyUsage{extUsage},
+			DNSNames:     []string{"localhost"},
+			IPAddresses:  []net.IP{net.ParseIP("127.0.0.1")},
+		}
+		der, err := x509.CreateCertificate(rand.Reader, tmpl, caCert, leafKey.Public(), caKey)
+		if err != nil {
+			t.Fatalf("CreateCertificate(%s): %v", cn, err)
+		}
+		keyDER, err := x509.MarshalPKCS8PrivateKey(leafKey)
+		if err != nil {
+			t.Fatalf("MarshalPKCS8PrivateKey(%s): %v", cn, err)
+		}
+		leaf, err := x509.ParseCertificate(der)
+		if err != nil {
+			t.Fatalf("ParseCertificate(%s): %v", cn, err)
+		}
+		return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: leafKey, Leaf: leaf},
+			pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}),
+			pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER})
+	}
+
+	serverCert, _, _ := signLeaf(2, "hanzo-egress-test", x509.ExtKeyUsageServerAuth)
+	_, clientCertPEM, clientKeyPEM := signLeaf(3, "hanzo-ai-test", x509.ExtKeyUsageClientAuth)
+
+	certFile := filepath.Join(dir, "tls.crt")
+	keyFile := filepath.Join(dir, "tls.key")
+	if err := os.WriteFile(certFile, clientCertPEM, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(keyFile, clientKeyPEM, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	serverTLS := transport.PurePQTLSConfig(&tls.Config{
+		Certificates: []tls.Certificate{serverCert},
+		ClientCAs:    caPool,
+		ClientAuth:   tls.RequireAndVerifyClientCert,
+	})
+	return testEgressPQPKI{caFile: caFile, certFile: certFile, keyFile: keyFile, serverTLS: serverTLS}
+}
+
+func TestAuthorizeAndTransportPurePQZAPEgress(t *testing.T) {
+	pki := makeTestEgressMLDSA65PKI(t)
+
+	rawLn, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ln := tls.NewListener(rawLn, pki.serverTLS)
+	srv := &zaphttp.Server{Handler: func(ctx *fasthttp.RequestCtx) {
+		if string(ctx.Path()) != "/v1/relay" {
+			ctx.SetStatusCode(fasthttp.StatusNotFound)
+			return
+		}
+		if got := string(ctx.Request.Header.Peek("Authorization")); got != "Bearer pq-zap-jwt" {
+			ctx.SetStatusCode(fasthttp.StatusUnauthorized)
+			return
+		}
+		if got := string(ctx.Request.Header.Peek(HeaderEgressProvider)); got != "OpenRouter" {
+			ctx.SetStatusCode(fasthttp.StatusBadRequest)
+			return
+		}
+		if got := string(ctx.Request.Header.Peek(HeaderEgressLabel)); got != "key-2" {
+			ctx.SetStatusCode(fasthttp.StatusBadRequest)
+			return
+		}
+		if got := string(ctx.Request.Header.Peek(HeaderEgressPath)); got != "/api/v1/chat/completions" {
+			ctx.SetStatusCode(fasthttp.StatusBadRequest)
+			return
+		}
+		if strings.Contains(string(ctx.PostBody()), `"stream":true`) {
+			ctx.Response.Header.Set("Content-Type", "text/event-stream")
+			ctx.SetBodyStreamWriter(func(w *bufio.Writer) {
+				_, _ = w.WriteString("data: {\"choices\":[{\"delta\":{\"content\":\"pq-ok\"}}]}\n\n")
+				_ = w.Flush()
+				_, _ = w.WriteString("data: [DONE]\n\n")
+				_ = w.Flush()
+			})
+			return
+		}
+		ctx.Response.Header.Set("Content-Type", "application/json")
+		ctx.SetStatusCode(fasthttp.StatusOK)
+		ctx.SetBodyString(`{"id":"cmpl-pq","choices":[{"message":{"content":"ok"}}]}`)
+	}}
+	go func() { _ = srv.Serve(ln) }()
+	defer func() {
+		_ = srv.Close()
+		_ = ln.Close()
+	}()
+
+	addr := rawLn.Addr().String()
+	t.Cleanup(func() { ResetEgressFromEnv() })
+	t.Setenv("HANZO_EGRESS_URL", "zap+pq://"+addr)
+	t.Setenv("HANZO_EGRESS_ENFORCE", "true")
+	t.Setenv("EGRESS_TOKEN", "pq-zap-jwt")
+	t.Setenv("EGRESS_CLIENT_ID", "")
+	t.Setenv("EGRESS_CLIENT_SECRET", "")
+	t.Setenv("IAM_CLIENT_ID", "")
+	t.Setenv("IAM_CLIENT_SECRET", "")
+	t.Setenv("EGRESS_TLS_CERT", "")
+	t.Setenv("EGRESS_TLS_KEY", "")
+	t.Setenv("EGRESS_TLS_CA", "")
+	t.Setenv("HANZO_ZAP_TLS_CERT", pki.certFile)
+	t.Setenv("HANZO_ZAP_TLS_KEY", pki.keyFile)
+	t.Setenv("HANZO_ZAP_TLS_CA", pki.caFile)
+	t.Setenv("EGRESS_LABELS_OPENROUTER", "default,key-2")
+	ResetEgressFromEnv()
+
+	if got := EgressURL(); got != "zap+pq://"+addr+"/v1/relay" {
+		t.Fatalf("EgressURL() = %q, want zap+pq://%s/v1/relay", got, addr)
+	}
+
+	client := &http.Client{Transport: EgressTransport(nil)}
+	prov := &object.Provider{Type: "OpenRouter", Name: "OPENROUTER_API_KEY_2"}
+
+	// 1. Buffered JSON completion over Pure-PQ mTLS 1.3 ZAP.
+	req, err := http.NewRequest(http.MethodPost, "https://openrouter.ai/api/v1/chat/completions", strings.NewReader(`{"model":"zen-4","stream":false}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	Authorize(req, prov)
+	if req.URL.Scheme != "zap+pq" || req.URL.Host != addr || req.URL.Path != "/v1/relay" {
+		t.Fatalf("rewritten URL = %q, want zap+pq://%s/v1/relay", req.URL.String(), addr)
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatalf("buffered zap+pq request failed: %v", err)
+	}
+	body, err := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), `"cmpl-pq"`) {
+		t.Fatalf("buffered zap+pq response = %d %s", resp.StatusCode, body)
+	}
+
+	// 2. Streaming SSE completion over Pure-PQ mTLS 1.3 ZAP.
+	sreq, err := http.NewRequest(http.MethodPost, "https://openrouter.ai/api/v1/chat/completions", strings.NewReader(`{"model":"zen-4","stream":true}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	Authorize(sreq, prov)
+	sresp, err := client.Do(sreq)
+	if err != nil {
+		t.Fatalf("streaming zap+pq request failed: %v", err)
+	}
+	streamBody, err := io.ReadAll(sresp.Body)
+	_ = sresp.Body.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sresp.StatusCode != http.StatusOK || !strings.HasPrefix(sresp.Header.Get("Content-Type"), "text/event-stream") {
+		t.Fatalf("stream zap+pq status=%d ct=%q", sresp.StatusCode, sresp.Header.Get("Content-Type"))
+	}
+	if !strings.Contains(string(streamBody), `"pq-ok"`) || !strings.Contains(string(streamBody), `[DONE]`) {
+		t.Fatalf("stream zap+pq body = %q, missing chunks", string(streamBody))
+	}
+
+	// 3. Rejects classical Ed25519 server certs (fail-closed Pure-PQ verification).
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cTmpl := &x509.Certificate{
+		SerialNumber:          big.NewInt(9),
+		Subject:               pkix.Name{CommonName: "classical-egress"},
+		NotBefore:             time.Now().Add(-time.Hour),
+		NotAfter:              time.Now().Add(time.Hour),
+		KeyUsage:              x509.KeyUsageDigitalSignature,
+		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		IPAddresses:           []net.IP{net.ParseIP("127.0.0.1")},
+		BasicConstraintsValid: true,
+		IsCA:                  true,
+	}
+	cDER, err := x509.CreateCertificate(rand.Reader, cTmpl, cTmpl, pub, priv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cRawLn, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cLn := tls.NewListener(cRawLn, &tls.Config{
+		MinVersion:   tls.VersionTLS13,
+		Certificates: []tls.Certificate{{Certificate: [][]byte{cDER}, PrivateKey: priv}},
+	})
+	cSrv := &zaphttp.Server{Handler: func(ctx *fasthttp.RequestCtx) { ctx.SetStatusCode(fasthttp.StatusOK) }}
+	go func() { _ = cSrv.Serve(cLn) }()
+	defer func() {
+		_ = cSrv.Close()
+		_ = cLn.Close()
+	}()
+
+	badReq, _ := http.NewRequest(http.MethodPost, "zap+pq://"+cRawLn.Addr().String()+"/v1/relay", strings.NewReader(`{}`))
+	if _, err := client.Do(badReq); err == nil {
+		t.Fatal("Pure-PQ ZAP egress transport unexpectedly accepted classical Ed25519 server")
+	}
+
+	// 4. Fail-closed when PQ certs are unset.
+	t.Setenv("HANZO_ZAP_TLS_CERT", "")
+	t.Setenv("HANZO_ZAP_TLS_KEY", "")
+	t.Setenv("HANZO_ZAP_TLS_CA", "")
+	noCertClient := &http.Client{Transport: EgressTransport(nil)}
+	noCertReq, _ := http.NewRequest(http.MethodPost, "zap+pq://"+addr+"/v1/relay", strings.NewReader(`{}`))
+	if _, err := noCertClient.Do(noCertReq); err == nil {
+		t.Fatal("Pure-PQ ZAP egress transport succeeded without client certs")
 	}
 }
