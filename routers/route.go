@@ -19,11 +19,36 @@ import (
 	"net/http"
 	"reflect"
 	"strings"
+	"sync"
 
 	"zap-proto.io/zip"
 
 	"hanzo.ai/ai/controllers"
 )
+
+// skipByApp scopes an optional route-exclusion predicate to a single
+// RegisterExcluding call so concurrent hosts and tests never share global state.
+var skipByApp sync.Map // *zip.App -> func(string) bool
+
+func skipped(app *zip.App, path string) bool {
+	fn, ok := skipByApp.Load(app)
+	if !ok {
+		return false
+	}
+	return fn.(func(string) bool)(path)
+}
+
+// RegisterExcluding binds every /v1 route onto app except paths for which skip
+// returns true. A host whose routing table assigns earlier prefixes to sibling
+// apps passes its ownership check here so embedded ai registers only the routes
+// it owns, leaving standalone callers on Register unchanged.
+func RegisterExcluding(app *zip.App, skip func(string) bool) {
+	if skip != nil {
+		skipByApp.Store(app, skip)
+		defer skipByApp.Delete(app)
+	}
+	Register(app)
+}
 
 // How a path becomes a handler. One function, and this is the only one.
 //
@@ -52,6 +77,9 @@ var verbs = map[string]string{
 // mean a 500 the first time a customer called that address, discovered in
 // production by the customer. Now the binary refuses to start.
 func route(app *zip.App, path, mapping string) {
+	if skipped(app, path) {
+		return
+	}
 	for pair := range strings.SplitSeq(mapping, ";") {
 		verb, name, ok := strings.Cut(pair, ":")
 		if !ok {
