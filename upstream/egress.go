@@ -21,6 +21,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -305,11 +306,13 @@ func IsEgressTransport(rt http.RoundTripper) bool {
 }
 
 type egressRoundTripper struct {
-	base    http.RoundTripper
-	once    sync.Once
-	pq      http.RoundTripper
-	zapOnce sync.Once
-	zap     http.RoundTripper
+	base       http.RoundTripper
+	once       sync.Once
+	pq         http.RoundTripper
+	zapOnce    sync.Once
+	zap        http.RoundTripper
+	ztHTTPOnce sync.Once
+	ztHTTP     http.RoundTripper
 }
 
 func (e *egressRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -318,6 +321,32 @@ func (e *egressRoundTripper) RoundTrip(req *http.Request) (*http.Response, error
 			e.zap = NewPurePQZAPTransport()
 		})
 		return e.zap.RoundTrip(req)
+	}
+	if req != nil && req.URL != nil {
+		if svc, ok := ztServiceName(req.URL.Scheme, req.URL.Host); ok && svc != "" {
+			e.ztHTTPOnce.Do(func() {
+				var tr *http.Transport
+				if bt, ok := e.base.(*http.Transport); ok && bt != nil {
+					tr = bt.Clone()
+				} else {
+					tr = http.DefaultTransport.(*http.Transport).Clone()
+				}
+				tr.DialContext = func(ctx context.Context, _, addr string) (net.Conn, error) {
+					host, _, err := net.SplitHostPort(addr)
+					if err != nil {
+						host = addr
+					}
+					name := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(host)), ".zt")
+					fn := registeredZTDialer()
+					if fn == nil {
+						return nil, fmt.Errorf("upstream: dialing %s over hanzozt requires upstream.RegisterZTDialer", addr)
+					}
+					return fn(ctx, name)
+				}
+				e.ztHTTP = tr
+			})
+			return e.ztHTTP.RoundTrip(req)
+		}
 	}
 	if req != nil && (req.Header.Get(HeaderEgressProvider) != "" || (req.URL != nil && strings.HasPrefix(req.URL.Path, "/v1/route/"))) {
 		e.once.Do(func() {
