@@ -268,8 +268,9 @@ func EgressTLSConfig() (*tls.Config, error) {
 }
 
 // EgressTransport wraps base so requests routed to the configured egress relay
-// use the PQ TLS 1.3 transport when EGRESS_TLS_* are set, while all other
-// requests continue using base unchanged.
+// use Pure-PQ mTLS 1.3 ZAP (zap://, zaps://, zap+pq://) or the PQ TLS 1.3 HTTP
+// transport when EGRESS_TLS_* are set, while all other requests continue using
+// base unchanged.
 func EgressTransport(base http.RoundTripper) http.RoundTripper {
 	if base == nil {
 		base = http.DefaultTransport
@@ -287,12 +288,20 @@ func IsEgressTransport(rt http.RoundTripper) bool {
 }
 
 type egressRoundTripper struct {
-	base http.RoundTripper
-	once sync.Once
-	pq   http.RoundTripper
+	base    http.RoundTripper
+	once    sync.Once
+	pq      http.RoundTripper
+	zapOnce sync.Once
+	zap     http.RoundTripper
 }
 
 func (e *egressRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req != nil && req.URL != nil && isZAPScheme(req.URL.Scheme) {
+		e.zapOnce.Do(func() {
+			e.zap = NewPurePQZAPTransport()
+		})
+		return e.zap.RoundTrip(req)
+	}
 	if req != nil && req.Header.Get(HeaderEgressProvider) != "" {
 		e.once.Do(func() {
 			if tlsCfg, err := EgressTLSConfig(); err == nil && tlsCfg != nil {
@@ -450,7 +459,11 @@ func parseRelayURL(raw string) (*url.URL, error) {
 		s = "https://" + s
 	}
 	u, err := url.Parse(s)
-	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+	if err != nil || u.Host == "" {
+		return nil, fmt.Errorf("upstream: invalid egress URL %q", raw)
+	}
+	u.Scheme = strings.ToLower(u.Scheme)
+	if u.Scheme != "http" && u.Scheme != "https" && !isZAPScheme(u.Scheme) {
 		return nil, fmt.Errorf("upstream: invalid egress URL %q", raw)
 	}
 	basePath := strings.TrimRight(u.Path, "/")

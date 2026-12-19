@@ -105,7 +105,7 @@ require (
 	sigs.k8s.io/kustomize/api v0.21.1
 	sigs.k8s.io/kustomize/kyaml v0.21.1
 	zap-proto.io/fiber/v3 v3.4.2
-	zap-proto.io/go v1.9.7
+	zap-proto.io/go v1.9.8
 	zap-proto.io/http v0.3.14
 	zap-proto.io/zip v1.37.51
 )
