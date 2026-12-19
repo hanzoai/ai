@@ -56,15 +56,75 @@ import (
 )
 
 const (
-	strictHeader    = "X-Hanzo-Strict"
-	violationHeader = "X-Hanzo-Strict-Violation"
-	requestSha      = "X-Hanzo-Request-Sha256"
-	upstreamSha     = "X-Hanzo-Upstream-Sha256"
+	strictHeader            = "X-Hanzo-Strict"
+	noFallbackHeader        = "X-Hanzo-No-Fallback"
+	requireCheckpointHeader = "X-Hanzo-Require-Checkpoint"
+	checkpointShaHeader     = "X-Hanzo-Checkpoint-Sha256"
+	violationHeader         = "X-Hanzo-Strict-Violation"
+	requestSha              = "X-Hanzo-Request-Sha256"
+	upstreamSha             = "X-Hanzo-Upstream-Sha256"
 )
+
+var provenanceResponseHeaders = []string{
+	checkpointShaHeader,
+	"X-Hanzo-Delta-Sha256",
+	"X-Hanzo-Engine-Commit",
+	"X-Hanzo-Weights-Ref",
+	"X-Hanzo-Node",
+}
 
 // strictAsked reports a request that asked to be served unchanged or not at all.
 func (c *ApiController) strictAsked() bool {
-	return c.Header(strictHeader) == "1"
+	return c.Header(strictHeader) == "1" || c.Header(noFallbackHeader) == "1"
+}
+
+// relayProvenanceHeaders forwards verified engine/weights provenance headers from
+// an upstream hanzo-engine response to the caller verbatim.
+func (c *ApiController) relayProvenanceHeaders(h http.Header) {
+	if h == nil {
+		return
+	}
+	for _, k := range provenanceResponseHeaders {
+		if v := h.Get(k); v != "" {
+			c.SetHeader(k, v)
+		}
+	}
+}
+
+// verifyRequiredCheckpoint enforces X-Hanzo-Require-Checkpoint when set by a
+// benchmark or qualification caller. Returns false (having written a 409 refusal)
+// if the upstream response lacks or disagrees with the requested checkpoint SHA-256.
+func (c *ApiController) verifyRequiredCheckpoint(h http.Header) bool {
+	want := trimLower(c.Header(requireCheckpointHeader))
+	if want == "" {
+		return true
+	}
+	got := ""
+	if h != nil {
+		got = trimLower(h.Get(checkpointShaHeader))
+	}
+	if got == "" || got != want {
+		c.refuseStrict("checkpoint_mismatch", fmt.Sprintf("requested checkpoint %q, upstream served %q", want, got))
+		return false
+	}
+	return true
+}
+
+func trimLower(s string) string {
+	start, end := 0, len(s)
+	for start < end && (s[start] == ' ' || s[start] == '\t') {
+		start++
+	}
+	for end > start && (s[end-1] == ' ' || s[end-1] == '\t') {
+		end--
+	}
+	b := []byte(s[start:end])
+	for i := range b {
+		if b[i] >= 'A' && b[i] <= 'Z' {
+			b[i] += 'a' - 'A'
+		}
+	}
+	return string(b)
 }
 
 // refuseStrict answers a strict request that cannot be served as sent: 409, the

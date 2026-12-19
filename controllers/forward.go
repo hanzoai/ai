@@ -503,6 +503,17 @@ func (c *ApiController) forward(p pass) bool {
 			if n := len(p.prior); len(tried) > n {
 				recordRefusals(snap, sku, tried[n:], p.user, p.premium, p.req.Stream, p.id, p.start)
 			}
+			// Relay verified engine/weights provenance headers and enforce checkpoint
+			// pinning before delivering the answer.
+			if resp != nil {
+				c.relayProvenanceHeaders(resp.Header)
+				if !c.verifyRequiredCheckpoint(resp.Header) {
+					if resp.Body != nil {
+						_ = resp.Body.Close()
+					}
+					return true
+				}
+			}
 			// The proof is stamped on an answer only: a refusal was served nothing.
 			if p.strict {
 				c.SetHeader(strictHeader, "1")
