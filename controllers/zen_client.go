@@ -964,6 +964,11 @@ func reaching(t *http.Transport) *http.Transport {
 	t.RegisterProtocol("zap", zt)
 	t.RegisterProtocol("zaps", zt)
 	t.RegisterProtocol("zap+pq", zt)
+	t.RegisterProtocol("zap+purepq", zt)
+	t.RegisterProtocol("zt", zt)
+	t.RegisterProtocol("zap+pq+zt", zt)
+	t.RegisterProtocol("zap+purepq+zt", zt)
+	t.RegisterProtocol("zap+zt", zt)
 	return t
 }
 
