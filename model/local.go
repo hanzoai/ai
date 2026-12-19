@@ -113,6 +113,10 @@ func getLocalClientFromUrl(authToken string, url string) *openai.Client {
 	return c
 }
 
+// openRouterURL is where OpenRouter serves the OpenAI dialect. It routes by model
+// id, so the id is sent as given and OpenRouter decides whether it serves it.
+const openRouterURL = "https://openrouter.ai/api/v1"
+
 func (p *LocalModelProvider) GetPricing() string {
 	return getOpenAIModelPrice()
 }
@@ -226,7 +230,7 @@ func (p *LocalModelProvider) dialect() (client *openai.Client, flushThink func(s
 		return getAzureClientFromToken(p.deploymentName, p.secretKey, p.providerUrl, p.apiVersion), nil, flushDataAzure
 	case "GitHub":
 		return getGitHubClientFromToken(p.secretKey, p.providerUrl), nil, flushDataOpenai
-	case "Custom":
+	case "Custom", "OpenRouter":
 		return getLocalClientFromUrl(p.secretKey, p.providerUrl), nil, flushDataOpenai
 	}
 	return nil, nil, nil
