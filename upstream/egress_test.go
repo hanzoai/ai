@@ -16,6 +16,7 @@ package upstream
 
 import (
 	"bufio"
+	"context"
 	"crypto/ed25519"
 	"crypto/mldsa"
 	"crypto/rand"
@@ -32,6 +33,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -593,5 +595,184 @@ func TestAuthorizeSparkVideoRoutesViaPolicyRoute(t *testing.T) {
 		if got := req.Header.Get(HeaderEgressProvider); got != "" {
 			t.Errorf("%s %s -> unexpected %s=%q on policy route", tc.method, tc.rawURL, HeaderEgressProvider, got)
 		}
+	}
+}
+
+func TestZTEgressServiceParsingAndPurePQDial(t *testing.T) {
+	cases := []struct {
+		scheme  string
+		host    string
+		wantSvc string
+		wantZT  bool
+	}{
+		{"zt", "egress", "egress", true},
+		{"zt", "egress.zt", "egress", true},
+		{"zap+pq+zt", "egress", "egress", true},
+		{"zap+purepq+zt", "egress", "egress", true},
+		{"zap+zt", "zen", "zen", true},
+		{"zap+pq", "egress.zt", "egress", true},
+		{"zap+pq", "egress.zt:9653", "egress", true},
+		{"zap+pq", "hanzo-egress.hanzo.svc.cluster.local:9653", "", false},
+		{"https", "api.hanzo.ai", "", false},
+	}
+	for _, tc := range cases {
+		got, ok := ztServiceName(tc.scheme, tc.host)
+		if ok != tc.wantZT || got != tc.wantSvc {
+			t.Errorf("ztServiceName(%q, %q) = (%q, %v), want (%q, %v)", tc.scheme, tc.host, got, ok, tc.wantSvc, tc.wantZT)
+		}
+	}
+
+	// Build an ML-DSA-65 mesh PKI matching Secret/hanzo-pq-zap-tls (CN=hanzo-pq-zap.internal).
+	dir := t.TempDir()
+	caKey, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	if err != nil {
+		t.Fatal(err)
+	}
+	caTmpl := &x509.Certificate{
+		SerialNumber:          big.NewInt(1),
+		Subject:               pkix.Name{CommonName: "hanzo-pq-ca"},
+		NotBefore:             time.Now().Add(-time.Hour),
+		NotAfter:              time.Now().Add(time.Hour),
+		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature,
+		BasicConstraintsValid: true,
+		IsCA:                  true,
+	}
+	caDER, err := x509.CreateCertificate(rand.Reader, caTmpl, caTmpl, caKey.Public(), caKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	caCert, err := x509.ParseCertificate(caDER)
+	if err != nil {
+		t.Fatal(err)
+	}
+	caPool := x509.NewCertPool()
+	caPool.AddCert(caCert)
+	caFile := filepath.Join(dir, "ca.crt")
+	if err := os.WriteFile(caFile, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caDER}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	leafKey, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	if err != nil {
+		t.Fatal(err)
+	}
+	leafTmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(2),
+		Subject:      pkix.Name{CommonName: meshInternalSNI},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(time.Hour),
+		KeyUsage:     x509.KeyUsageDigitalSignature,
+		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth},
+		DNSNames:     []string{meshInternalSNI, "s3", "cloud"},
+	}
+	leafDER, err := x509.CreateCertificate(rand.Reader, leafTmpl, caCert, leafKey.Public(), caKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	leafKeyDER, err := x509.MarshalPKCS8PrivateKey(leafKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	leafParsed, err := x509.ParseCertificate(leafDER)
+	if err != nil {
+		t.Fatal(err)
+	}
+	meshCert := tls.Certificate{Certificate: [][]byte{leafDER}, PrivateKey: leafKey, Leaf: leafParsed}
+	certFile := filepath.Join(dir, "tls.crt")
+	keyFile := filepath.Join(dir, "tls.key")
+	if err := os.WriteFile(certFile, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: leafDER}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(keyFile, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: leafKeyDER}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	serverTLS := transport.PurePQTLSConfig(&tls.Config{
+		Certificates: []tls.Certificate{meshCert},
+		ClientCAs:    caPool,
+		ClientAuth:   tls.RequireAndVerifyClientCert,
+	})
+	rawLn, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ln := tls.NewListener(rawLn, serverTLS)
+	srv := &zaphttp.Server{Handler: func(ctx *fasthttp.RequestCtx) {
+		ctx.Response.Header.Set("Content-Type", "application/json")
+		ctx.SetStatusCode(fasthttp.StatusOK)
+		ctx.SetBodyString(`{"id":"zt-egress-ok"}`)
+	}}
+	go func() { _ = srv.Serve(ln) }()
+	defer func() {
+		_ = srv.Close()
+		_ = ln.Close()
+	}()
+
+	t.Cleanup(func() {
+		RegisterZTDialer(nil)
+		ResetEgressFromEnv()
+	})
+	t.Setenv("HANZO_EGRESS_URL", "zt://egress")
+	t.Setenv("HANZO_EGRESS_ENFORCE", "true")
+	t.Setenv("EGRESS_TOKEN", "zt-jwt")
+	t.Setenv("EGRESS_CLIENT_ID", "")
+	t.Setenv("EGRESS_CLIENT_SECRET", "")
+	t.Setenv("IAM_CLIENT_ID", "")
+	t.Setenv("IAM_CLIENT_SECRET", "")
+	t.Setenv("EGRESS_TLS_CERT", "")
+	t.Setenv("EGRESS_TLS_KEY", "")
+	t.Setenv("EGRESS_TLS_CA", "")
+	t.Setenv("HANZO_ZAP_TLS_CERT", "")
+	t.Setenv("HANZO_ZAP_TLS_KEY", "")
+	t.Setenv("HANZO_ZAP_TLS_CA", "")
+	t.Setenv("HANZO_PQ_TLS_DIR", dir)
+	ResetEgressFromEnv()
+
+	if !EgressEnabled() || EgressURL() != "zt://egress/v1/relay" {
+		t.Fatalf("EgressEnabled=%v EgressURL=%q, want true / zt://egress/v1/relay", EgressEnabled(), EgressURL())
+	}
+
+	// 1. Fails closed when no ZT dialer is registered.
+	RegisterZTDialer(nil)
+	prov := &object.Provider{Type: "OpenRouter", Name: "OPENROUTER_API_KEY"}
+	client := &http.Client{Transport: EgressTransport(nil)}
+	req0, _ := http.NewRequest(http.MethodPost, "https://openrouter.ai/api/v1/chat/completions", strings.NewReader(`{}`))
+	Authorize(req0, prov)
+	if _, err := client.Do(req0); err == nil {
+		t.Fatal("zt://egress succeeded without a registered ZT dialer")
+	}
+
+	// 2. Dials logical service "egress" via registered ZT dialer + Pure-PQ mTLS (mesh SNI).
+	var mu sync.Mutex
+	var dialedServices []string
+	RegisterZTDialer(func(ctx context.Context, service string) (net.Conn, error) {
+		mu.Lock()
+		dialedServices = append(dialedServices, service)
+		mu.Unlock()
+		return (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, "tcp", rawLn.Addr().String())
+	})
+
+	req, _ := http.NewRequest(http.MethodPost, "https://openrouter.ai/api/v1/chat/completions", strings.NewReader(`{"model":"zen-4"}`))
+	Authorize(req, prov)
+	if req.URL.String() != "zt://egress/v1/relay" {
+		t.Fatalf("rewritten URL = %q, want zt://egress/v1/relay", req.URL.String())
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatalf("zt://egress request failed: %v", err)
+	}
+	body, err := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), `"zt-egress-ok"`) {
+		t.Fatalf("zt://egress response = %d %s", resp.StatusCode, body)
+	}
+	mu.Lock()
+	gotDialed := append([]string(nil), dialedServices...)
+	mu.Unlock()
+	if len(gotDialed) != 1 || gotDialed[0] != "egress" {
+		t.Fatalf("ZT dialer called with %v, want [egress]", gotDialed)
 	}
 }
