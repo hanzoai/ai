@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"net/http"
 	"reflect"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -434,10 +435,31 @@ func creditPoolRestrictedBody(body []byte) bool {
 	return creditPoolRestricted(strings.ToLower(rawUpstreamErrorMessage(body)))
 }
 
+// Some vendors refuse the maximum cost of one request even though a smaller
+// request could still run. Keep the amount and the vendor's billing URL private.
+// Match the vendor's own sentence only, never quoted input or error metadata.
+const requestBudgetMessage = "provider cannot reserve this request's token budget"
+
+var affordability = regexp.MustCompile(`(?i)^this request requires more credits, or fewer max_tokens[.] you requested up to [0-9]+ tokens, but can only afford [1-9][0-9]*([.]|$)`)
+
+func requestBudgetBody(body []byte) bool {
+	return affordability.MatchString(rawUpstreamErrorMessage(body))
+}
+
+func requestBudgetRefusal(err error) bool {
+	if upstreamHTTPStatus(err) != http.StatusPaymentRequired || codeOf(err) != "" {
+		return false
+	}
+	return strings.TrimPrefix(err.Error(), "402 ") == requestBudgetMessage
+}
+
 // refusalMessage returns the customer-safe sentence from an upstream refusal
 // body while preserving credit-pool classification when sayable() drops a
 // message that also names a vendor or console link.
 func refusalMessage(status int, body []byte) string {
+	if status == http.StatusPaymentRequired && requestBudgetBody(body) {
+		return requestBudgetMessage
+	}
 	said := upstreamErrorMessage(body)
 	if status == http.StatusNotFound && !creditPoolRestricted(strings.ToLower(said)) && creditPoolRestrictedBody(body) {
 		return "active credit pool restrictions"
@@ -458,8 +480,8 @@ func cooldownFor(err error) time.Duration {
 		return 0 // not the provider's fault; nothing to hold against it
 	}
 	msg := strings.ToLower(err.Error())
-	if lacksModel(msg) {
-		return 0 // healthy vendor, absent item
+	if requestBudgetRefusal(err) || lacksModel(msg) {
+		return 0 // healthy for other requests
 	}
 	// A DEAD CREDENTIAL RESTS AS LONG AS AN EMPTY ACCOUNT, because it is the same
 	// operational class: broke() is "only a human with a credit card clears it",
@@ -504,7 +526,7 @@ func credentialRefusal(err error) bool {
 func broke(err error, msg string) bool {
 	switch upstreamHTTPStatus(err) {
 	case http.StatusPaymentRequired:
-		return true
+		return !requestBudgetRefusal(err)
 	case http.StatusNotFound:
 		return creditPoolRestricted(msg)
 	case 0:

@@ -34,6 +34,7 @@ package controllers
 //
 // An account-level refusal moves the SAME request to the next account:
 //
+//	402  positive but insufficient token allowance → next key without cooling
 //	402  the account cannot pay          → next key; this key cools for priced routes
 //	401  the key is not accepted         → next key; this key cools for every route
 //	404  active credit pool restrictions → next key; this key cools (priced or all)
@@ -475,6 +476,11 @@ func sendKeyed(r *http.Request, p *object.Provider, names []string, list string,
 		}
 		switch resp.StatusCode {
 		case http.StatusPaymentRequired:
+			// A large request must not disable smaller ones. Try the next key
+			// with the original body. Never silently lower the caller's cap.
+			if !free && requestBudgetResponse(resp) {
+				break
+			}
 			cool(k, scopePriced)
 			emptied(p.Name, object.AccountOf(names, list, k), askedModel(r), resp.StatusCode)
 			// A 402 on a free route is the vendor refusing the account even its free
@@ -546,6 +552,22 @@ func askedModel(r *http.Request) string {
 	}
 	_ = json.NewDecoder(io.LimitReader(b, 1<<20)).Decode(&m)
 	return m.Model
+}
+
+// Inspect at most 64 KiB of a refusal and leave the original body readable
+// and closable, including for a vendor that sends an oversized error page.
+func requestBudgetResponse(resp *http.Response) bool {
+	if resp == nil || resp.Body == nil || resp.StatusCode != http.StatusPaymentRequired {
+		return false
+	}
+	const limit = 64 << 10
+	body := resp.Body
+	b, err := io.ReadAll(io.LimitReader(body, limit+1))
+	resp.Body = struct {
+		io.Reader
+		io.Closer
+	}{io.MultiReader(bytes.NewReader(b), body), body}
+	return err == nil && len(b) <= limit && requestBudgetBody(b)
 }
 
 // creditPoolRefusal reports whether a 404 response is an upstream key/account

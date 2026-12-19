@@ -277,6 +277,9 @@ func announce(model string, a attempt) {
 		supplyRefused.WithLabelValues(a.provider, reasonCredential).Inc()
 		log.Error("provider=%s rejected our credential (401) serving model=%s — this key is dead or revoked; the request FAILED OVER, so customers are being served and only this vendor is idle. Rotate it: %v",
 			a.provider, model, a.err)
+	case a.status == http.StatusPaymentRequired && requestBudgetRefusal(a.err):
+		supplyRefused.WithLabelValues(a.provider, reasonRefused).Inc()
+		log.Warn("provider=%s could not reserve the requested token budget for model=%s", a.provider, model)
 	case a.status == http.StatusPaymentRequired:
 		supplyRefused.WithLabelValues(a.provider, reasonFunding).Inc()
 		emptied(a.provider, "", model, a.status)
