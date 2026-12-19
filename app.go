@@ -75,6 +75,14 @@ import (
 // argument and removes the whole dependency: ai now imports zip and nothing of
 // its host's.
 func App(secrets object.SecretStore) (*zip.App, error) {
+	return AppExcluding(secrets, nil)
+}
+
+// AppExcluding builds the ai zip.App like App while omitting routes for which
+// skip returns true, so a host embedding ai alongside apps that own earlier
+// /v1 prefixes (such as /v1/metrics, /v1/search, /v1/index) never double-declares
+// them.
+func AppExcluding(secrets object.SecretStore, skip func(string) bool) (*zip.App, error) {
 	// THE BODY CEILING IS A TRANSPORT SETTING, AND IT HAS TO BE SAID. Left unset,
 	// fiber substitutes DefaultBodyLimit — 4 MiB — onto fasthttp's
 	// MaxRequestBodySize, and the socket then refuses a 25 MiB transcription
@@ -115,7 +123,7 @@ func App(secrets object.SecretStore) (*zip.App, error) {
 	object.SetSecretStore(secrets)
 
 	// Route wiring is a pure, dependency-free concern (separately tested).
-	routes(app)
+	routesExcluding(app, skip)
 	built.Store(app)
 
 	// Runtime init (DB, providers, filters, billing) — the side that needs
@@ -179,7 +187,11 @@ func App(secrets object.SecretStore) (*zip.App, error) {
 // the relay existed to cross is gone with it: no adaptor, no second router, no
 // context to stow and restore across it.
 func routes(app *zip.App) {
-	routers.Register(app)
+	routesExcluding(app, nil)
+}
+
+func routesExcluding(app *zip.App, skip func(string) bool) {
+	routers.RegisterExcluding(app, skip)
 }
 
 // built is the app this process serves. One value, published by App, so the

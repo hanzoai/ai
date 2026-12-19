@@ -68,3 +68,25 @@ func TestSearchRouteStillRegistered(t *testing.T) {
 		t.Fatal("/v1/search is not registered — the native search route was lost")
 	}
 }
+
+func TestRegisterExcludingSkipsYieldedRoutes(t *testing.T) {
+	yielded := map[string]bool{
+		"/v1/metrics":      true,
+		"/v1/search":       true,
+		"/v1/search/stats": true,
+		"/v1/index":        true,
+	}
+	app := zip.New(zip.Config{DisableStartupMessage: true, ReadBufferSize: 32 << 10})
+	routesExcluding(app, func(path string) bool { return yielded[path] })
+	table := routers.Patterns(app)
+	for path := range yielded {
+		if _, ok := table[path]; ok {
+			t.Errorf("%s remained registered despite exclusion predicate", path)
+		}
+	}
+	for _, keep := range []string{"/v1/models", "/v1/chat/completions", "/v1/admin/ai/providers", "/v1/ai/memory/search"} {
+		if _, ok := table[keep]; !ok {
+			t.Errorf("%s was dropped even though exclusion predicate returned false", keep)
+		}
+	}
+}
