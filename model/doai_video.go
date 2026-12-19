@@ -105,7 +105,21 @@ type doaiVideoRecord struct {
 // that is the caller's job to poll via RetrieveVideoDOAI. baseURL is the
 // provider's ProviderUrl (…/v1); apiKey is the resolved provider key (never
 // logged).
+// VideoOptions configures the HTTP client and request authorization hook used
+// by the DOAI/spark-video async video calls. A zero value preserves the legacy
+// direct-bearer behavior via videoHTTPClient().
+type VideoOptions struct {
+	Client    *http.Client
+	Authorize func(*http.Request)
+}
+
 func CreateVideoDOAI(ctx context.Context, baseURL, apiKey string, req VideoGenRequest) (id, status string, err error) {
+	return CreateVideoDOAIWithOptions(ctx, baseURL, apiKey, req, VideoOptions{})
+}
+
+// CreateVideoDOAIWithOptions is CreateVideoDOAI with custom HTTP client and
+// authorization wiring (used by controllers to route through hanzo-egress).
+func CreateVideoDOAIWithOptions(ctx context.Context, baseURL, apiKey string, req VideoGenRequest, opts VideoOptions) (id, status string, err error) {
 	if strings.TrimSpace(req.Prompt) == "" {
 		return "", "", fmt.Errorf("video generation requires a non-empty prompt")
 	}
@@ -125,7 +139,7 @@ func CreateVideoDOAI(ctx context.Context, baseURL, apiKey string, req VideoGenRe
 	}
 
 	base := strings.TrimRight(baseURL, "/")
-	resp, err := doaiVideoDo(ctx, videoHTTPClient(), http.MethodPost, base+"/videos", apiKey, payload)
+	resp, err := doaiVideoDo(ctx, opts.clientOrDefault(), http.MethodPost, base+"/videos", apiKey, opts.Authorize, payload)
 	if err != nil {
 		return "", "", err
 	}
@@ -155,11 +169,17 @@ func CreateVideoDOAI(ctx context.Context, baseURL, apiKey string, req VideoGenRe
 // trip per /v1/videos/{id} request, so the pod never holds a request open across
 // the minutes a generation takes.
 func RetrieveVideoDOAI(ctx context.Context, baseURL, apiKey, id string) (status, errMsg string, err error) {
+	return RetrieveVideoDOAIWithOptions(ctx, baseURL, apiKey, id, VideoOptions{})
+}
+
+// RetrieveVideoDOAIWithOptions is RetrieveVideoDOAI with custom HTTP client and
+// authorization wiring (used by controllers to route through hanzo-egress).
+func RetrieveVideoDOAIWithOptions(ctx context.Context, baseURL, apiKey, id string, opts VideoOptions) (status, errMsg string, err error) {
 	if strings.TrimSpace(id) == "" {
 		return "", "", fmt.Errorf("video retrieve requires an id")
 	}
 	base := strings.TrimRight(baseURL, "/")
-	resp, err := doaiVideoDo(ctx, videoHTTPClient(), http.MethodGet, base+"/videos/"+id, apiKey, nil)
+	resp, err := doaiVideoDo(ctx, opts.clientOrDefault(), http.MethodGet, base+"/videos/"+id, apiKey, opts.Authorize, nil)
 	if err != nil {
 		return "", "", err
 	}
@@ -187,11 +207,18 @@ func RetrieveVideoDOAI(ctx context.Context, baseURL, apiKey, id string) (status,
 // placeholder the async API returns while the job is still in_progress) is
 // rejected rather than handed back as a clip.
 func DownloadVideoBytesDOAI(ctx context.Context, baseURL, apiKey, id string) (data []byte, mime string, err error) {
+	return DownloadVideoBytesDOAIWithOptions(ctx, baseURL, apiKey, id, VideoOptions{})
+}
+
+// DownloadVideoBytesDOAIWithOptions is DownloadVideoBytesDOAI with custom HTTP
+// client and authorization wiring (used by controllers to route through
+// hanzo-egress).
+func DownloadVideoBytesDOAIWithOptions(ctx context.Context, baseURL, apiKey, id string, opts VideoOptions) (data []byte, mime string, err error) {
 	if strings.TrimSpace(id) == "" {
 		return nil, "", fmt.Errorf("video download requires an id")
 	}
 	base := strings.TrimRight(baseURL, "/")
-	resp, err := doaiVideoDo(ctx, videoHTTPClient(), http.MethodGet, base+"/videos/"+id+"/content", apiKey, nil)
+	resp, err := doaiVideoDo(ctx, opts.clientOrDefault(), http.MethodGet, base+"/videos/"+id+"/content", apiKey, opts.Authorize, nil)
 	if err != nil {
 		return nil, "", err
 	}
@@ -234,6 +261,13 @@ func DownloadVideoBytesDOAI(ctx context.Context, baseURL, apiKey, id string) (da
 	return data, mime, nil
 }
 
+func (o VideoOptions) clientOrDefault() *http.Client {
+	if o.Client != nil {
+		return o.Client
+	}
+	return videoHTTPClient()
+}
+
 // videoHTTPClient returns the shared proxy HTTP client (falling back to the
 // default), so upstream video calls ride the same egress path as every other
 // provider request.
@@ -244,9 +278,10 @@ func videoHTTPClient() *http.Client {
 	return http.DefaultClient
 }
 
-// doaiVideoDo builds and sends one authenticated request. The apiKey rides the
-// Authorization header only (never logged, never in the URL or body).
-func doaiVideoDo(ctx context.Context, client *http.Client, method, url, apiKey string, body []byte) (*http.Response, error) {
+// doaiVideoDo builds and sends one authenticated request. When authorize is
+// non-nil it owns request authentication and egress rewriting; otherwise apiKey
+// rides Authorization directly (never logged, never in the URL or body).
+func doaiVideoDo(ctx context.Context, client *http.Client, method, url, apiKey string, authorize func(*http.Request), body []byte) (*http.Response, error) {
 	var rdr io.Reader
 	if body != nil {
 		rdr = bytes.NewReader(body)
@@ -258,7 +293,9 @@ func doaiVideoDo(ctx context.Context, client *http.Client, method, url, apiKey s
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	if apiKey != "" {
+	if authorize != nil {
+		authorize(req)
+	} else if apiKey != "" {
 		req.Header.Set("Authorization", "Bearer "+apiKey)
 	}
 	resp, err := client.Do(req)
