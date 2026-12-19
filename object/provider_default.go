@@ -16,6 +16,7 @@ package object
 
 import (
 	"fmt"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -315,8 +316,17 @@ func GetModelProviderByName(name string) (*Provider, error) {
 	}
 	if provider != nil {
 		// Resolve KMS-backed secrets (e.g. "kms://DO_AI_API_KEY" → actual key).
+		// When hanzo-egress holds custody for this provider (HANZO_EGRESS_URL set),
+		// an absent plaintext secret is the target secretless state: clear the
+		// unresolved kms:// ref so upstream.Authorize routes via hanzo-egress.
 		if err := ResolveProviderSecret(provider); err != nil {
-			return nil, err
+			if egressCustodiedProvider(provider) {
+				if strings.HasPrefix(provider.ClientSecret, "kms://") {
+					provider.ClientSecret = ""
+				}
+			} else {
+				return nil, err
+			}
 		}
 	}
 	providerByNameCacheMu.Lock()
@@ -367,7 +377,13 @@ func GetModelProviderByNameForOrg(orgId, name string) (*Provider, error) {
 	if provider != nil {
 		// BYOK key is stored as a kms:// ref (never plaintext); resolve it.
 		if err := ResolveProviderSecret(provider); err != nil {
-			return nil, err
+			if egressCustodiedProvider(provider) {
+				if strings.HasPrefix(provider.ClientSecret, "kms://") {
+					provider.ClientSecret = ""
+				}
+			} else {
+				return nil, err
+			}
 		}
 	}
 	orgProviderCacheMu.Lock()
@@ -398,4 +414,31 @@ func GetModelProviderByType(providerType string) (*Provider, error) {
 		return nil, nil
 	}
 	return provider, nil
+}
+
+// egressCustodiedProvider reports whether provider's upstream credential is
+// custodied in hanzo-egress when HANZO_EGRESS_URL / EGRESS_URL is configured.
+func egressCustodiedProvider(p *Provider) bool {
+	if p == nil {
+		return false
+	}
+	if strings.TrimSpace(os.Getenv("HANZO_EGRESS_URL")) == "" && strings.TrimSpace(os.Getenv("EGRESS_URL")) == "" {
+		return false
+	}
+	if strings.EqualFold(strings.TrimSpace(p.Name), "spark-video") {
+		return true
+	}
+	enforce := strings.ToLower(strings.TrimSpace(os.Getenv("HANZO_EGRESS_ENFORCE")))
+	if enforce == "" {
+		enforce = strings.ToLower(strings.TrimSpace(os.Getenv("EGRESS_ENFORCE")))
+	}
+	if enforce != "1" && enforce != "true" && enforce != "yes" {
+		return false
+	}
+	switch strings.ToLower(strings.TrimSpace(p.Type)) {
+	case "openai", "openrouter", "anthropic", "claude", "nvidia", "fireworks", "digitalocean", "grok", "gemini", "deepseek", "moonshot", "cohere", "jina":
+		return true
+	default:
+		return false
+	}
 }

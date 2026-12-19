@@ -516,3 +516,82 @@ func TestAuthorizeAndTransportPurePQZAPEgress(t *testing.T) {
 		t.Fatal("Pure-PQ ZAP egress transport succeeded without client certs")
 	}
 }
+
+func TestAuthorizeSparkVideoRoutesViaPolicyRoute(t *testing.T) {
+	t.Cleanup(func() { ResetEgressFromEnv() })
+
+	// 1. Backwards compatibility: HANZO_EGRESS_URL unset stays direct with raw bearer.
+	t.Setenv("HANZO_EGRESS_URL", "")
+	t.Setenv("EGRESS_URL", "")
+	t.Setenv("HANZO_EGRESS_ENFORCE", "")
+	ResetEgressFromEnv()
+
+	prov := &object.Provider{
+		Name:         "spark-video",
+		Type:         "DigitalOcean",
+		ProviderUrl:  "https://spark-video.hanzo.ai/v1",
+		ClientSecret: "raw-spark-key",
+	}
+	directReq, _ := http.NewRequest(http.MethodPost, "https://spark-video.hanzo.ai/v1/videos", nil)
+	Authorize(directReq, prov)
+	if directReq.URL.String() != "https://spark-video.hanzo.ai/v1/videos" {
+		t.Fatalf("direct URL = %q, want original", directReq.URL.String())
+	}
+	if got := directReq.Header.Get("Authorization"); got != "Bearer raw-spark-key" {
+		t.Fatalf("direct Authorization = %q, want Bearer raw-spark-key", got)
+	}
+
+	// 2. HANZO_EGRESS_URL set (zap+pq://) + empty/kms secret routes via /v1/route/spark-video/*
+	//    (NOT /v1/relay DigitalOcean), preserving method, path, and query.
+	t.Setenv("HANZO_EGRESS_URL", "zap+pq://hanzo-egress.hanzo.svc.cluster.local:9653")
+	t.Setenv("HANZO_EGRESS_ENFORCE", "true")
+	t.Setenv("EGRESS_TOKEN", "egress-jwt-spark-video")
+	t.Setenv("EGRESS_CLIENT_ID", "")
+	t.Setenv("EGRESS_CLIENT_SECRET", "")
+	t.Setenv("IAM_CLIENT_ID", "")
+	t.Setenv("IAM_CLIENT_SECRET", "")
+	ResetEgressFromEnv()
+
+	if !EgressRouteActive("spark-video", true) {
+		t.Fatal("EgressRouteActive(spark-video, true) = false, want true")
+	}
+
+	for _, tc := range []struct {
+		method   string
+		rawURL   string
+		wantURL  string
+		secret   string
+	}{
+		{
+			method:  http.MethodPost,
+			rawURL:  "https://spark-video.hanzo.ai/v1/videos",
+			wantURL: "zap+pq://hanzo-egress.hanzo.svc.cluster.local:9653/v1/route/spark-video/v1/videos",
+			secret:  "",
+		},
+		{
+			method:  http.MethodGet,
+			rawURL:  "https://spark-video.hanzo.ai/v1/videos/vid_42",
+			wantURL: "zap+pq://hanzo-egress.hanzo.svc.cluster.local:9653/v1/route/spark-video/v1/videos/vid_42",
+			secret:  "kms://SPARK_VIDEO_API_KEY",
+		},
+		{
+			method:  http.MethodGet,
+			rawURL:  "https://spark-video.hanzo.ai/v1/videos/vid_42/content?variant=mp4",
+			wantURL: "zap+pq://hanzo-egress.hanzo.svc.cluster.local:9653/v1/route/spark-video/v1/videos/vid_42/content?variant=mp4",
+			secret:  "legacy-key-stripped-by-enforce",
+		},
+	} {
+		p := &object.Provider{Name: "spark-video", Type: "DigitalOcean", ClientSecret: tc.secret}
+		req, _ := http.NewRequest(tc.method, tc.rawURL, nil)
+		Authorize(req, p)
+		if req.URL.String() != tc.wantURL {
+			t.Errorf("%s %s -> URL=%q, want %q", tc.method, tc.rawURL, req.URL.String(), tc.wantURL)
+		}
+		if got := req.Header.Get("Authorization"); got != "Bearer egress-jwt-spark-video" {
+			t.Errorf("%s %s -> Authorization=%q, want Bearer egress-jwt-spark-video", tc.method, tc.rawURL, got)
+		}
+		if got := req.Header.Get(HeaderEgressProvider); got != "" {
+			t.Errorf("%s %s -> unexpected %s=%q on policy route", tc.method, tc.rawURL, HeaderEgressProvider, got)
+		}
+	}
+}

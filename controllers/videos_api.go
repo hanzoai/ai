@@ -28,7 +28,24 @@ import (
 	iam "hanzo.ai/ai/internal/iam"
 	"hanzo.ai/ai/model"
 	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/upstream"
 )
+
+// videoClient is the shared HTTP client for async video requests (spark-video
+// and compatible backends), wrapped with upstream.EgressTransport so Pure-PQ
+// ZAP (:9653) and PQ TLS 1.3 hanzo-egress routes apply uniformly.
+var videoClient = &http.Client{
+	Transport: upstream.EgressTransport(nil),
+}
+
+func videoCallOptions(provider *object.Provider) model.VideoOptions {
+	return model.VideoOptions{
+		Client: videoClient,
+		Authorize: func(req *http.Request) {
+			upstream.Authorize(req, provider)
+		},
+	}
+}
 
 // This file completes the OpenAI-compatible surface alongside chat, embeddings,
 // images, and audio with the ASYNC text-to-video API — modelled on OpenAI Sora:
@@ -235,12 +252,12 @@ func (c *ApiController) VideosGenerations() {
 	ctx, cancel := context.WithTimeout(c.Context(), 60*time.Second)
 	defer cancel()
 
-	upstreamID, upstreamStatus, err := model.CreateVideoDOAI(ctx, upstreamURL, provider.ClientSecret, model.VideoGenRequest{
+	upstreamID, upstreamStatus, err := model.CreateVideoDOAIWithOptions(ctx, upstreamURL, provider.ClientSecret, model.VideoGenRequest{
 		UpstreamModel: provider.SubType,
 		Prompt:        req.Prompt,
 		Size:          req.Size,
 		Seconds:       req.Seconds,
-	})
+	}, videoCallOptions(provider))
 	if err != nil {
 		hold.settle(0) // nothing produced → release the reservation, bill nothing
 		c.recordVideoUsage(c.Context(), authUser, provider, req.Model, isPremium, 0, "error", err.Error(), startTime)
@@ -314,7 +331,7 @@ func (c *ApiController) RetrieveVideo() {
 	defer cancel()
 
 	upstreamURL := upstreamBase(provider)
-	status, errMsg, err := model.RetrieveVideoDOAI(ctx, upstreamURL, provider.ClientSecret, job.upstreamID)
+	status, errMsg, err := model.RetrieveVideoDOAIWithOptions(ctx, upstreamURL, provider.ClientSecret, job.upstreamID, videoCallOptions(provider))
 	if err != nil {
 		c.ResponseError(fmt.Sprintf("Video status poll failed: %s", err.Error()))
 		return
@@ -381,7 +398,7 @@ func (c *ApiController) VideoContent() {
 	defer cancel()
 
 	upstreamURL := upstreamBase(provider)
-	data, mime, err := model.DownloadVideoBytesDOAI(ctx, upstreamURL, provider.ClientSecret, job.upstreamID)
+	data, mime, err := model.DownloadVideoBytesDOAIWithOptions(ctx, upstreamURL, provider.ClientSecret, job.upstreamID, videoCallOptions(provider))
 	if err != nil {
 		c.ResponseError(fmt.Sprintf("Video download failed: %s", err.Error()))
 		return

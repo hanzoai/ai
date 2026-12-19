@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"hanzo.ai/ai/model"
 	"hanzo.ai/ai/object"
 	"hanzo.ai/ai/upstream"
 )
@@ -40,6 +41,7 @@ func TestAllUpstreamHTTPClientsWrappedInEgressTransport(t *testing.T) {
 		"rerankEmbeddingsClient": rerankEmbeddingsClient,
 		"transcriptClient":       transcriptClient,
 		"decisionsClient":        decisionsClient,
+		"videoClient":            videoClient,
 	}
 	if hc, ok := providerUsageHTTP.(*http.Client); ok {
 		clients["providerUsageHTTP"] = hc
@@ -206,5 +208,81 @@ func TestFamilyKeysRotateThroughEgressLabelsOn402(t *testing.T) {
 	}
 	if len(seenLabels) != 2 || seenLabels[0] != "default" || seenLabels[1] != "key-2" {
 		t.Fatalf("seenLabels = %v, want [default key-2]", seenLabels)
+	}
+}
+
+// TestSparkVideoRoutesViaEgressWithoutRawKey verifies that create, poll, and
+// download for spark-video route cleanly through hanzo-egress /v1/route/spark-video
+// with zero local SPARK_VIDEO_API_KEY.
+func TestSparkVideoRoutesViaEgressWithoutRawKey(t *testing.T) {
+	var seen []string
+	egressSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if got := r.Header.Get("Authorization"); got != "Bearer egress-jwt-video" {
+			t.Errorf("Authorization = %q, want Bearer egress-jwt-video", got)
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		seen = append(seen, r.Method+" "+r.URL.Path)
+		switch r.Method + " " + r.URL.Path {
+		case "POST /v1/route/spark-video/v1/videos":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"id":"vid_egress_1","object":"video","status":"queued"}`))
+		case "GET /v1/route/spark-video/v1/videos/vid_egress_1":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"id":"vid_egress_1","object":"video","status":"completed"}`))
+		case "GET /v1/route/spark-video/v1/videos/vid_egress_1/content":
+			w.Header().Set("Content-Type", "video/mp4")
+			_, _ = w.Write([]byte("FAKE_MP4_BYTES"))
+		default:
+			w.WriteHeader(http.StatusForbidden)
+		}
+	}))
+	defer egressSrv.Close()
+
+	t.Cleanup(func() { upstream.ResetEgressFromEnv() })
+	t.Setenv("HANZO_EGRESS_URL", egressSrv.URL)
+	t.Setenv("HANZO_EGRESS_ENFORCE", "true")
+	t.Setenv("EGRESS_TOKEN", "egress-jwt-video")
+	t.Setenv("EGRESS_CLIENT_ID", "")
+	t.Setenv("EGRESS_CLIENT_SECRET", "")
+	t.Setenv("IAM_CLIENT_ID", "")
+	t.Setenv("IAM_CLIENT_SECRET", "")
+	upstream.ResetEgressFromEnv()
+
+	prov := &object.Provider{
+		Name:        "spark-video",
+		Type:        "DigitalOcean",
+		ProviderUrl: "https://spark-video.hanzo.ai/v1",
+	}
+	opts := videoCallOptions(prov)
+
+	id, status, err := model.CreateVideoDOAIWithOptions(context.Background(), prov.ProviderUrl, "", model.VideoGenRequest{
+		UpstreamModel: "wan2-2-t2v-a14b",
+		Prompt:        "a hummingbird in golden light",
+	}, opts)
+	if err != nil {
+		t.Fatalf("CreateVideoDOAIWithOptions: %v", err)
+	}
+	if id != "vid_egress_1" || status != "queued" {
+		t.Fatalf("create got (%q, %q), want (vid_egress_1, queued)", id, status)
+	}
+
+	st, _, err := model.RetrieveVideoDOAIWithOptions(context.Background(), prov.ProviderUrl, "", id, opts)
+	if err != nil {
+		t.Fatalf("RetrieveVideoDOAIWithOptions: %v", err)
+	}
+	if st != "completed" {
+		t.Fatalf("retrieve status = %q, want completed", st)
+	}
+
+	data, mime, err := model.DownloadVideoBytesDOAIWithOptions(context.Background(), prov.ProviderUrl, "", id, opts)
+	if err != nil {
+		t.Fatalf("DownloadVideoBytesDOAIWithOptions: %v", err)
+	}
+	if string(data) != "FAKE_MP4_BYTES" || mime != "video/mp4" {
+		t.Fatalf("download got (%q, %q), want (FAKE_MP4_BYTES, video/mp4)", string(data), mime)
+	}
+	if len(seen) != 3 {
+		t.Fatalf("seen = %v, want 3 egress route calls", seen)
 	}
 }

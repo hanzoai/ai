@@ -57,6 +57,7 @@ import (
 
 	"hanzo.ai/ai/model"
 	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/upstream"
 )
 
 // ── Group self-registration ───────────────────────────────────────────────
@@ -156,7 +157,13 @@ func zapVideosGenerateHandler(ctx context.Context, auth string, body []byte) (*z
 
 	// KMS secrets (env-first) so a kms:// ClientSecret is usable upstream.
 	if err := object.ResolveProviderSecret(provider); err != nil {
-		log.Error("ZAP: KMS resolve %s: %v", provider.Name, err)
+		if upstream.EgressRouteActive(provider.Name, true) {
+			if strings.HasPrefix(provider.ClientSecret, "kms://") {
+				provider.ClientSecret = ""
+			}
+		} else {
+			log.Error("ZAP: KMS resolve %s: %v", provider.Name, err)
+		}
 	}
 	if upstreamModel != "" {
 		provider.SubType = upstreamModel
@@ -183,12 +190,12 @@ func zapVideosGenerateHandler(ctx context.Context, auth string, body []byte) (*z
 	createCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
 
-	upstreamID, upstreamStatus, err := model.CreateVideoDOAI(createCtx, upstreamURL, provider.ClientSecret, model.VideoGenRequest{
+	upstreamID, upstreamStatus, err := model.CreateVideoDOAIWithOptions(createCtx, upstreamURL, provider.ClientSecret, model.VideoGenRequest{
 		UpstreamModel: provider.SubType,
 		Prompt:        req.Prompt,
 		Size:          req.Size,
 		Seconds:       req.Seconds,
-	})
+	}, videoCallOptions(provider))
 	if err != nil {
 		hold.settle(0) // nothing produced → release the reservation, bill nothing
 		zapRecordVideoUsage(ctx, authUser, provider, req.Model, isPremium, 0, "error", err.Error(), startTime)
@@ -251,7 +258,7 @@ func zapVideoRetrieve(ctx context.Context, auth, id string) (*zap.Message, error
 	defer cancel()
 
 	upstreamURL := upstreamBase(provider)
-	status, errStr, err := model.RetrieveVideoDOAI(pollCtx, upstreamURL, provider.ClientSecret, job.upstreamID)
+	status, errStr, err := model.RetrieveVideoDOAIWithOptions(pollCtx, upstreamURL, provider.ClientSecret, job.upstreamID, videoCallOptions(provider))
 	if err != nil {
 		return object.BuildCloudResponse(502, nil, "Video status poll failed: "+err.Error())
 	}
@@ -313,7 +320,7 @@ func zapVideoContent(ctx context.Context, auth, id string) (*zap.Message, error)
 	defer cancel()
 
 	upstreamURL := upstreamBase(provider)
-	data, _, err := model.DownloadVideoBytesDOAI(dlCtx, upstreamURL, provider.ClientSecret, job.upstreamID)
+	data, _, err := model.DownloadVideoBytesDOAIWithOptions(dlCtx, upstreamURL, provider.ClientSecret, job.upstreamID, videoCallOptions(provider))
 	if err != nil {
 		return object.BuildCloudResponse(502, nil, "Video download failed: "+err.Error())
 	}
@@ -386,7 +393,13 @@ func zapResolveOwnedVideoJob(auth, id string) (*videoJob, *object.Provider, *iam
 
 	// KMS secrets (env-first) so the re-resolved provider's ClientSecret is usable.
 	if err := object.ResolveProviderSecret(provider); err != nil {
-		log.Error("ZAP: KMS resolve %s: %v", provider.Name, err)
+		if upstream.EgressRouteActive(provider.Name, true) {
+			if strings.HasPrefix(provider.ClientSecret, "kms://") {
+				provider.ClientSecret = ""
+			}
+		} else {
+			log.Error("ZAP: KMS resolve %s: %v", provider.Name, err)
+		}
 	}
 
 	return job, provider, authUser, nil, true

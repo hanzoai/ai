@@ -59,8 +59,17 @@ var egressProviders = map[string]bool{
 	"jina":         true,
 }
 
+// egressPolicyRoutes maps named non-relay providers (lowercased provider.Name)
+// to their declarative /v1/route/<id>/* policy route on hanzoai/egress.
+// Checked before egressProviders so providers like spark-video (Type:
+// DigitalOcean) route to their pinned host rather than /v1/relay.
+var egressPolicyRoutes = map[string]string{
+	"spark-video": "spark-video",
+}
+
 type egressClient struct {
 	mu       sync.Mutex
+	baseURL  *url.URL
 	relayURL *url.URL
 	iamURL   string
 	appID    string
@@ -98,7 +107,8 @@ func newEgressClientFromEnv() *egressClient {
 		c.audience = defaultEgressAudience
 	}
 	if raw != "" {
-		if u, err := parseRelayURL(raw); err == nil {
+		if b, u, err := parseEgressURLs(raw); err == nil {
+			c.baseURL = b
 			c.relayURL = u
 		}
 	}
@@ -132,6 +142,13 @@ func EgressURL() string {
 		return ""
 	}
 	return defaultEgress.relayURL.String()
+}
+
+// EgressRouteActive reports whether providerName is configured to route through
+// a declarative /v1/route/<id>/* policy route on hanzoai/egress.
+func EgressRouteActive(providerName string, emptySecret bool) bool {
+	_, ok := defaultEgress.activeRoute(providerName, emptySecret)
+	return ok
 }
 
 // EgressLabels returns the configured hanzo-egress credential labels for
@@ -302,7 +319,7 @@ func (e *egressRoundTripper) RoundTrip(req *http.Request) (*http.Response, error
 		})
 		return e.zap.RoundTrip(req)
 	}
-	if req != nil && req.Header.Get(HeaderEgressProvider) != "" {
+	if req != nil && (req.Header.Get(HeaderEgressProvider) != "" || (req.URL != nil && strings.HasPrefix(req.URL.Path, "/v1/route/"))) {
 		e.once.Do(func() {
 			if tlsCfg, err := EgressTLSConfig(); err == nil && tlsCfg != nil {
 				if bt, ok := e.base.(*http.Transport); ok {
@@ -327,6 +344,67 @@ func (c *egressClient) enabled() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.relayURL != nil
+}
+
+func (c *egressClient) activeRoute(providerName string, emptySecret bool) (string, bool) {
+	c.mu.Lock()
+	base := c.baseURL
+	enforce := c.enforce
+	c.mu.Unlock()
+	if base == nil {
+		return "", false
+	}
+	routeID, ok := egressPolicyRoutes[strings.ToLower(strings.TrimSpace(providerName))]
+	if !ok {
+		return "", false
+	}
+	if !emptySecret && !enforce {
+		return "", false
+	}
+	return routeID, true
+}
+
+// rewriteRoute retargets req in-place to <egress>/v1/route/<routeID><origPath>,
+// preserving the original HTTP method, path, and query string, stripping vendor
+// auth headers, and stamping a fresh Hanzo IAM JWT (aud=hanzo-egress).
+func (c *egressClient) rewriteRoute(req *http.Request, routeID string) {
+	if req == nil || req.URL == nil {
+		return
+	}
+	c.mu.Lock()
+	base := c.baseURL
+	c.mu.Unlock()
+	if base == nil {
+		return
+	}
+
+	origPath := req.URL.Path
+	if !strings.HasPrefix(origPath, "/") {
+		origPath = "/" + origPath
+	}
+	routePrefix := strings.TrimRight(base.Path, "/") + "/v1/route/" + routeID
+
+	target := *base
+	target.Path = routePrefix + origPath
+	if req.URL.RawPath != "" {
+		rp := req.URL.RawPath
+		if !strings.HasPrefix(rp, "/") {
+			rp = "/" + rp
+		}
+		target.RawPath = routePrefix + rp
+	} else {
+		target.RawPath = ""
+	}
+	target.RawQuery = req.URL.RawQuery
+	target.Fragment = ""
+
+	req.URL = &target
+	req.Host = target.Host
+	req.Header.Del("x-api-key")
+	req.Header.Del("Authorization")
+	if tok, err := c.bearer(req.Context()); err == nil && tok != "" {
+		req.Header.Set("Authorization", "Bearer "+tok)
+	}
 }
 
 // active reports whether a request for providerType should be routed through
@@ -453,26 +531,36 @@ func (c *egressClient) bearer(ctx context.Context) (string, error) {
 	return out.AccessToken, nil
 }
 
-func parseRelayURL(raw string) (*url.URL, error) {
+func parseEgressURLs(raw string) (baseURL, relayURL *url.URL, err error) {
 	s := strings.TrimSpace(raw)
 	if !strings.Contains(s, "://") {
 		s = "https://" + s
 	}
 	u, err := url.Parse(s)
 	if err != nil || u.Host == "" {
-		return nil, fmt.Errorf("upstream: invalid egress URL %q", raw)
+		return nil, nil, fmt.Errorf("upstream: invalid egress URL %q", raw)
 	}
 	u.Scheme = strings.ToLower(u.Scheme)
 	if u.Scheme != "http" && u.Scheme != "https" && !isZAPScheme(u.Scheme) {
-		return nil, fmt.Errorf("upstream: invalid egress URL %q", raw)
-	}
-	basePath := strings.TrimRight(u.Path, "/")
-	if !strings.HasSuffix(basePath, "/v1/relay") {
-		u.Path = basePath + "/v1/relay"
+		return nil, nil, fmt.Errorf("upstream: invalid egress URL %q", raw)
 	}
 	u.RawQuery = ""
 	u.Fragment = ""
-	return u, nil
+
+	basePath := strings.TrimRight(u.Path, "/")
+	basePath = strings.TrimSuffix(basePath, "/v1/relay")
+
+	b := *u
+	b.Path = basePath
+
+	r := *u
+	r.Path = basePath + "/v1/relay"
+	return &b, &r, nil
+}
+
+func parseRelayURL(raw string) (*url.URL, error) {
+	_, r, err := parseEgressURLs(raw)
+	return r, err
 }
 
 func safeLabel(s string) bool {

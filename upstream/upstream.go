@@ -136,7 +136,12 @@ func Authorize(req *http.Request, provider *object.Provider) {
 	if provider == nil {
 		return
 	}
-	if defaultEgress.active(provider.Type, provider.ClientSecret == "") {
+	emptySecret := strings.TrimSpace(provider.ClientSecret) == "" || strings.HasPrefix(provider.ClientSecret, "kms://")
+	if routeID, ok := defaultEgress.activeRoute(provider.Name, emptySecret); ok {
+		defaultEgress.rewriteRoute(req, routeID)
+		return
+	}
+	if defaultEgress.active(provider.Type, emptySecret) {
 		defaultEgress.rewrite(req, provider.Type, provider.Name)
 		return
 	}
