@@ -167,7 +167,7 @@ func (c *ApiController) placementOrgs() (org, also string, err error) {
 			also = u.Owner
 		}
 	}
-	token := bearerToken(c.Header("Authorization"), c.Fiber().Cookies(iamTokenCookieName))
+	token := bearerToken(c.Header("Authorization"), c.sessionToken())
 	if token != "" && !isJwtToken(token) && !isRunKey(token) && !isPublishableKey(token) {
 		owner, perr := object.ProviderOwnerByKey(token)
 		if perr != nil {

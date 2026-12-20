@@ -100,7 +100,7 @@ func (c *ApiController) GetSessionClaims() *iam.Claims {
 }
 
 func (c *ApiController) resolveClaims() *iam.Claims {
-	token := bearerToken(c.Header("Authorization"), c.Fiber().Cookies(iamTokenCookieName))
+	token := bearerToken(c.Header("Authorization"), c.sessionToken())
 	if token == "" {
 		return nil
 	}
@@ -117,18 +117,22 @@ func (c *ApiController) resolveClaims() *iam.Claims {
 // It takes claims rather than a token because the callers hold claims; the token
 // they were parsed from rides along on AccessToken, and that is what the browser
 // gets back.
-func (c *ApiController) SetSessionClaims(claims *iam.Claims) {
+//
+// It refuses (errSessionTooLong) a token the cookie pieces cannot hold: the caller
+// answers that, and no half of the credential is stored.
+func (c *ApiController) SetSessionClaims(claims *iam.Claims) error {
 	// Who the caller is decides which organization the request acts in, so both
 	// answers above stop being this request's answers here.
 	c.orgKnown, c.claimsKnown = false, false
 
 	if claims == nil {
 		c.clearIamTokenCookie()
-		return
+		return nil
 	}
 	if claims.AccessToken != "" {
-		c.setIamTokenCookie(claims.AccessToken, claims.ExpiresAt.Time)
+		return c.setIamTokenCookie(claims.AccessToken, claims.ExpiresAt.Time)
 	}
+	return nil
 }
 
 // GetSessionUser is the caller, or nil when the request carries no credential
@@ -143,21 +147,20 @@ func (c *ApiController) GetSessionUser() *iam.User {
 
 // SetSessionUser refreshes the identity on the visit's own credential. A nil
 // user ends it.
-func (c *ApiController) SetSessionUser(user *iam.User) {
+func (c *ApiController) SetSessionUser(user *iam.User) error {
 	if user == nil {
-		c.SetSessionClaims(nil)
-		return
+		return c.SetSessionClaims(nil)
 	}
 	claims := c.GetSessionClaims()
 	if claims == nil {
-		return
+		return nil
 	}
 	// The verdict is the request's, not the record's: a fresher copy of the row
 	// keeps the SuperAdmin answer the host gave for this request.
 	sudo := claims.User.Sudo
 	claims.User = *user
 	claims.User.Sudo = sudo
-	c.SetSessionClaims(claims)
+	return c.SetSessionClaims(claims)
 }
 
 func (c *ApiController) GetSessionUsername() string {

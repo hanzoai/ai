@@ -115,7 +115,7 @@ func TestNoZapDoorServesAConfinedToken(t *testing.T) {
 		"authorization": {probe, "", map[string]string{"Authorization": bearer}},
 		"any scheme":    {probe, "", map[string]string{"Authorization": "bearer " + tok}},
 		"x-api-key":     {probe, "", map[string]string{"x-api-key": tok}},
-		"iam cookie":    {probe, "", map[string]string{"Cookie": "a=b; hanzo_iam_token=" + tok}},
+		"iam cookie":    {probe, "", map[string]string{"Cookie": "a=b; __Host-hanzo_iam_token=" + tok}},
 		"query":         {probe, "x=1&access_token=" + strings.ReplaceAll(tok, ".", "%2E"), nil},
 		"fast path":     {"/v1/chat/completions", "", map[string]string{"Authorization": bearer}},
 		"balance":       {"/v1/balance", "", map[string]string{"Authorization": bearer}},
@@ -140,7 +140,7 @@ func TestNoZapDoorServesAConfinedToken(t *testing.T) {
 	for name, set := range map[string]func(*http.Request){
 		"authorization": func(r *http.Request) { r.Header.Set("Authorization", bearer) },
 		"x-api-key":     func(r *http.Request) { r.Header.Set("X-Api-Key", tok) },
-		"iam cookie":    func(r *http.Request) { r.AddCookie(&http.Cookie{Name: "hanzo_iam_token", Value: tok}) },
+		"iam cookie":    func(r *http.Request) { r.AddCookie(&http.Cookie{Name: "__Host-hanzo_iam_token", Value: tok}) },
 	} {
 		r := httptest.NewRequest(http.MethodPost, "/v1/ai/stores", nil)
 		set(r)

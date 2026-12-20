@@ -247,8 +247,9 @@ func hanzoFamily(f *modelFamily) bool { return f == zenFam || f == ensoFam }
 // for a person, which named its model: like an API key, it gets that model or a
 // refusal (402, saying what pays), never limited mode's free model in its place.
 func Apps(c *zip.Ctx) []string {
-	claims := (&ApiController{Ctx: c}).GetSessionClaims()
-	if claims == nil || iam.Confined(bearerToken(c.Header("Authorization"), c.Fiber().Cookies(iamTokenCookieName))) {
+	a := &ApiController{Ctx: c}
+	claims := a.GetSessionClaims()
+	if claims == nil || iam.Confined(bearerToken(c.Header("Authorization"), a.sessionToken())) {
 		return nil
 	}
 	return append([]string(nil), claims.Audience...)

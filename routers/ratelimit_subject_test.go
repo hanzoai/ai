@@ -74,7 +74,7 @@ func browser(t *testing.T, u iam.User, path string) probe {
 	t.Helper()
 	return ask(http.MethodPost, path).
 		body([]byte(`{}`)).
-		with("Cookie", "hanzo_iam_token="+authtest.Token(t, u))
+		with("Cookie", "__Host-hanzo_iam_token="+authtest.Token(t, u))
 }
 
 // A COOKIE SESSION IS A CALLER, AND A CALLER MEETS THE CEILINGS.
