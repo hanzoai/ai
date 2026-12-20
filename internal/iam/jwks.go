@@ -25,6 +25,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"hanzo.ai/authz/edge"
 )
 
 // JWKS-based token verification. The published JWKS (served at
@@ -55,6 +57,20 @@ var (
 
 const jwksTTL = 10 * time.Minute
 
+// keys holds one edge.Keys per JWKS URL: the cache the ML-DSA-65 path reads, the
+// same one every other verifier of IAM's tokens reads.
+var keys sync.Map
+
+// keysFor returns the cache for an endpoint's JWKS.
+func keysFor(endpoint string) *edge.Keys {
+	url := jwksURL(endpoint)
+	if k, ok := keys.Load(url); ok {
+		return k.(*edge.Keys)
+	}
+	k, _ := keys.LoadOrStore(url, edge.NewKeys(url, jwksTTL))
+	return k.(*edge.Keys)
+}
+
 // ForgetJWKSCache drops the cached key set for one endpoint. The cache is keyed
 // by URL, and a URL says nothing about whether the server behind it still signs
 // with the same key: an httptest server hands its port to the next one as soon
@@ -64,6 +80,7 @@ func ForgetJWKSCache(endpoint string) {
 	jwksCacheMu.Lock()
 	delete(jwksCache, jwksURL(endpoint))
 	jwksCacheMu.Unlock()
+	keys.Delete(jwksURL(endpoint))
 }
 
 // jwksURL derives the JWKS endpoint from an IAM base URL.

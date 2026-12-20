@@ -27,7 +27,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/golang-jwt/jwt/v4"
+	"github.com/golang-jwt/jwt/v5"
 	"hanzo.ai/ai/internal/authtest"
 	"hanzo.ai/ai/object"
 	"zap-proto.io/zip"

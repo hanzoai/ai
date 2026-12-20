@@ -22,7 +22,7 @@ import (
 
 	"time"
 
-	"github.com/golang-jwt/jwt/v4"
+	"github.com/golang-jwt/jwt/v5"
 )
 
 // Without an IAM to check a bearer against there must be no socket at all.

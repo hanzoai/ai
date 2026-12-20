@@ -21,7 +21,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/golang-jwt/jwt/v4"
+	"github.com/golang-jwt/jwt/v5"
 )
 
 // A token IAM delegated for model calls is signed by a key the public JWKS never

@@ -21,8 +21,9 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/golang-jwt/jwt/v4"
+	"github.com/golang-jwt/jwt/v5"
 	"hanzo.ai/account"
+	"hanzo.ai/authz"
 )
 
 // Claims is the verified access-token claim set. It embeds the User (so a token
@@ -57,7 +58,7 @@ type Claims struct {
 // failure would be invisible and would bill the wrong account.
 
 // ParseJwtToken verifies a JWT's signature against the IAM server's published
-// JWKS (proper OIDC) and returns its claims. RS256/RS512/ES256/ES512 only.
+// JWKS (proper OIDC) and returns its claims. ML-DSA-65, RS256/RS512/ES256/ES512.
 func ParseJwtToken(token string) (*Claims, error) { return ensureClient().ParseJwtToken(token) }
 
 // ParseJwtToken verifies token against this client's IAM endpoint JWKS, falling
@@ -72,6 +73,8 @@ func ParseJwtToken(token string) (*Claims, error) { return ensureClient().ParseJ
 func (c *Client) ParseJwtToken(token string) (*Claims, error) {
 	t, err := jwt.ParseWithClaims(token, &Claims{}, func(token *jwt.Token) (any, error) {
 		switch token.Method.Alg() {
+		case authz.AlgMLDSA65:
+			return c.mldsaKeys(token)
 		case jwt.SigningMethodES256.Alg(), jwt.SigningMethodES512.Alg(),
 			jwt.SigningMethodRS256.Alg(), jwt.SigningMethodRS512.Alg():
 			// Prefer JWKS (canonical, public keys) over any configured cert PEM.
@@ -94,6 +97,30 @@ func (c *Client) ParseJwtToken(token string) (*Claims, error) {
 		}
 	}
 	return nil, err
+}
+
+// mldsaKeys resolves the keys an ML-DSA-65 token may be verified against: the AKP
+// keys the stated IAM publishes under the token's `kid`. A token that names no
+// `kid` is refused rather than tried against every key, and there is no
+// certificate fallback: an ML-DSA-65 key is only ever one IAM publishes.
+func (c *Client) mldsaKeys(token *jwt.Token) (any, error) {
+	endpoint := statedEndpoint(c.Endpoint)
+	if endpoint == "" {
+		return nil, errors.New("iam: no IAM endpoint stated, so no key to verify an ML-DSA-65 token against")
+	}
+	kid, _ := token.Header["kid"].(string)
+	if kid == "" {
+		return nil, errors.New("iam: token names no key id")
+	}
+	found := keysFor(endpoint).Resolve(kid)
+	if len(found) == 0 {
+		return nil, fmt.Errorf("iam: no jwks key for kid %q", kid)
+	}
+	set := jwt.VerificationKeySet{}
+	for _, k := range found {
+		set.Keys = append(set.Keys, k)
+	}
+	return set, nil
 }
 
 // homeOrg sets User.Owner to the account's home org: the first entry of the

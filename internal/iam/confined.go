@@ -21,7 +21,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/golang-jwt/jwt/v4"
+	"github.com/golang-jwt/jwt/v5"
 )
 
 // Inference is the scope of a token IAM DELEGATED for model calls (iam

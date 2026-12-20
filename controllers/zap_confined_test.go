@@ -23,7 +23,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/golang-jwt/jwt/v4"
+	"github.com/golang-jwt/jwt/v5"
 	"lux.network/zap"
 
 	"hanzo.ai/ai/object"
