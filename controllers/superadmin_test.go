@@ -35,7 +35,7 @@ func (p *people) signedInOrgs(t *testing.T, user *iam.User, orgs ...account.OrgR
 		ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour)),
 		Orgs:      orgs,
 	}
-	token := jwt.NewWithClaims(jwt.SigningMethodRS256, claims)
+	token := jwt.NewWithClaims(iam.SigningMethodMLDSA65, claims)
 	token.Header["kid"] = p.kid
 	signed, err := token.SignedString(p.key)
 	if err != nil {

@@ -3,12 +3,10 @@
 package controllers
 
 import (
-	"crypto/rand"
-	"crypto/rsa"
+	"crypto/mldsa"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"math/big"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -63,7 +61,7 @@ type people struct {
 	// endpoints refuses the others', so one double serves all three rather than a
 	// second standing up beside it: sk- keys and pk- keys answer at the endpoints
 	// above, and a signed token is verified against the JWKS this publishes.
-	key    *rsa.PrivateKey
+	key    *mldsa.PrivateKey
 	kid    string // this double's own: a verifier that cached an earlier test's key under a shared kid refused this one's signatures
 	issuer string
 }
@@ -84,7 +82,7 @@ func (p *people) signedIn(t *testing.T, user *iam.User) string {
 		ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour)),
 		Orgs:      authtest.Home(*user),
 	}
-	token := jwt.NewWithClaims(jwt.SigningMethodRS256, claims)
+	token := jwt.NewWithClaims(iam.SigningMethodMLDSA65, claims)
 	token.Header["kid"] = p.kid
 	signed, err := token.SignedString(p.key)
 	if err != nil {
@@ -135,16 +133,19 @@ func (p *people) asUser(t *testing.T, user *iam.User) string {
 // withIAM stands up the double for one test and points the resolver at it.
 func withIAM(t *testing.T) *people {
 	t.Helper()
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	key, err := mldsa.GenerateKey(mldsa.MLDSA65())
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := &people{by: map[string]*iam.User{}, orgs: map[string]string{}, key: key, kid: fmt.Sprintf("test-%x", key.PublicKey.N.Bytes()[:8])}
+	pub := key.Public().(*mldsa.PublicKey)
+	pubBytes := pub.Bytes()
+	p := &people{by: map[string]*iam.User{}, orgs: map[string]string{}, key: key, kid: fmt.Sprintf("test-%x", pubBytes[:8])}
 	jwks := map[string]any{"keys": []map[string]string{{
-		"kty": "RSA",
+		"kty": "MLDSA",
+		"alg": iam.AlgMLDSA65,
+		"use": "sig",
 		"kid": p.kid,
-		"n":   base64.RawURLEncoding.EncodeToString(key.PublicKey.N.Bytes()),
-		"e":   base64.RawURLEncoding.EncodeToString(big.NewInt(int64(key.PublicKey.E)).Bytes()),
+		"x":   base64.RawURLEncoding.EncodeToString(pubBytes),
 	}}}
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

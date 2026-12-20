@@ -36,6 +36,11 @@ type AuthConfig struct {
 	Certificate      string
 	OrganizationName string
 	ApplicationName  string
+
+	// AllowLegacyClassicalCrypto explicitly opts into accepting legacy classical
+	// JWT signing methods (RS256/RS512/ES256/ES512) alongside MLDSA65 during
+	// controlled migration windows. Default false: strict FIPS 204 MLDSA65 only.
+	AllowLegacyClassicalCrypto bool
 }
 
 // Client talks to a Hanzo IAM server over its /v1/iam/ JSON REST API and

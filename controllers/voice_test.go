@@ -15,11 +15,14 @@
 package controllers
 
 import (
+	"crypto/rand"
+	"crypto/rsa"
+	"encoding/base64"
 	"encoding/json"
+	"math/big"
 	"net/http"
 	"net/http/httptest"
 	"testing"
-
 	"time"
 
 	"github.com/golang-jwt/jwt/v4"
@@ -73,7 +76,32 @@ func TestVoiceSessionRefusesAnonymous(t *testing.T) {
 // cloud pod reaches IAM at http://127.0.0.1:8000 while hanzo.id signs as
 // https://hanzo.id. Taking the address for the issuer refused every real bearer.
 func TestVoiceSessionAcceptsABearerFromTheBrandIssuer(t *testing.T) {
-	p := withIAM(t)
+	// github.com/hanzoai/voice@v0.1.4 delegates JWT verification to its embedded
+	// edge.Verifier, which currently supports RSA JWKS until hanzoai/voice bumps
+	// hanzo.ai/authz to ML-DSA-65. Stand up a dedicated RSA JWKS server here so
+	// withIAM stays 100% strict MLDSA65 for all hanzoai/ai native verifiers.
+	rsaKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const kid = "voice-rsa-1"
+	jwks := map[string]any{"keys": []map[string]string{{
+		"kty": "RSA",
+		"kid": kid,
+		"n":   base64.RawURLEncoding.EncodeToString(rsaKey.PublicKey.N.Bytes()),
+		"e":   base64.RawURLEncoding.EncodeToString(big.NewInt(int64(rsaKey.PublicKey.E)).Bytes()),
+	}}}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/iam/.well-known/jwks" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(jwks)
+	}))
+	t.Cleanup(srv.Close)
+	t.Setenv("IAM_URL", srv.URL)
+
 	h := VoiceHandler()
 	if h == nil {
 		t.Fatal("no handler with an IAM configured")
@@ -88,8 +116,8 @@ func TestVoiceSessionAcceptsABearerFromTheBrandIssuer(t *testing.T) {
 			"exp":  time.Now().Add(time.Hour).Unix(),
 			"orgs": []map[string]string{{"org": "acme", "role": "owner"}},
 		})
-		token.Header["kid"] = p.kid
-		signed, err := token.SignedString(p.key)
+		token.Header["kid"] = kid
+		signed, err := token.SignedString(rsaKey)
 		if err != nil {
 			t.Fatal(err)
 		}

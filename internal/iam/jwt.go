@@ -15,7 +15,10 @@
 package iam
 
 import (
+	"crypto/mldsa"
+	"crypto/rand"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/pem"
 	"errors"
 	"fmt"
@@ -24,6 +27,47 @@ import (
 	"github.com/golang-jwt/jwt/v4"
 	"hanzo.ai/account"
 )
+
+// AlgMLDSA65 is the canonical FIPS 204 ML-DSA-65 JOSE algorithm identifier.
+const AlgMLDSA65 = "MLDSA65"
+
+type signingMethodMLDSA65 struct{}
+
+// SigningMethodMLDSA65 implements jwt.SigningMethod for FIPS 204 ML-DSA-65.
+var SigningMethodMLDSA65 jwt.SigningMethod = signingMethodMLDSA65{}
+
+func init() {
+	jwt.RegisterSigningMethod(AlgMLDSA65, func() jwt.SigningMethod { return SigningMethodMLDSA65 })
+}
+
+func (signingMethodMLDSA65) Alg() string { return AlgMLDSA65 }
+
+func (signingMethodMLDSA65) Sign(signingString string, key any) (string, error) {
+	sk, ok := key.(*mldsa.PrivateKey)
+	if !ok {
+		return "", jwt.ErrInvalidKeyType
+	}
+	sig, err := sk.Sign(rand.Reader, []byte(signingString), nil)
+	if err != nil {
+		return "", err
+	}
+	return base64.RawURLEncoding.EncodeToString(sig), nil
+}
+
+func (signingMethodMLDSA65) Verify(signingString, signature string, key any) error {
+	pk, ok := key.(*mldsa.PublicKey)
+	if !ok {
+		return jwt.ErrInvalidKeyType
+	}
+	sig, err := base64.RawURLEncoding.DecodeString(signature)
+	if err != nil {
+		return jwt.ErrSignatureInvalid
+	}
+	if err := mldsa.Verify(pk, []byte(signingString), sig, nil); err != nil {
+		return jwt.ErrSignatureInvalid
+	}
+	return nil
+}
 
 // Claims is the verified access-token claim set. It embeds the User (so a token
 // carries the subject's profile) plus the standard registered claims and the
@@ -57,34 +101,38 @@ type Claims struct {
 // failure would be invisible and would bill the wrong account.
 
 // ParseJwtToken verifies a JWT's signature against the IAM server's published
-// JWKS (proper OIDC) and returns its claims. RS256/RS512/ES256/ES512 only.
+// JWKS (proper OIDC) and returns its claims. Enforces strict FIPS 204 MLDSA65
+// by default; legacy classical RS256/RS512/ES256/ES512 require explicit typed
+// opt-in via AuthConfig.AllowLegacyClassicalCrypto.
 func ParseJwtToken(token string) (*Claims, error) { return ensureClient().ParseJwtToken(token) }
 
 // ParseJwtToken verifies token against this client's IAM endpoint JWKS, falling
 // back to a configured certificate PEM only when JWKS is unreachable.
 //
-// The endpoint here is the STATED one, never the public default the read helpers
-// fall back to. A trust anchor is the one thing that must not be guessed: with the
-// default in play, a process configured with a certificate and no endpoint verified
-// every signature against keys fetched from a host nobody named — a guess overriding
-// a stated answer, on the security boundary — and carried an internet round trip
-// inside every parse to do it.
+// Strict FIPS 204 MLDSA65 is enforced by default. Classical signing methods
+// (RS256/RS512/ES256/ES512) are rejected fail-closed unless
+// c.AllowLegacyClassicalCrypto is explicitly enabled in Go.
 func (c *Client) ParseJwtToken(token string) (*Claims, error) {
 	t, err := jwt.ParseWithClaims(token, &Claims{}, func(token *jwt.Token) (any, error) {
 		switch token.Method.Alg() {
+		case AlgMLDSA65:
+			// Strict Pure-PQ default.
 		case jwt.SigningMethodES256.Alg(), jwt.SigningMethodES512.Alg(),
 			jwt.SigningMethodRS256.Alg(), jwt.SigningMethodRS512.Alg():
-			// Prefer JWKS (canonical, public keys) over any configured cert PEM.
-			if endpoint := statedEndpoint(c.Endpoint); endpoint != "" {
-				kid, _ := token.Header["kid"].(string)
-				if pk, jwksErr := jwksPublicKey(endpoint, kid); jwksErr == nil {
-					return pk, nil
-				}
+			if !c.AllowLegacyClassicalCrypto {
+				return nil, fmt.Errorf("iam: legacy classical signing method %v is disabled; use MLDSA65 (default) or set AllowLegacyClassicalCrypto", token.Header["alg"])
 			}
-			return publicKeyFromPEM([]byte(c.Certificate))
 		default:
 			return nil, fmt.Errorf("iam: unsupported signing method: %v", token.Header["alg"])
 		}
+		// Prefer JWKS (canonical, public keys) over any configured cert PEM.
+		if endpoint := statedEndpoint(c.Endpoint); endpoint != "" {
+			kid, _ := token.Header["kid"].(string)
+			if pk, jwksErr := jwksPublicKey(endpoint, kid); jwksErr == nil {
+				return pk, nil
+			}
+		}
+		return publicKeyFromPEM([]byte(c.Certificate))
 	})
 	if t != nil {
 		if claims, ok := t.Claims.(*Claims); ok && t.Valid {
@@ -194,12 +242,16 @@ func publicKeyFromPEM(pemBytes []byte) (any, error) {
 	if block == nil {
 		return nil, errors.New("iam: not valid PEM")
 	}
-	if block.Type == "CERTIFICATE" {
+	switch block.Type {
+	case "MLDSA65 PUBLIC KEY":
+		return mldsa.NewPublicKey(mldsa.MLDSA65(), block.Bytes)
+	case "CERTIFICATE":
 		cert, err := x509.ParseCertificate(block.Bytes)
 		if err != nil {
 			return nil, fmt.Errorf("iam: parse certificate: %w", err)
 		}
 		return cert.PublicKey, nil
+	default:
+		return x509.ParsePKIXPublicKey(block.Bytes)
 	}
-	return x509.ParsePKIXPublicKey(block.Bytes)
 }

@@ -65,7 +65,7 @@ func usageClaims(owner, name, iss, aud string) jwt.MapClaims {
 func mintUsageJWT(t *testing.T, owner, name string) string {
 	t.Helper()
 	key := authtest.Signing(t)
-	tok, err := jwt.NewWithClaims(jwt.SigningMethodRS256, usageClaims(owner, name, "https://hanzo.id", "hanzo-cloud")).SignedString(key)
+	tok, err := jwt.NewWithClaims(iam.SigningMethodMLDSA65, usageClaims(owner, name, "https://hanzo.id", "hanzo-cloud")).SignedString(key)
 	if err != nil {
 		t.Fatalf("sign token: %v", err)
 	}
@@ -259,7 +259,7 @@ func TestResolveCloudUsageScope_BrandScopedGodView(t *testing.T) {
 
 	t.Run("cross-brand super-admin BEARER (iss=lux.id) -> PINNED, not god-view", func(t *testing.T) {
 		key := authtest.Signing(t)
-		tok, err := jwt.NewWithClaims(jwt.SigningMethodRS256,
+		tok, err := jwt.NewWithClaims(iam.SigningMethodMLDSA65,
 			usageClaims("admin", "z", "https://lux.id", "lux-cloud")).SignedString(key)
 		if err != nil {
 			t.Fatalf("sign lux token: %v", err)
@@ -281,7 +281,7 @@ func TestResolveCloudUsageScope_BrandScopedGodView(t *testing.T) {
 
 	t.Run("cross-brand super-admin BEARER cannot target another org", func(t *testing.T) {
 		key := authtest.Signing(t)
-		tok, err := jwt.NewWithClaims(jwt.SigningMethodRS256,
+		tok, err := jwt.NewWithClaims(iam.SigningMethodMLDSA65,
 			usageClaims("admin", "z", "https://lux.id", "lux-cloud")).SignedString(key)
 		if err != nil {
 			t.Fatalf("sign lux token: %v", err)
@@ -365,7 +365,7 @@ func TestRequirePrincipal_RejectsMalformedBearer(t *testing.T) {
 		claims := usageClaims("admin", "z", "https://hanzo.id", "hanzo-cloud")
 		claims["iat"] = time.Now().Add(-2 * time.Hour).Unix()
 		claims["exp"] = time.Now().Add(-time.Hour).Unix()
-		tok, err := jwt.NewWithClaims(jwt.SigningMethodRS256, claims).SignedString(key)
+		tok, err := jwt.NewWithClaims(iam.SigningMethodMLDSA65, claims).SignedString(key)
 		if err != nil {
 			t.Fatalf("sign expired: %v", err)
 		}

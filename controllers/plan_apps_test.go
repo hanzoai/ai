@@ -27,6 +27,7 @@ import (
 	"zap-proto.io/zip"
 
 	"hanzo.ai/ai/internal/authtest"
+	iam "hanzo.ai/ai/internal/iam"
 	"hanzo.ai/ai/object"
 )
 
@@ -39,7 +40,7 @@ func TestADelegatedTokenNamesNoApp(t *testing.T) {
 	object.SetConfinedVerifier(func(string) error { return nil })
 	key := authtest.Signing(t)
 	sign := func(scope, aud string) string {
-		s, err := jwt.NewWithClaims(jwt.SigningMethodRS256, jwt.MapClaims{
+		s, err := jwt.NewWithClaims(iam.SigningMethodMLDSA65, jwt.MapClaims{
 			"iss": "https://hanzo.id", "sub": "acme/alice", "owner": "acme", "name": "alice",
 			"aud": []string{aud}, "scope": scope,
 			"iat": time.Now().Unix(), "exp": time.Now().Add(time.Hour).Unix(),
@@ -50,7 +51,7 @@ func TestADelegatedTokenNamesNoApp(t *testing.T) {
 		return s
 	}
 
-	app := zip.New(zip.Config{DisableStartupMessage: true})
+	app := zip.New(zip.Config{DisableStartupMessage: true, ReadBufferSize: 32 << 10})
 	app.Raw(http.MethodGet, "/apps", func(c *zip.Ctx) error { return c.JSON(http.StatusOK, Apps(c)) })
 	for _, tc := range []struct {
 		name, token string

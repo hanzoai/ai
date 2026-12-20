@@ -33,9 +33,7 @@
 package authtest
 
 import (
-	"crypto/rand"
-	"crypto/rsa"
-	"crypto/x509"
+	"crypto/mldsa"
 	"encoding/pem"
 	"sync"
 	"testing"
@@ -54,44 +52,27 @@ const issuer = "https://hanzo.id"
 
 var (
 	once sync.Once
-	key  *rsa.PrivateKey
+	key  *mldsa.PrivateKey
 	fail error
 )
 
-// install generates the key pair and points the verifier at its public half.
-//
-// The endpoint is left EMPTY on purpose: with no IAM stated, ParseJwtToken falls
-// back to the configured certificate, which is the one thing a test can control.
-// Given an endpoint it would prefer that JWKS and never consult this key — and it
-// used to be given one anyway, because the read helpers' public default stood in
-// for the endpoint nobody had stated. Every token minted here therefore went out
-// to hanzo.id to be verified, and passed only because that host publishes nine
-// keys and these tokens name no kid, so the lookup was ambiguous and the fallback
-// ran. One key published there would have failed this whole package, and so would
-// a machine that could not reach it.
+// install generates the ML-DSA-65 key pair and points the verifier at its public half.
 func install() {
-	key, fail = rsa.GenerateKey(rand.Reader, 2048)
+	key, fail = mldsa.GenerateKey(mldsa.MLDSA65())
 	if fail != nil {
 		return
 	}
-	der, err := x509.MarshalPKIXPublicKey(&key.PublicKey)
-	if err != nil {
-		fail = err
-		return
-	}
+	pub := key.Public().(*mldsa.PublicKey)
 	iam.InitConfig("", "", "", string(pem.EncodeToMemory(&pem.Block{
-		Type:  "PUBLIC KEY",
-		Bytes: der,
+		Type:  "MLDSA65 PUBLIC KEY",
+		Bytes: pub.Bytes(),
 	})), "admin", "ai")
 }
 
-// Signing is the key the verifier trusts, for a test that has to mint a credential
-// this package's own happy path cannot: another brand's issuer, a window that has
-// already closed, an algorithm nobody agreed to. Those claim sets are each a
-// different attack and belong at the test that names them — what must not be
-// duplicated is the INSTALL, because two installers race over one global and the
-// loser signs against a certificate that is no longer there.
-func Signing(t testing.TB) *rsa.PrivateKey {
+// Signing is the ML-DSA-65 key the verifier trusts, for a test that has to mint
+// a credential this package's own happy path cannot: another brand's issuer, a
+// window that has already closed, an algorithm nobody agreed to.
+func Signing(t testing.TB) *mldsa.PrivateKey {
 	t.Helper()
 	once.Do(install)
 	if fail != nil {
@@ -100,15 +81,15 @@ func Signing(t testing.TB) *rsa.PrivateKey {
 	return key
 }
 
-// Token is a bearer credential for u, signed so the service will accept it, with
-// the membership set IAM signs (Home).
+// Token is a bearer credential for u, signed with strict MLDSA65 so the service
+// will accept it, with the membership set IAM signs (Home).
 func Token(t testing.TB, u iam.User) string {
 	t.Helper()
 	once.Do(install)
 	if fail != nil {
 		t.Fatalf("authtest: %v", fail)
 	}
-	signed, err := jwt.NewWithClaims(jwt.SigningMethodRS256, iam.Claims{
+	signed, err := jwt.NewWithClaims(iam.SigningMethodMLDSA65, iam.Claims{
 		User:      u,
 		Issuer:    issuer,
 		Subject:   u.Owner + "/" + u.Name,
