@@ -16,10 +16,13 @@ package iam
 
 import (
 	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/golang-jwt/jwt/v5"
 	"hanzo.ai/account"
@@ -58,7 +61,8 @@ type Claims struct {
 // failure would be invisible and would bill the wrong account.
 
 // ParseJwtToken verifies a JWT's signature against the IAM server's published
-// JWKS (proper OIDC) and returns its claims. ML-DSA-65, RS256/RS512/ES256/ES512.
+// JWKS (proper OIDC) and returns its claims. ML-DSA-65 (and its first spelling,
+// MLDSA65), RS256/RS512/ES256/ES512.
 func ParseJwtToken(token string) (*Claims, error) { return ensureClient().ParseJwtToken(token) }
 
 // ParseJwtToken verifies token against this client's IAM endpoint JWKS, falling
@@ -71,6 +75,9 @@ func ParseJwtToken(token string) (*Claims, error) { return ensureClient().ParseJ
 // a stated answer, on the security boundary — and carried an internet round trip
 // inside every parse to do it.
 func (c *Client) ParseJwtToken(token string) (*Claims, error) {
+	if namesRetiredAlg(token) {
+		return c.parseRetired(token)
+	}
 	t, err := jwt.ParseWithClaims(token, &Claims{}, func(token *jwt.Token) (any, error) {
 		switch token.Method.Alg() {
 		case authz.AlgMLDSA65:
@@ -97,6 +104,68 @@ func (c *Client) ParseJwtToken(token string) (*Claims, error) {
 		}
 	}
 	return nil, err
+}
+
+// retiredAlg is the `alg` IAM signed ML-DSA-65 tokens under before the registered
+// JOSE name. Tokens carrying it are live for up to their lifetime after IAM
+// switches, so they are read, verification only, until then.
+const retiredAlg = "MLDSA65"
+
+// namesRetiredAlg reports whether the token's header names the retired alg. The
+// header is read into a map, as golang-jwt reads it, so a duplicate key in another
+// case cannot make the two readers disagree.
+func namesRetiredAlg(token string) bool {
+	head, _, ok := strings.Cut(token, ".")
+	if !ok {
+		return false
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(head)
+	if err != nil {
+		return false
+	}
+	var h map[string]any
+	if json.Unmarshal(raw, &h) != nil {
+		return false
+	}
+	alg, _ := h["alg"].(string)
+	return alg == retiredAlg
+}
+
+// parseRetired verifies a token whose header names the retired alg against the
+// keys the stated IAM publishes, and returns its claims. golang-jwt has no method
+// for the retired alg, so the signature, key id and expiry are authz's. The issuer
+// is judged by the caller (object.ParseAndValidateJWT), as for every other token
+// here, so the allowlist handed to authz is the token's own claim and the claims
+// are read from the bytes authz verified.
+func (c *Client) parseRetired(token string) (*Claims, error) {
+	endpoint := statedEndpoint(c.Endpoint)
+	if endpoint == "" {
+		return nil, errors.New("iam: no IAM endpoint stated, so no key to verify an ML-DSA-65 token against")
+	}
+	parts := strings.Split(token, ".")
+	if len(parts) != 3 {
+		return nil, errors.New("iam: token is not a compact JWS")
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		return nil, errors.New("iam: token claims are not base64url")
+	}
+	var named struct {
+		Issuer string `json:"iss"`
+	}
+	if json.Unmarshal(payload, &named) != nil {
+		return nil, errors.New("iam: token claims are not JSON")
+	}
+	if _, err := authz.Verify(token, keysFor(endpoint).Resolve, []string{named.Issuer}); err != nil {
+		return nil, err
+	}
+	claims := &Claims{}
+	if err := json.Unmarshal(payload, claims); err != nil {
+		return nil, errors.New("iam: token claims are not IAM's")
+	}
+	claims.typeMachine()
+	claims.homeOrg()
+	return claims, nil
 }
 
 // mldsaKeys resolves the keys an ML-DSA-65 token may be verified against: the AKP

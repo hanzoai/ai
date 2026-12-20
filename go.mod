@@ -85,7 +85,7 @@ require (
 	golang.org/x/time v0.15.0
 	gopkg.in/yaml.v3 v3.0.1
 	hanzo.ai/account v0.3.4
-	hanzo.ai/authz v1.10.51-0.20261220101423-a40996970c84
+	hanzo.ai/authz v1.10.51-0.20261220122416-30793de47c19
 	hanzo.ai/dbx v1.17.6
 	hanzo.ai/decimal v0.1.3
 	hanzo.ai/money v0.2.6
