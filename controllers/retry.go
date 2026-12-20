@@ -16,9 +16,10 @@ package controllers
 
 import (
 	"context"
-	"math/rand"
 	"strings"
 	"time"
+
+	"hanzo.ai/backoff"
 )
 
 // A failing provider fails in one of two ways, and they want opposite handling:
@@ -137,15 +138,23 @@ func currentRetryPolicy() retryPolicy {
 	return p
 }
 
-// backoff returns the wait before attempt n (0-indexed): base * 2^n, capped,
-// then randomized across [50%, 100%] of that value.
-func (p retryPolicy) backoff(n int) time.Duration {
-	d := p.base << n // base * 2^n
-	if d > p.max || d <= 0 {
-		d = p.max
+func (p retryPolicy) backoffPolicy() backoff.Policy {
+	return backoff.Policy{
+		Initial: p.base,
+		Max:     p.max,
+		Factor:  2,
+		Jitter:  0.25,
 	}
-	half := d / 2
-	return half + time.Duration(rand.Int63n(int64(half)+1))
+}
+
+// backoff returns the wait before attempt n (0-indexed): base * 2^n, jittered
+// via hanzo.ai/backoff and strictly bounded by p.max.
+func (p retryPolicy) backoff(n int) time.Duration {
+	d := p.backoffPolicy().Delay(n)
+	if p.max > 0 && d > p.max {
+		return p.max
+	}
+	return d
 }
 
 // waitBeforeRetry sleeps for the backoff, unless the caller's context dies
@@ -155,14 +164,11 @@ func (p retryPolicy) backoff(n int) time.Duration {
 // Honouring the context is what keeps "hold the request open" from becoming
 // "hold it open forever": we never wait past the deadline the caller gave us.
 func (p retryPolicy) waitBeforeRetry(ctx context.Context, n int) bool {
-	t := time.NewTimer(p.backoff(n))
-	defer t.Stop()
-	select {
-	case <-t.C:
-		return true
-	case <-ctx.Done():
-		return false
+	d := p.backoff(n)
+	if d <= 0 {
+		return ctx.Err() == nil
 	}
+	return (backoff.Policy{Initial: d, Max: d}).Sleep(ctx, 0) == nil
 }
 
 // retryTransient calls attempt until it succeeds, fails permanently, or runs

@@ -17,9 +17,11 @@ package proxy
 
 import (
 	"crypto/tls"
+	"crypto/x509"
 	"net"
 	"net/http"
 	neturl "net/url"
+	"os"
 	"strings"
 	"time"
 
@@ -104,16 +106,32 @@ func GetHttpClient(url string) *http.Client {
 	return http.DefaultClient
 }
 
-// Local returns the client to use for a base URL, or nil to take the verifying
-// default. A non-nil result accepts any certificate and is returned ONLY for this
-// machine, where a model server's certificate is self-signed because nobody issues
-// one for 127.0.0.1. Anything that does not clearly name this machine — a
-// look-alike host, an unparseable URL — is remote and verifies.
+// Local returns a strict TLS 1.3 verifying client for a loopback base URL, or
+// nil for remote hosts so callers take the verifying default. When a local model
+// server presents a private-CA certificate, operators supply its CA bundle via
+// HANZO_LOCAL_CA_FILE; certificate verification is never disabled.
 func Local(url string) *http.Client {
 	if !loopback(url) {
 		return nil
 	}
-	return &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
+	tlsCfg := &tls.Config{
+		MinVersion: tls.VersionTLS13,
+	}
+	if caFile := strings.TrimSpace(os.Getenv("HANZO_LOCAL_CA_FILE")); caFile != "" {
+		if pemBytes, err := os.ReadFile(caFile); err == nil {
+			pool, err := x509.SystemCertPool()
+			if err != nil || pool == nil {
+				pool = x509.NewCertPool()
+			}
+			pool.AppendCertsFromPEM(pemBytes)
+			tlsCfg.RootCAs = pool
+		}
+	}
+	return &http.Client{
+		Transport: &http.Transport{
+			TLSClientConfig: tlsCfg,
+		},
+	}
 }
 
 func loopback(raw string) bool {

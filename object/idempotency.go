@@ -23,6 +23,8 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+
+	"hanzo.ai/backoff"
 	"errors"
 	"fmt"
 	"io"
@@ -827,23 +829,18 @@ func retrySQLiteBusy(ctx context.Context, drv string, fn func() error) error {
 	if drv != "sqlite" && drv != "sqlite3" && drv != "" {
 		return fn()
 	}
-	var err error
-	backoff := 2 * time.Millisecond
-	for attempt := 0; attempt < 30; attempt++ {
-		err = fn()
-		if err == nil || !isSQLiteBusyErr(err) {
+	return backoff.Do(ctx, backoff.Policy{
+		Initial:     2 * time.Millisecond,
+		Max:         25 * time.Millisecond,
+		Factor:      2,
+		MaxAttempts: 30,
+	}, func(int) error {
+		err := fn()
+		if err == nil || isSQLiteBusyErr(err) {
 			return err
 		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(backoff):
-		}
-		if backoff < 25*time.Millisecond {
-			backoff *= 2
-		}
-	}
-	return err
+		return backoff.Permanent(err)
+	})
 }
 
 func (s *IdempotencyStore) notifyDone(ctx context.Context, scopeHash, key string) {
