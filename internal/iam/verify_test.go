@@ -230,3 +230,80 @@ func TestWhereKeysAreFetchedFrom(t *testing.T) {
 		}
 	}
 }
+
+// TestMixedJWKSMLDSA65PassesAndRefreshesOnRotation verifies the live hanzo.id
+// JWKS shape (mixed RSA + MLDSA keys): an MLDSA65 token verifies cleanly,
+// a legacy RS256 token fails closed under PQ-only default, and a newly rotated
+// MLDSA65 kid triggers an immediate JWKS cache refresh instead of stalling.
+func TestMixedJWKSMLDSA65PassesAndRefreshesOnRotation(t *testing.T) {
+	rsaKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pq1, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	if err != nil {
+		t.Fatal(err)
+	}
+	pq2, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var rotated bool
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		keys := []map[string]string{
+			{
+				"kty": "RSA",
+				"alg": "RS256",
+				"use": "sig",
+				"kid": "cert-hanzo",
+				"n":   base64.RawURLEncoding.EncodeToString(rsaKey.PublicKey.N.Bytes()),
+				"e":   base64.RawURLEncoding.EncodeToString(big.NewInt(int64(rsaKey.PublicKey.E)).Bytes()),
+			},
+			{
+				"kty": "MLDSA",
+				"alg": AlgMLDSA65,
+				"use": "sig",
+				"kid": "cert-hanzo-mldsa65",
+				"x":   base64.RawURLEncoding.EncodeToString(pq1.Public().(*mldsa.PublicKey).Bytes()),
+			},
+		}
+		if rotated {
+			keys = append(keys, map[string]string{
+				"kty": "MLDSA",
+				"alg": AlgMLDSA65,
+				"use": "sig",
+				"kid": "cert-hanzo-mldsa65-v2",
+				"x":   base64.RawURLEncoding.EncodeToString(pq2.Public().(*mldsa.PublicKey).Bytes()),
+			})
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"keys": keys})
+	}))
+	t.Cleanup(server.Close)
+	client := NewClient(server.URL, "", "", "", "", "")
+
+	// 1. MLDSA65 passes cleanly against mixed JWKS.
+	claims, err := client.ParseJwtToken(signedWith(t, pq1, "cert-hanzo-mldsa65", SigningMethodMLDSA65, nil))
+	if err != nil {
+		t.Fatalf("MLDSA65 token refused against mixed JWKS: %v", err)
+	}
+	if claims.Owner != "acme" || claims.Name != "alice" {
+		t.Fatalf("unexpected claims: %s/%s", claims.Owner, claims.Name)
+	}
+
+	// 2. Legacy RS256 fails closed under PQ-only default.
+	if _, err := client.ParseJwtToken(signedWith(t, rsaKey, "cert-hanzo", jwt.SigningMethodRS256, nil)); err == nil {
+		t.Fatal("RS256 token accepted under PQ-only default")
+	}
+
+	// 3. Newly rotated MLDSA65 kid triggers cache refresh and passes immediately.
+	rotated = true
+	claims2, err := client.ParseJwtToken(signedWith(t, pq2, "cert-hanzo-mldsa65-v2", SigningMethodMLDSA65, nil))
+	if err != nil {
+		t.Fatalf("rotated MLDSA65 token refused after JWKS rotation: %v", err)
+	}
+	if claims2.Name != "alice" {
+		t.Fatalf("unexpected rotated claims: %+v", claims2)
+	}
+}

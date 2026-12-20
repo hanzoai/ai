@@ -156,22 +156,30 @@ func jwkToPublicKey(k jwk) (crypto.PublicKey, error) {
 }
 
 // fetchJWKS loads (and caches) the signing keys for an endpoint, keyed by kid.
-func fetchJWKS(endpoint string) (map[string]crypto.PublicKey, error) {
+// When forceRefresh is true, any cached entry is bypassed so a newly rotated
+// signing key (e.g. cert-hanzo-mldsa65) is picked up immediately.
+func fetchJWKS(endpoint string, forceRefresh bool) (map[string]crypto.PublicKey, error) {
 	url := jwksURL(endpoint)
 
-	jwksCacheMu.RLock()
-	if ce, ok := jwksCache[url]; ok && time.Since(ce.fetchedAt) < jwksTTL {
+	if !forceRefresh {
+		jwksCacheMu.RLock()
+		if ce, ok := jwksCache[url]; ok && time.Since(ce.fetchedAt) < jwksTTL {
+			jwksCacheMu.RUnlock()
+			return ce.keys, nil
+		}
 		jwksCacheMu.RUnlock()
-		return ce.keys, nil
 	}
-	jwksCacheMu.RUnlock()
 
-	resp, err := http.Get(url)
+	client := &http.Client{Timeout: 10 * time.Second}
+	resp, err := client.Get(url)
 	if err != nil {
 		return nil, fmt.Errorf("iam: fetch jwks: %w", err)
 	}
 	defer resp.Body.Close()
-	body, err := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("iam: fetch jwks: HTTP %d", resp.StatusCode)
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
 		return nil, fmt.Errorf("iam: read jwks: %w", err)
 	}
@@ -199,14 +207,21 @@ func fetchJWKS(endpoint string) (map[string]crypto.PublicKey, error) {
 
 // jwksPublicKey returns the public key for a token's kid from the endpoint's
 // JWKS. When kid is empty and exactly one key exists, that key is returned.
+// On a kid cache miss, the JWKS is refreshed once before failing closed.
 func jwksPublicKey(endpoint, kid string) (crypto.PublicKey, error) {
-	keys, err := fetchJWKS(endpoint)
+	keys, err := fetchJWKS(endpoint, false)
 	if err != nil {
 		return nil, err
 	}
 	if kid != "" {
 		if pk, ok := keys[kid]; ok {
 			return pk, nil
+		}
+		// Refresh once on unknown kid so newly rotated MLDSA65 keys verify immediately.
+		if fresh, ferr := fetchJWKS(endpoint, true); ferr == nil {
+			if pk, ok := fresh[kid]; ok {
+				return pk, nil
+			}
 		}
 		return nil, fmt.Errorf("iam: no jwks key for kid %q", kid)
 	}
