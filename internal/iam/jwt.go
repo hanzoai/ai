@@ -15,8 +15,6 @@
 package iam
 
 import (
-	"crypto/x509"
-	"encoding/pem"
 	"errors"
 	"fmt"
 	"slices"
@@ -58,37 +56,22 @@ type Claims struct {
 // failure would be invisible and would bill the wrong account.
 
 // ParseJwtToken verifies a JWT's signature against the IAM server's published
-// JWKS (proper OIDC) and returns its claims. ML-DSA-65, RS256/RS512/ES256/ES512.
+// JWKS (proper OIDC) and returns its claims. ML-DSA-65 is the only algorithm.
 func ParseJwtToken(token string) (*Claims, error) { return ensureClient().ParseJwtToken(token) }
 
-// ParseJwtToken verifies token against this client's IAM endpoint JWKS, falling
-// back to a configured certificate PEM only when JWKS is unreachable.
+// ParseJwtToken verifies token against the keys this client's IAM endpoint
+// publishes. Only an ML-DSA-65 signature by a key IAM published under the token's
+// `kid` is accepted.
 //
 // The endpoint here is the STATED one, never the public default the read helpers
 // fall back to. A trust anchor is the one thing that must not be guessed: with the
-// default in play, a process configured with a certificate and no endpoint verified
-// every signature against keys fetched from a host nobody named — a guess overriding
-// a stated answer, on the security boundary — and carried an internet round trip
-// inside every parse to do it.
+// default in play, a process configured with no endpoint verified every signature
+// against keys fetched from a host nobody named — a guess overriding a stated
+// answer, on the security boundary — and carried an internet round trip inside
+// every parse to do it.
 func (c *Client) ParseJwtToken(token string) (*Claims, error) {
-	t, err := jwt.ParseWithClaims(token, &Claims{}, func(token *jwt.Token) (any, error) {
-		switch token.Method.Alg() {
-		case authz.AlgMLDSA65:
-			return c.mldsaKeys(token)
-		case jwt.SigningMethodES256.Alg(), jwt.SigningMethodES512.Alg(),
-			jwt.SigningMethodRS256.Alg(), jwt.SigningMethodRS512.Alg():
-			// Prefer JWKS (canonical, public keys) over any configured cert PEM.
-			if endpoint := statedEndpoint(c.Endpoint); endpoint != "" {
-				kid, _ := token.Header["kid"].(string)
-				if pk, jwksErr := jwksPublicKey(endpoint, kid); jwksErr == nil {
-					return pk, nil
-				}
-			}
-			return publicKeyFromPEM([]byte(c.Certificate))
-		default:
-			return nil, fmt.Errorf("iam: unsupported signing method: %v", token.Header["alg"])
-		}
-	})
+	t, err := jwt.ParseWithClaims(token, &Claims{}, c.publishedKeys,
+		jwt.WithValidMethods([]string{authz.AlgMLDSA65}))
 	if t != nil {
 		if claims, ok := t.Claims.(*Claims); ok && t.Valid {
 			claims.typeMachine()
@@ -99,14 +82,13 @@ func (c *Client) ParseJwtToken(token string) (*Claims, error) {
 	return nil, err
 }
 
-// mldsaKeys resolves the keys an ML-DSA-65 token may be verified against: the AKP
-// keys the stated IAM publishes under the token's `kid`. A token that names no
-// `kid` is refused rather than tried against every key, and there is no
-// certificate fallback: an ML-DSA-65 key is only ever one IAM publishes.
-func (c *Client) mldsaKeys(token *jwt.Token) (any, error) {
+// publishedKeys resolves the keys a token may be verified against: the AKP keys the
+// stated IAM publishes under the token's `kid`. A token that names no `kid` is
+// refused rather than tried against every key.
+func (c *Client) publishedKeys(token *jwt.Token) (any, error) {
 	endpoint := statedEndpoint(c.Endpoint)
 	if endpoint == "" {
-		return nil, errors.New("iam: no IAM endpoint stated, so no key to verify an ML-DSA-65 token against")
+		return nil, errors.New("iam: no IAM endpoint stated, so no key to verify a token against")
 	}
 	kid, _ := token.Header["kid"].(string)
 	if kid == "" {
@@ -214,19 +196,4 @@ func (c *Claims) typeMachine() {
 		c.User.Type = Machine
 		return
 	}
-}
-
-func publicKeyFromPEM(pemBytes []byte) (any, error) {
-	block, _ := pem.Decode(pemBytes)
-	if block == nil {
-		return nil, errors.New("iam: not valid PEM")
-	}
-	if block.Type == "CERTIFICATE" {
-		cert, err := x509.ParseCertificate(block.Bytes)
-		if err != nil {
-			return nil, fmt.Errorf("iam: parse certificate: %w", err)
-		}
-		return cert.PublicKey, nil
-	}
-	return x509.ParsePKIXPublicKey(block.Bytes)
 }

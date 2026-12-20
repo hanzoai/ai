@@ -32,7 +32,7 @@ import (
 	"hanzo.ai/ai/util"
 )
 
-// iamTokenCookieName carries the caller's VERIFIED IAM access token (RS256 JWT)
+// iamTokenCookieName carries the caller's VERIFIED IAM access token (ML-DSA-65 JWT)
 // to the browser as an HttpOnly, Secure, SameSite=Lax first-party cookie. It is
 // the self-healing identity credential: the the router session that backs the cookie
 // login is the process-local in-memory store, so it is lost on pod restart / GC /

@@ -15,8 +15,6 @@
 package controllers
 
 import (
-	"crypto/rand"
-	"crypto/rsa"
 	"net/http"
 	"testing"
 	"time"
@@ -24,6 +22,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"hanzo.ai/ai/internal/authtest"
 	iam "hanzo.ai/ai/internal/iam"
+	"hanzo.ai/authz"
 )
 
 // newUsageController builds an ApiController for the GetCloudUsages auth+scope
@@ -60,16 +59,11 @@ func usageClaims(owner, name, iss, aud string) jwt.MapClaims {
 	}
 }
 
-// mintUsageJWT installs a fresh cert and returns a valid OWN-brand (iss=hanzo.id)
-// RS256 token for owner/name — the common case for the accept-and-scope tests.
+// mintUsageJWT installs the verifier and returns a valid OWN-brand (iss=hanzo.id)
+// ML-DSA-65 token for owner/name — the common case for the accept-and-scope tests.
 func mintUsageJWT(t *testing.T, owner, name string) string {
 	t.Helper()
-	key := authtest.Signing(t)
-	tok, err := jwt.NewWithClaims(jwt.SigningMethodRS256, usageClaims(owner, name, "https://hanzo.id", "hanzo-cloud")).SignedString(key)
-	if err != nil {
-		t.Fatalf("sign token: %v", err)
-	}
-	return tok
+	return authtest.Sign(t, usageClaims(owner, name, "https://hanzo.id", "hanzo-cloud"))
 }
 
 // TestResolveCloudUsageScope is the scope-safety invariant, proved as a pure
@@ -207,21 +201,19 @@ func TestGetCloudUsagesBearerScope(t *testing.T) {
 func TestGetCloudUsagesRejectsForgedBearer(t *testing.T) {
 	t.Setenv("GATEWAY_ALLOWED_AUDIENCES", "hanzo-cloud")
 
-	// Install a legitimate cert for one identity...
+	// Install a legitimate key for one identity...
 	_ = mintUsageJWT(t, "maxpower", "dave")
 
-	// ...then forge a token for a DIFFERENT key claiming owner=admin.
-	attackerKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	// ...then forge a token for a DIFFERENT key claiming owner=admin, naming the
+	// published key it was not signed by.
+	attackerKey, err := authz.GenerateKey()
 	if err != nil {
-		t.Fatalf("rsa key: %v", err)
+		t.Fatalf("ml-dsa key: %v", err)
 	}
-	forged, err := jwt.NewWithClaims(jwt.SigningMethodRS256, jwt.MapClaims{
+	forged := authtest.SignWith(t, attackerKey, jwt.MapClaims{
 		"owner": "admin", "name": "z", "iss": "https://hanzo.id", "aud": "hanzo-cloud",
 		"iat": time.Now().Unix(), "exp": time.Now().Add(time.Hour).Unix(),
-	}).SignedString(attackerKey)
-	if err != nil {
-		t.Fatalf("sign forged: %v", err)
-	}
+	})
 
 	c := newUsageController("/v1/get-cloud-usages?org=all", "Bearer "+forged, "")
 	if user, ok := c.RequirePrincipal(); ok || user != nil {
@@ -258,12 +250,7 @@ func TestResolveCloudUsageScope_BrandScopedGodView(t *testing.T) {
 	})
 
 	t.Run("cross-brand super-admin BEARER (iss=lux.id) -> PINNED, not god-view", func(t *testing.T) {
-		key := authtest.Signing(t)
-		tok, err := jwt.NewWithClaims(jwt.SigningMethodRS256,
-			usageClaims("admin", "z", "https://lux.id", "lux-cloud")).SignedString(key)
-		if err != nil {
-			t.Fatalf("sign lux token: %v", err)
-		}
+		tok := authtest.Sign(t, usageClaims("admin", "z", "https://lux.id", "lux-cloud"))
 		c := newUsageController("/v1/get-cloud-usages?org=all", "Bearer "+tok, "")
 
 		// The lux token is a VALID sign-in credential (trusted issuer + brand aud)...
@@ -280,12 +267,7 @@ func TestResolveCloudUsageScope_BrandScopedGodView(t *testing.T) {
 	})
 
 	t.Run("cross-brand super-admin BEARER cannot target another org", func(t *testing.T) {
-		key := authtest.Signing(t)
-		tok, err := jwt.NewWithClaims(jwt.SigningMethodRS256,
-			usageClaims("admin", "z", "https://lux.id", "lux-cloud")).SignedString(key)
-		if err != nil {
-			t.Fatalf("sign lux token: %v", err)
-		}
+		tok := authtest.Sign(t, usageClaims("admin", "z", "https://lux.id", "lux-cloud"))
 		c := newUsageController("/v1/get-cloud-usages?org=maxpower", "Bearer "+tok, "")
 		user, _ := c.RequirePrincipal()
 		if org, allOrgs, admin := c.resolveCloudUsageScope(user); org != "admin" || allOrgs || admin {
@@ -332,14 +314,14 @@ func TestGetCloudUsages_RejectsAnonymous(t *testing.T) {
 }
 
 // TestRequirePrincipal_RejectsMalformedBearer covers the RED-flagged token-forgery
-// classes on the Bearer path: alg=none, the RS256→HS256 confusion (a symmetric
-// token signed with the public-cert bytes as an HMAC key), and an expired token.
+// classes on the Bearer path: alg=none, a symmetric HS256 token keyed by a secret
+// the attacker chose, and an expired token.
 // Each must resolve NO principal (401), so no scope is ever computed from them.
 func TestRequirePrincipal_RejectsMalformedBearer(t *testing.T) {
 	t.Setenv("GATEWAY_ALLOWED_AUDIENCES", "hanzo-cloud")
 
 	t.Run("alg=none", func(t *testing.T) {
-		authtest.Signing(t) // the verifier needs its certificate for the keyfunc to run
+		_ = mintUsageJWT(t, "maxpower", "dave") // installs the verifier
 		tok, err := jwt.NewWithClaims(jwt.SigningMethodNone,
 			usageClaims("admin", "z", "https://hanzo.id", "hanzo-cloud")).
 			SignedString(jwt.UnsafeAllowNoneSignatureType)
@@ -350,7 +332,7 @@ func TestRequirePrincipal_RejectsMalformedBearer(t *testing.T) {
 	})
 
 	t.Run("HS256 confusion", func(t *testing.T) {
-		authtest.Signing(t)
+		_ = mintUsageJWT(t, "maxpower", "dave") // installs the verifier
 		tok, err := jwt.NewWithClaims(jwt.SigningMethodHS256,
 			usageClaims("admin", "z", "https://hanzo.id", "hanzo-cloud")).
 			SignedString([]byte("attacker-chosen-hmac-secret"))
@@ -361,15 +343,10 @@ func TestRequirePrincipal_RejectsMalformedBearer(t *testing.T) {
 	})
 
 	t.Run("expired", func(t *testing.T) {
-		key := authtest.Signing(t)
 		claims := usageClaims("admin", "z", "https://hanzo.id", "hanzo-cloud")
 		claims["iat"] = time.Now().Add(-2 * time.Hour).Unix()
 		claims["exp"] = time.Now().Add(-time.Hour).Unix()
-		tok, err := jwt.NewWithClaims(jwt.SigningMethodRS256, claims).SignedString(key)
-		if err != nil {
-			t.Fatalf("sign expired: %v", err)
-		}
-		assertBearerRejected(t, tok)
+		assertBearerRejected(t, authtest.Sign(t, claims))
 	})
 }
 

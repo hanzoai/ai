@@ -58,7 +58,7 @@ func TestListsDecodeTheNamedCollection(t *testing.T) {
 			SetHttpClient(answer{body: tc.body})
 			t.Cleanup(func() { SetHttpClient(&http.Client{}) })
 
-			c := NewClient("http://iam.test", "hanzo-cloud", "secret", "", "hanzo", "hanzo-cloud")
+			c := NewClient("http://iam.test", "hanzo-cloud", "secret", "hanzo", "hanzo-cloud")
 			got, err := tc.read(c)
 			if err != nil {
 				t.Fatalf("read %s: %v", tc.name, err)
@@ -80,7 +80,7 @@ func TestARefusalIsNotAnEmptyList(t *testing.T) {
 	SetHttpClient(refuse{})
 	t.Cleanup(func() { SetHttpClient(&http.Client{}) })
 
-	c := NewClient("http://iam.test", "hanzo-cloud", "secret", "", "hanzo", "hanzo-cloud")
+	c := NewClient("http://iam.test", "hanzo-cloud", "secret", "hanzo", "hanzo-cloud")
 	users, err := c.GetUsers()
 	if err == nil {
 		t.Fatalf("a 403 read back as %d users and no error", len(users))

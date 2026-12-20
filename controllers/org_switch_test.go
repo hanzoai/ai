@@ -22,7 +22,6 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/golang-jwt/jwt/v5"
 	"hanzo.ai/account"
 
 	"hanzo.ai/ai/internal/authtest"
@@ -224,18 +223,13 @@ func TestThePublicLaneCannotBeSwitchedOntoATenant(t *testing.T) {
 // visitor onto a tenant's books.
 func mintUsageJWTWithOrgs(t *testing.T, owner, name string, orgs ...string) string {
 	t.Helper()
-	key := authtest.Signing(t)
 	claims := usageClaims(owner, name, "https://hanzo.id", "hanzo-cloud")
 	refs := make([]map[string]string, 0, len(orgs))
 	for _, org := range orgs {
 		refs = append(refs, map[string]string{"org": org, "role": "member"})
 	}
 	claims["orgs"] = refs
-	tok, err := jwt.NewWithClaims(jwt.SigningMethodRS256, claims).SignedString(key)
-	if err != nil {
-		t.Fatalf("sign token: %v", err)
-	}
-	return tok
+	return authtest.Sign(t, claims)
 }
 
 // TestBillingOrgNilUser pins the unattributable case: no user, no wallet. Callers

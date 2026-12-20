@@ -13,7 +13,7 @@ import (
 	"hanzo.ai/ai/conf"
 )
 
-// Establishing the IAM signing cert every bearer token is validated against.
+// Establishing the IAM the bearer tokens are validated against.
 //
 // THREE behaviours are possible here and only one of them is right.
 //
@@ -105,12 +105,13 @@ func AuthAttempts() int {
 	return authCfg.attempts
 }
 
-// resolveAuthConfig performs one attempt: read the application, read its cert, and
-// install the cert on the IAM SDK's client. Every failure is returned rather than
+// resolveAuthConfig performs one attempt: read the application, read its signing cert
+// (IAM must hold one: it publishes that key's public half, which every token is
+// verified against), and install the IAM client. Every failure is returned rather than
 // logged-and-swallowed, so the caller decides what it costs.
 //
 // THE READS GO THROUGH A CLIENT OF THEIR OWN, and the global is written ONCE, at
-// the end, only when there is a cert to write. Reading through the global meant
+// the end, only when the attempt succeeded. Reading through the global meant
 // installing it twice — first certless, so the reads had somewhere to go, and again
 // with the answer — and a failure between the two left the process holding the
 // certless one. That is the state where every bearer fails to validate, which is
@@ -129,7 +130,7 @@ func resolveAuthConfig() error {
 		return nil
 	}
 
-	ask := iam.NewClient(endpoint, clientID, clientSecret, "", organization, application)
+	ask := iam.NewClient(endpoint, clientID, clientSecret, organization, application)
 	app, err := ask.GetApplication(application)
 	if err != nil {
 		return fmt.Errorf("read IAM application %q from %s: %w", application, endpoint, err)
@@ -150,6 +151,6 @@ func resolveAuthConfig() error {
 			app.Cert, application)
 	}
 
-	iam.InitConfig(endpoint, clientID, clientSecret, cert.Certificate, organization, application)
+	iam.InitConfig(endpoint, clientID, clientSecret, organization, application)
 	return nil
 }

@@ -168,7 +168,8 @@ compiles, the types check, and the behaviour is wrong.
   store exists; `GetSessionClaims` parses the credential the request presents. So a
   test that needs a caller PRESENTS one: `presenting(visit(method, target),
   authtest.Bearer(t, user))`. `internal/authtest` is the ONE installer of the
-  verifier's certificate — two of them race over the same global. Corollary: any
+  verifier's key (it publishes an ML-DSA-65 key at a JWKS of its own and signs with
+  `authtest.Sign`) — two of them race over the same global. Corollary: any
   predicate that used to mean "there is a session" now fires for ANY verified token,
   a sibling brand's included.
 
@@ -1142,6 +1143,14 @@ Three distinct products, no overlap. Do NOT add a fourth crawl path.
   flow, not a general crawl endpoint. The general "crawl a URL" is ONLY `/v1/crawl`.
 
 ## Security invariants (READ before touching auth/billing/scaling)
+
+- **Token algorithm** — `iam.ParseJwtToken` accepts ML-DSA-65 and nothing else: a
+  token must name a `kid` IAM's JWKS (`/v1/iam/.well-known/jwks`) publishes as an AKP
+  key, and the signature is FIPS 204 over the signing input. No `kid`, an unpublished
+  `kid`, another `alg` (RS/ES/PS/EdDSA/HS/none, or the retired `MLDSA65`) and a
+  classical JWK all verify nothing. A bearer is about 5.5 KB, so every server that
+  receives one (and every test harness driving one) needs `ReadBufferSize` of at
+  least 16 KiB; zip's default is 4096 and answers 431.
 
 - **JWT iss/aud** — every request-auth JWT path goes through
   `object.ParseAndValidateJWT` (signature via IAM **and** iss/aud policy), never

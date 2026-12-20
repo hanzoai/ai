@@ -70,15 +70,11 @@ func gateWith(t *testing.T, cents int64) {
 // mode for. It pays from acme, as "tok" does.
 func inApp(t *testing.T) string {
 	t.Helper()
-	tok, err := jwt.NewWithClaims(jwt.SigningMethodRS256, jwt.MapClaims{
+	return "Bearer " + authtest.Sign(t, jwt.MapClaims{
 		"owner": "acme", "name": "ann", "billing_account": "org:acme",
 		"iss": "https://hanzo.id", "aud": "hanzo-app",
 		"iat": time.Now().Unix(), "exp": time.Now().Add(time.Hour).Unix(),
-	}).SignedString(authtest.Signing(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return "Bearer " + tok
+	})
 }
 
 func chatWith(model, path string) probe {
@@ -350,16 +346,12 @@ func TestTheGateReadsTheOrgTheCallerIsWorkingIn(t *testing.T) {
 	t.Cleanup(func() { balanceGate = prev })
 	t.Cleanup(func() { object.SetLimits(nil) })
 
-	key := authtest.Signing(t)
-	tok, err := jwt.NewWithClaims(jwt.SigningMethodRS256, jwt.MapClaims{
+	tok := authtest.Sign(t, jwt.MapClaims{
 		"owner": "hanzo", "name": "joshuafl369", "billing_account": "org:joshuafl369",
 		"iss": "https://hanzo.id", "aud": "hanzo-app",
 		"iat": time.Now().Unix(), "exp": time.Now().Add(time.Hour).Unix(),
 		"orgs": []map[string]string{{"org": "joshuafl369", "role": "admin"}, {"org": "webby-ai", "role": "owner"}},
-	}).SignedString(key)
-	if err != nil {
-		t.Fatal(err)
-	}
+	})
 
 	var asked []object.LimitAsk
 	object.SetLimits(func(_ stdcontext.Context, q object.LimitAsk) (*object.LimitGrant, *object.LimitHit, error) {

@@ -14,8 +14,8 @@
 
 package iam
 
-// Cert is the subset of the IAM Cert model ai reads. ai consumes the PEM in
-// Certificate (to verify token signatures when JWKS is unavailable).
+// Cert is the subset of the IAM Cert model ai reads. ai reads that Certificate is
+// present; token signatures are verified against the published JWKS.
 type Cert struct {
 	Owner           string `json:"owner"`
 	Name            string `json:"name"`

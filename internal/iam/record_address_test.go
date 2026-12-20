@@ -83,7 +83,7 @@ func TestEachRecordOperationAddressesItsKeyByMethodAndPath(t *testing.T) {
 			SetHttpClient(cap)
 			t.Cleanup(func() { SetHttpClient(&http.Client{}) })
 
-			c := NewClient("http://iam.test", "hanzo-cloud", "secret", "", "hanzo", "hanzo-cloud")
+			c := NewClient("http://iam.test", "hanzo-cloud", "secret", "hanzo", "hanzo-cloud")
 			if err := tc.call(c); err != nil {
 				t.Fatalf("%s: %v", tc.what, err)
 			}

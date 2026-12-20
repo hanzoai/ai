@@ -27,7 +27,7 @@ import (
 // payload claims. Only the payload segment is meaningful for the iss/aud policy.
 func makeJWT(t *testing.T, claims map[string]any) string {
 	t.Helper()
-	hdr := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"RS256","typ":"JWT"}`))
+	hdr := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"ML-DSA-65","typ":"JWT"}`))
 	pj, err := json.Marshal(claims)
 	if err != nil {
 		t.Fatalf("marshal claims: %v", err)

@@ -37,20 +37,15 @@ import (
 func TestADelegatedTokenNamesNoApp(t *testing.T) {
 	t.Cleanup(func() { object.SetConfinedVerifier(nil) })
 	object.SetConfinedVerifier(func(string) error { return nil })
-	key := authtest.Signing(t)
 	sign := func(scope, aud string) string {
-		s, err := jwt.NewWithClaims(jwt.SigningMethodRS256, jwt.MapClaims{
+		return authtest.Sign(t, jwt.MapClaims{
 			"iss": "https://hanzo.id", "sub": "acme/alice", "owner": "acme", "name": "alice",
 			"aud": []string{aud}, "scope": scope,
 			"iat": time.Now().Unix(), "exp": time.Now().Add(time.Hour).Unix(),
-		}).SignedString(key)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return s
+		})
 	}
 
-	app := zip.New(zip.Config{DisableStartupMessage: true})
+	app := zip.New(zip.Config{DisableStartupMessage: true, ReadBufferSize: 32 << 10})
 	app.Raw(http.MethodGet, "/apps", func(c *zip.Ctx) error { return c.JSON(http.StatusOK, Apps(c)) })
 	for _, tc := range []struct {
 		name, token string

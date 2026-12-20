@@ -15,23 +15,18 @@
 package iam
 
 import (
-	"crypto/rand"
-	"crypto/rsa"
 	"testing"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"hanzo.ai/authz"
 )
 
 func signed(t *testing.T, claims jwt.MapClaims) string {
 	t.Helper()
-	k, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatal(err)
-	}
-	tok := jwt.NewWithClaims(jwt.SigningMethodRS256, claims)
+	tok := jwt.NewWithClaims(authz.SigningMethodMLDSA65, claims)
 	tok.Header["kid"] = "cert-delegation"
-	s, err := tok.SignedString(k)
+	s, err := tok.SignedString(mldsaKey(t))
 	if err != nil {
 		t.Fatal(err)
 	}

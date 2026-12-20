@@ -21,7 +21,7 @@ import (
 //
 // WHY NOT routers.maskKey. That helper already exists for the same-shaped job
 // (`apiKey[:6] + "..."`) and reusing it would be the one-way choice, except that
-// prefix truncation is actively WRONG for a bearer JWT: every RS256 token begins
+// prefix truncation is actively WRONG for a bearer JWT: every IAM token begins
 // with the same encoded header, so "eyJhbG..." is identical for every user in the
 // fleet — it discriminates nothing while still emitting real key material. It
 // remains the right tool where it is used, on short opaque `sk-` API keys. Two

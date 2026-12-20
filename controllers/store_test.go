@@ -3,12 +3,9 @@
 package controllers
 
 import (
-	"crypto/rand"
-	"crypto/rsa"
-	"encoding/base64"
+	"crypto/mldsa"
 	"encoding/json"
 	"fmt"
-	"math/big"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -20,6 +17,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"hanzo.ai/ai/internal/authtest"
 	iam "hanzo.ai/ai/internal/iam"
+	"hanzo.ai/authz"
 
 	"hanzo.ai/ai/object"
 )
@@ -63,7 +61,7 @@ type people struct {
 	// endpoints refuses the others', so one double serves all three rather than a
 	// second standing up beside it: sk- keys and pk- keys answer at the endpoints
 	// above, and a signed token is verified against the JWKS this publishes.
-	key    *rsa.PrivateKey
+	key    *mldsa.PrivateKey
 	kid    string // this double's own: a verifier that cached an earlier test's key under a shared kid refused this one's signatures
 	issuer string
 }
@@ -84,7 +82,7 @@ func (p *people) signedIn(t *testing.T, user *iam.User) string {
 		ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour)),
 		Orgs:      authtest.Home(*user),
 	}
-	token := jwt.NewWithClaims(jwt.SigningMethodRS256, claims)
+	token := jwt.NewWithClaims(authz.SigningMethodMLDSA65, claims)
 	token.Header["kid"] = p.kid
 	signed, err := token.SignedString(p.key)
 	if err != nil {
@@ -135,17 +133,12 @@ func (p *people) asUser(t *testing.T, user *iam.User) string {
 // withIAM stands up the double for one test and points the resolver at it.
 func withIAM(t *testing.T) *people {
 	t.Helper()
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	key, err := authz.GenerateKey()
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := &people{by: map[string]*iam.User{}, orgs: map[string]string{}, key: key, kid: fmt.Sprintf("test-%x", key.PublicKey.N.Bytes()[:8])}
-	jwks := map[string]any{"keys": []map[string]string{{
-		"kty": "RSA",
-		"kid": p.kid,
-		"n":   base64.RawURLEncoding.EncodeToString(key.PublicKey.N.Bytes()),
-		"e":   base64.RawURLEncoding.EncodeToString(big.NewInt(int64(key.PublicKey.E)).Bytes()),
-	}}}
+	p := &people{by: map[string]*iam.User{}, orgs: map[string]string{}, key: key, kid: fmt.Sprintf("test-%x", key.PublicKey().Bytes()[:8])}
+	jwks := map[string]any{"keys": []authz.JWK{authz.PublicJWK(p.kid, key.PublicKey())}}
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -202,10 +195,12 @@ func withIAM(t *testing.T) *people {
 	p.issuer = srv.URL
 	t.Setenv("IAM_URL", srv.URL)
 	// IAM_ENDPOINT is the trust anchor a signature is verified against, and it is
-	// deliberately never guessed — unset, verification falls through to a
-	// certificate PEM and reports "not valid PEM", which reads like a key problem
-	// and is a missing address.
+	// deliberately never guessed — unset, there is no published key to verify
+	// against, which reads like a key problem and is a missing address.
 	t.Setenv("IAM_ENDPOINT", srv.URL)
+	// A verifier that states its own endpoint (authtest's) outranks the environment,
+	// so the process-wide one is cleared and the environment names this double.
+	iam.InitConfig("", "", "", "admin", "ai")
 	// This server's port was another test's server a moment ago, and that test's
 	// keys are still cached under the same URL; drop them so a token signed here is
 	// verified against the key published here.

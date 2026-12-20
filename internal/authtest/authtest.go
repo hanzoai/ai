@@ -20,9 +20,10 @@
 // admins out of an MD5 and a memory map — so a test that needs an authenticated
 // caller has to present a real credential rather than fabricate the answer.
 //
-// So this signs one. It installs a certificate the verifier will trust and signs
-// against the matching key, and the code under test then authenticates exactly the
-// way it does in production: the same parse, the same signature check, the same
+// So this signs one. It stands up an IAM that publishes an ML-DSA-65 key, points the
+// verifier at it, and signs against the matching private key, and the code under
+// test then authenticates exactly the way it does in production: the same parse, the
+// same signature check against a published key named by the token's kid, the same
 // issuer policy. Nothing is bypassed and no seam is added to reach around.
 //
 // A test that fabricates an identity is not testing authorisation — it is testing
@@ -33,16 +34,17 @@
 package authtest
 
 import (
-	"crypto/rand"
-	"crypto/rsa"
-	"crypto/x509"
-	"encoding/pem"
+	"crypto/mldsa"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
 	"hanzo.ai/account"
+	"hanzo.ai/authz"
 
 	iam "hanzo.ai/ai/internal/iam"
 )
@@ -52,74 +54,89 @@ import (
 // signing a real one.
 const issuer = "https://hanzo.id"
 
+// kid names the published key in every token this package signs.
+const kid = "authtest"
+
 var (
-	once sync.Once
-	key  *rsa.PrivateKey
-	fail error
+	once     sync.Once
+	key      *mldsa.PrivateKey
+	endpoint string // where the published key is served
+	fail     error
 )
 
-// install generates the key pair and points the verifier at its public half.
-//
-// The endpoint is left EMPTY on purpose: with no IAM stated, ParseJwtToken falls
-// back to the configured certificate, which is the one thing a test can control.
-// Given an endpoint it would prefer that JWKS and never consult this key — and it
-// used to be given one anyway, because the read helpers' public default stood in
-// for the endpoint nobody had stated. Every token minted here therefore went out
-// to hanzo.id to be verified, and passed only because that host publishes nine
-// keys and these tokens name no kid, so the lookup was ambiguous and the fallback
-// ran. One key published there would have failed this whole package, and so would
-// a machine that could not reach it.
-func install() {
-	key, fail = rsa.GenerateKey(rand.Reader, 2048)
+// generate makes the key pair and publishes its public half at a JWKS endpoint of
+// its own. The server lives as long as the process: the verifier's key cache is keyed
+// by its URL, and every test in the process verifies against it.
+func generate() {
+	key, fail = authz.GenerateKey()
 	if fail != nil {
 		return
 	}
-	der, err := x509.MarshalPKIXPublicKey(&key.PublicKey)
-	if err != nil {
-		fail = err
-		return
-	}
-	iam.InitConfig("", "", "", string(pem.EncodeToMemory(&pem.Block{
-		Type:  "PUBLIC KEY",
-		Bytes: der,
-	})), "admin", "ai")
+	published := map[string]any{"keys": []authz.JWK{authz.PublicJWK(kid, key.PublicKey())}}
+	endpoint = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/iam/.well-known/jwks" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(published)
+	})).URL
 }
 
-// Signing is the key the verifier trusts, for a test that has to mint a credential
-// this package's own happy path cannot: another brand's issuer, a window that has
-// already closed, an algorithm nobody agreed to. Those claim sets are each a
-// different attack and belong at the test that names them — what must not be
-// duplicated is the INSTALL, because two installers race over one global and the
-// loser signs against a certificate that is no longer there.
-func Signing(t testing.TB) *rsa.PrivateKey {
+// install points the verifier at the published key. It runs on every use, not once:
+// the verifier is one process-wide global, and a test that stands up an IAM of its
+// own, or resolves the deployment's, replaces it. A token minted here must be
+// verifiable by the test that minted it, whatever ran before.
+func install(t testing.TB) {
 	t.Helper()
-	once.Do(install)
+	once.Do(generate)
 	if fail != nil {
 		t.Fatalf("authtest: %v", fail)
 	}
-	return key
+	iam.InitConfig(endpoint, "", "", "admin", "ai")
+}
+
+// Sign signs claims with the key the verifier trusts, naming it by kid. It is for a
+// test that has to mint a credential this package's own happy path cannot: another
+// brand's issuer, a window that has already closed, an audience nobody agreed to.
+// Those claim sets are each a different attack and belong at the test that names
+// them — what must not be duplicated is the INSTALL, because two installers race
+// over one global and the loser verifies against a key that is no longer there.
+func Sign(t testing.TB, claims jwt.Claims) string {
+	t.Helper()
+	return SignWith(t, nil, claims)
+}
+
+// SignWith signs claims with signer, naming the trusted key's kid, and nil is the
+// trusted key. A signer other than the trusted one is what an attacker holds: a
+// well-formed token that names a published key it was not signed by.
+func SignWith(t testing.TB, signer *mldsa.PrivateKey, claims jwt.Claims) string {
+	t.Helper()
+	install(t)
+	if signer == nil {
+		signer = key
+	}
+	token := jwt.NewWithClaims(authz.SigningMethodMLDSA65, claims)
+	token.Header["kid"] = kid
+	signed, err := token.SignedString(signer)
+	if err != nil {
+		t.Fatalf("authtest: sign: %v", err)
+	}
+	return signed
 }
 
 // Token is a bearer credential for u, signed so the service will accept it, with
 // the membership set IAM signs (Home).
 func Token(t testing.TB, u iam.User) string {
 	t.Helper()
-	once.Do(install)
-	if fail != nil {
-		t.Fatalf("authtest: %v", fail)
-	}
-	signed, err := jwt.NewWithClaims(jwt.SigningMethodRS256, iam.Claims{
+	return Sign(t, iam.Claims{
 		User:      u,
 		Issuer:    issuer,
 		Subject:   u.Owner + "/" + u.Name,
 		IssuedAt:  jwt.NewNumericDate(time.Now()),
 		ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour)),
 		Orgs:      Home(u),
-	}).SignedString(key)
-	if err != nil {
-		t.Fatalf("authtest: sign: %v", err)
-	}
-	return signed
+	})
 }
 
 // Bearer is Token as an Authorization header value.

@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"hanzo.ai/authz"
 )
 
 // Without an IAM to check a bearer against there must be no socket at all.
@@ -80,7 +81,7 @@ func TestVoiceSessionAcceptsABearerFromTheBrandIssuer(t *testing.T) {
 	}
 	// What IAM signs for a person: a subject and a membership set, home org first.
 	bearer := func(issuer string) string {
-		token := jwt.NewWithClaims(jwt.SigningMethodRS256, jwt.MapClaims{
+		token := jwt.NewWithClaims(authz.SigningMethodMLDSA65, jwt.MapClaims{
 			"iss":  issuer,
 			"sub":  "alice",
 			"aud":  []string{iamTestAudience},

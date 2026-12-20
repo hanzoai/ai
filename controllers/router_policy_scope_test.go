@@ -9,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/golang-jwt/jwt/v5"
 	"hanzo.ai/account"
 
 	"hanzo.ai/ai/internal/authtest"
@@ -19,7 +18,6 @@ import (
 // "org:role" pairs, home org first — the order IAM signs them in.
 func mintScopeJWT(t *testing.T, owner, name string, isAdmin bool, orgs ...string) string {
 	t.Helper()
-	key := authtest.Signing(t)
 	claims := usageClaims(owner, name, "https://hanzo.id", "hanzo-cloud")
 	claims["isAdmin"] = isAdmin
 	refs := []map[string]string{}
@@ -28,11 +26,7 @@ func mintScopeJWT(t *testing.T, owner, name string, isAdmin bool, orgs ...string
 		refs = append(refs, map[string]string{"org": org, "role": role})
 	}
 	claims["orgs"] = refs
-	tok, err := jwt.NewWithClaims(jwt.SigningMethodRS256, claims).SignedString(key)
-	if err != nil {
-		t.Fatalf("sign token: %v", err)
-	}
-	return tok
+	return authtest.Sign(t, claims)
 }
 
 func selecting(org string) context.Context {

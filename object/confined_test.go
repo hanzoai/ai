@@ -15,13 +15,12 @@
 package object
 
 import (
-	"crypto/rand"
-	"crypto/rsa"
 	"errors"
 	"testing"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"hanzo.ai/authz"
 )
 
 // A token IAM delegated for model calls is signed by a key the public JWKS never
@@ -30,12 +29,12 @@ import (
 // that is not confined never reaches that verifier.
 func TestAConfinedTokenIsTheHostsToVerify(t *testing.T) {
 	t.Cleanup(func() { SetConfinedVerifier(nil) })
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	key, err := authz.GenerateKey()
 	if err != nil {
 		t.Fatal(err)
 	}
 	mint := func(scope string) string {
-		tok := jwt.NewWithClaims(jwt.SigningMethodRS256, jwt.MapClaims{
+		tok := jwt.NewWithClaims(authz.SigningMethodMLDSA65, jwt.MapClaims{
 			"iss": "https://hanzo.id", "sub": "uuid-alice", "aud": []string{"https://api.hanzo.ai"},
 			"exp": time.Now().Add(time.Hour).Unix(), "scope": scope, "owner": "acme",
 			"name": "alice", "preferred_username": "alice", "tokenType": "access-token",

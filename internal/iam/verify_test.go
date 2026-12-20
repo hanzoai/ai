@@ -3,12 +3,14 @@
 package iam
 
 import (
+	"crypto/ecdsa"
+	"crypto/ed25519"
+	"crypto/elliptic"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/rsa"
-	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
-	"encoding/pem"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
@@ -17,68 +19,83 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"hanzo.ai/authz"
 )
 
-// publishes stands up an IAM that publishes one key, and returns a client
-// pointed at it. Every request this process trusts is trusted because a
-// signature verified against what an address like this published.
-func publishes(t *testing.T, public *rsa.PublicKey, kid string) *Client {
+// publishes stands up an IAM that publishes the given JWKs and returns a client
+// pointed at it. Every request this process trusts is trusted because a signature
+// verified against what an address like this published.
+func publishes(t *testing.T, keys ...any) *Client {
 	t.Helper()
-	doc := map[string]any{"keys": []map[string]string{{
-		"kty": "RSA",
-		"kid": kid,
-		"n":   base64.RawURLEncoding.EncodeToString(public.N.Bytes()),
-		"e":   base64.RawURLEncoding.EncodeToString(big.NewInt(int64(public.E)).Bytes()),
-	}}}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/v1/iam/.well-known/jwks" {
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(doc)
+		_ = json.NewEncoder(w).Encode(map[string]any{"keys": keys})
 	}))
 	t.Cleanup(server.Close)
-	return NewClient(server.URL, "", "", "", "", "")
+	t.Cleanup(func() { ForgetJWKSCache(server.URL) })
+	return NewClient(server.URL, "", "", "", "")
 }
 
-func signedWith(t *testing.T, key *rsa.PrivateKey, kid string, method jwt.SigningMethod, secret any) string {
+// publishesAKP is publishes for ML-DSA-65 keys, as AKP JWKs.
+func publishesAKP(t *testing.T, public map[string]*mldsa.PublicKey) *Client {
 	t.Helper()
-	claims := &Claims{
+	var set []any
+	for kid, pk := range public {
+		set = append(set, authz.PublicJWK(kid, pk))
+	}
+	return publishes(t, set...)
+}
+
+func mldsaKey(t *testing.T) *mldsa.PrivateKey {
+	t.Helper()
+	k, err := authz.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return k
+}
+
+func claimsFor() *Claims {
+	return &Claims{
 		Owner: "acme", Name: "alice",
 		Subject:   "alice",
 		IssuedAt:  jwt.NewNumericDate(time.Now().Add(-time.Minute)),
 		ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour)),
 	}
-	token := jwt.NewWithClaims(method, claims)
+}
+
+// signedMLDSA is an ML-DSA-65 token for alice, naming kid when kid is not empty.
+func signedMLDSA(t *testing.T, key *mldsa.PrivateKey, kid string) string {
+	t.Helper()
+	token := jwt.NewWithClaims(authz.SigningMethodMLDSA65, claimsFor())
 	if kid != "" {
 		token.Header["kid"] = kid
 	}
-	if secret == nil {
-		secret = key
-	}
-	signed, err := token.SignedString(secret)
+	signed, err := token.SignedString(key)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return signed
 }
 
-// A token is who it says it is only because a key we published signed it. These
-// are the ways that can be false.
-func TestATokenIsOnlyAsGoodAsWhoSignedIt(t *testing.T) {
-	ours, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatal(err)
-	}
-	theirs, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatal(err)
-	}
-	client := publishes(t, &ours.PublicKey, "k1")
+// withSignature swaps a token's signature segment.
+func withSignature(token string, sig []byte) string {
+	i := strings.LastIndex(token, ".")
+	return token[:i+1] + base64.RawURLEncoding.EncodeToString(sig)
+}
+
+// An ML-DSA-65 token is who it says it is only because an AKP key IAM published
+// verifies it. These are the ways that can be false.
+func TestAnMLDSATokenIsOnlyAsGoodAsWhoSignedIt(t *testing.T) {
+	ours, theirs := mldsaKey(t), mldsaKey(t)
+	client := publishesAKP(t, map[string]*mldsa.PublicKey{"k1": ours.PublicKey()})
 
 	t.Run("signed by the key we publish", func(t *testing.T) {
-		claims, err := client.ParseJwtToken(signedWith(t, ours, "k1", jwt.SigningMethodRS256, nil))
+		claims, err := client.ParseJwtToken(signedMLDSA(t, ours, "k1"))
 		if err != nil {
 			t.Fatalf("a token we signed was refused: %v", err)
 		}
@@ -87,24 +104,61 @@ func TestATokenIsOnlyAsGoodAsWhoSignedIt(t *testing.T) {
 		}
 	})
 
-	// Somebody else's key. A well-formed token naming whoever they like, and the
-	// whole of what stops it is that we never published the key that signed it.
-	t.Run("signed by a key we do not", func(t *testing.T) {
-		if _, err := client.ParseJwtToken(signedWith(t, theirs, "k1", jwt.SigningMethodRS256, nil)); err == nil {
+	t.Run("signed by a key we do not publish", func(t *testing.T) {
+		if _, err := client.ParseJwtToken(signedMLDSA(t, theirs, "k1")); err == nil {
 			t.Fatal("a token signed by another key was accepted")
 		}
 	})
 
-	// Naming a key we do not publish is not a way to skip the check.
 	t.Run("naming a key we do not publish", func(t *testing.T) {
-		if _, err := client.ParseJwtToken(signedWith(t, ours, "nobody", jwt.SigningMethodRS256, nil)); err == nil {
+		if _, err := client.ParseJwtToken(signedMLDSA(t, ours, "nobody")); err == nil {
 			t.Fatal("a token naming an unpublished key was accepted")
 		}
 	})
 
-	// The two classic ways to ask a verifier to stop verifying.
+	t.Run("naming no key", func(t *testing.T) {
+		if _, err := client.ParseJwtToken(signedMLDSA(t, ours, "")); err == nil {
+			t.Fatal("a token naming no key id was accepted")
+		}
+	})
+
+	t.Run("tampered payload", func(t *testing.T) {
+		parts := strings.Split(signedMLDSA(t, ours, "k1"), ".")
+		forged := base64.RawURLEncoding.EncodeToString([]byte(`{"owner":"admin","name":"z","sub":"z","exp":99999999999}`))
+		if _, err := client.ParseJwtToken(parts[0] + "." + forged + "." + parts[2]); err == nil {
+			t.Fatal("a token with a swapped payload was accepted")
+		}
+	})
+
+	t.Run("signature of the wrong length", func(t *testing.T) {
+		token := signedMLDSA(t, ours, "k1")
+		sig, err := base64.RawURLEncoding.DecodeString(token[strings.LastIndex(token, ".")+1:])
+		if err != nil || len(sig) != mldsa.MLDSA65SignatureSize {
+			t.Fatalf("test token signature is %d bytes", len(sig))
+		}
+		for name, bad := range map[string][]byte{
+			"short": sig[:len(sig)-1],
+			"long":  append(append([]byte{}, sig...), 0),
+			"empty": nil,
+		} {
+			if _, err := client.ParseJwtToken(withSignature(token, bad)); err == nil {
+				t.Errorf("a %s signature was accepted", name)
+			}
+		}
+	})
+
+	// The retired names a peer used briefly never existed in JOSE.
+	t.Run("the retired algorithm name", func(t *testing.T) {
+		token := signedMLDSA(t, ours, "k1")
+		parts := strings.Split(token, ".")
+		hdr := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"MLDSA65","kid":"k1","typ":"JWT"}`))
+		if _, err := client.ParseJwtToken(hdr + "." + parts[1] + "." + parts[2]); err == nil {
+			t.Fatal("alg MLDSA65 was accepted")
+		}
+	})
+
 	t.Run("asking for no signature", func(t *testing.T) {
-		token := jwt.NewWithClaims(jwt.SigningMethodNone, &Claims{Owner: "admin", Name: "z"})
+		token := jwt.NewWithClaims(jwt.SigningMethodNone, claimsFor())
 		token.Header["kid"] = "k1"
 		unsigned, err := token.SignedString(jwt.UnsafeAllowNoneSignatureType)
 		if err != nil {
@@ -118,14 +172,16 @@ func TestATokenIsOnlyAsGoodAsWhoSignedIt(t *testing.T) {
 	// Algorithm confusion: sign with HMAC, using the PUBLIC key as the secret. A
 	// verifier that picks its algorithm from the header verifies it.
 	t.Run("asking for a symmetric algorithm", func(t *testing.T) {
-		der, err := x509.MarshalPKIXPublicKey(&ours.PublicKey)
-		if err != nil {
-			t.Fatal(err)
-		}
-		pub := pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der})
-		confused := signedWith(t, nil, "k1", jwt.SigningMethodHS256, pub)
-		if _, err := client.ParseJwtToken(confused); err == nil {
-			t.Fatal("a token signed with the public key as an HMAC secret was accepted")
+		for _, method := range []jwt.SigningMethod{jwt.SigningMethodHS256, jwt.SigningMethodHS384, jwt.SigningMethodHS512} {
+			token := jwt.NewWithClaims(method, claimsFor())
+			token.Header["kid"] = "k1"
+			confused, err := token.SignedString(ours.PublicKey().Bytes())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := client.ParseJwtToken(confused); err == nil {
+				t.Errorf("a token %s-signed with the public key was accepted", method.Alg())
+			}
 		}
 	})
 
@@ -135,7 +191,7 @@ func TestATokenIsOnlyAsGoodAsWhoSignedIt(t *testing.T) {
 			IssuedAt:  jwt.NewNumericDate(time.Now().Add(-2 * time.Hour)),
 			ExpiresAt: jwt.NewNumericDate(time.Now().Add(-time.Hour)),
 		}
-		token := jwt.NewWithClaims(jwt.SigningMethodRS256, claims)
+		token := jwt.NewWithClaims(authz.SigningMethodMLDSA65, claims)
 		token.Header["kid"] = "k1"
 		stale, err := token.SignedString(ours)
 		if err != nil {
@@ -155,28 +211,105 @@ func TestATokenIsOnlyAsGoodAsWhoSignedIt(t *testing.T) {
 	})
 }
 
-// jwkToRSAPublicKey reconstructs the key from what IAM published, and a
-// reconstruction that drifts is a signature that stops verifying.
-func TestReadingAPublishedKey(t *testing.T) {
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
+// The classical algorithms are not accepted from anyone, including a key IAM
+// itself published: a token is only ever read as ML-DSA-65, and a classical entry
+// in a published set resolves to no key.
+func TestClassicalSignaturesAreRefused(t *testing.T) {
+	ours := mldsaKey(t)
+	rsaKey, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
 		t.Fatal(err)
 	}
-	back, err := jwkToRSAPublicKey(jwk{
-		Kty: "RSA", Kid: "k1",
-		N: base64.RawURLEncoding.EncodeToString(key.PublicKey.N.Bytes()),
-		E: base64.RawURLEncoding.EncodeToString(big.NewInt(int64(key.PublicKey.E)).Bytes()),
-	})
+	ecKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if back.N.Cmp(key.PublicKey.N) != 0 || back.E != key.PublicKey.E {
-		t.Error("the key came back different from the one published")
+	edPub, edKey, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ecPoint, err := ecKey.PublicKey.Bytes()
+	if err != nil {
+		t.Fatal(err)
 	}
 
-	// Something that is not a key says so.
-	if _, err := jwkToRSAPublicKey(jwk{Kty: "RSA", N: "!!!not base64!!!", E: "AQAB"}); err == nil {
-		t.Error("a malformed modulus was read without complaint")
+	enc := base64.RawURLEncoding.EncodeToString
+	client := publishes(t,
+		authz.PublicJWK("k1", ours.PublicKey()),
+		map[string]string{"kty": "RSA", "alg": "RS256", "use": "sig", "kid": "rsa1",
+			"n": enc(rsaKey.N.Bytes()), "e": enc(big.NewInt(int64(rsaKey.E)).Bytes())},
+		map[string]string{"kty": "EC", "crv": "P-256", "alg": "ES256", "use": "sig", "kid": "ec1",
+			"x": enc(ecPoint[1:33]), "y": enc(ecPoint[33:])},
+		map[string]string{"kty": "OKP", "crv": "Ed25519", "alg": "EdDSA", "use": "sig", "kid": "ed1",
+			"x": enc(edPub)},
+	)
+
+	// The published set holds a classical key beside ours and ours still verifies:
+	// one entry that is not a usable key does not deny the rest.
+	if _, err := client.ParseJwtToken(signedMLDSA(t, ours, "k1")); err != nil {
+		t.Fatalf("a classical entry in the set denied the ML-DSA-65 key beside it: %v", err)
+	}
+
+	for name, tc := range map[string]struct {
+		method jwt.SigningMethod
+		key    any
+		kid    string
+	}{
+		"RS256 by the published RSA key":    {jwt.SigningMethodRS256, rsaKey, "rsa1"},
+		"RS512 by the published RSA key":    {jwt.SigningMethodRS512, rsaKey, "rsa1"},
+		"PS256 by the published RSA key":    {jwt.SigningMethodPS256, rsaKey, "rsa1"},
+		"ES256 by the published EC key":     {jwt.SigningMethodES256, ecKey, "ec1"},
+		"EdDSA by the published OKP key":    {jwt.SigningMethodEdDSA, edKey, "ed1"},
+		"RS256 naming the ML-DSA-65 key id": {jwt.SigningMethodRS256, rsaKey, "k1"},
+		"ES256 naming the ML-DSA-65 key id": {jwt.SigningMethodES256, ecKey, "k1"},
+		"EdDSA naming the ML-DSA-65 key id": {jwt.SigningMethodEdDSA, edKey, "k1"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			token := jwt.NewWithClaims(tc.method, claimsFor())
+			token.Header["kid"] = tc.kid
+			signed, err := token.SignedString(tc.key)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := client.ParseJwtToken(signed); err == nil {
+				t.Fatalf("a %s token was accepted", tc.method.Alg())
+			}
+		})
+	}
+}
+
+// An IAM that publishes only classical keys leaves nothing to verify against.
+func TestAClassicalOnlySetVerifiesNothing(t *testing.T) {
+	rsaKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	enc := base64.RawURLEncoding.EncodeToString
+	client := publishes(t, map[string]string{"kty": "RSA", "alg": "RS256", "use": "sig", "kid": "rsa1",
+		"n": enc(rsaKey.N.Bytes()), "e": enc(big.NewInt(int64(rsaKey.E)).Bytes())})
+
+	token := jwt.NewWithClaims(jwt.SigningMethodRS256, claimsFor())
+	token.Header["kid"] = "rsa1"
+	signed, err := token.SignedString(rsaKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.ParseJwtToken(signed); err == nil {
+		t.Fatal("an RS256 token verified against a published RSA key")
+	}
+	if _, err := client.ParseJwtToken(signedMLDSA(t, mldsaKey(t), "rsa1")); err == nil {
+		t.Fatal("an ML-DSA-65 token verified against a key id that publishes an RSA key")
+	}
+}
+
+// A token is verified only against the endpoint somebody stated: with none stated
+// there is no key to read, and nothing stands in for one.
+func TestATokenNeedsAStatedEndpoint(t *testing.T) {
+	t.Setenv("IAM_ENDPOINT", "")
+	t.Setenv("IAM_ISSUER", "")
+	key := mldsaKey(t)
+	if _, err := NewClient("", "", "", "", "").ParseJwtToken(signedMLDSA(t, key, "k1")); err == nil {
+		t.Fatal("a token was accepted with no endpoint stated")
 	}
 }
 

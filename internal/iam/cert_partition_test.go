@@ -61,7 +61,7 @@ func TestCertAndApplicationShareThePlatformPartition(t *testing.T) {
 
 	// A tenant org that is deliberately NOT the platform one — this is the shape
 	// every real deployment has (IAM_ORG=hanzo, apps under admin).
-	InitConfig("http://iam.test", "hanzo-cloud", "secret", "", "hanzo", "hanzo-cloud")
+	InitConfig("http://iam.test", "hanzo-cloud", "secret", "hanzo", "hanzo-cloud")
 
 	if _, err := GetApplication("hanzo-cloud"); err != nil {
 		t.Fatalf("GetApplication: %v", err)

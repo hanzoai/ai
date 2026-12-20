@@ -33,7 +33,6 @@ type AuthConfig struct {
 	Endpoint         string
 	ClientId         string
 	ClientSecret     string
-	Certificate      string
 	OrganizationName string
 	ApplicationName  string
 }
@@ -116,17 +115,16 @@ func SetHttpClient(httpClient HttpClient) { client = httpClient }
 // InitConfig sets the package-global Client used by the package-level helpers
 // (GetUser, ParseJwtToken, …). ai's account bootstrap calls this with the
 // deployed IAM endpoint and app credentials.
-func InitConfig(endpoint, clientId, clientSecret, certificate, organizationName, applicationName string) {
-	globalClient = NewClient(endpoint, clientId, clientSecret, certificate, organizationName, applicationName)
+func InitConfig(endpoint, clientId, clientSecret, organizationName, applicationName string) {
+	globalClient = NewClient(endpoint, clientId, clientSecret, organizationName, applicationName)
 }
 
 // NewClient builds a Client for an explicit endpoint + app context.
-func NewClient(endpoint, clientId, clientSecret, certificate, organizationName, applicationName string) *Client {
+func NewClient(endpoint, clientId, clientSecret, organizationName, applicationName string) *Client {
 	return NewClientWithConf(&AuthConfig{
 		Endpoint:         endpoint,
 		ClientId:         clientId,
 		ClientSecret:     clientSecret,
-		Certificate:      certificate,
 		OrganizationName: organizationName,
 		ApplicationName:  applicationName,
 	})
@@ -172,7 +170,7 @@ func ensureClient() *Client {
 	if globalClient != nil {
 		return globalClient
 	}
-	return NewClient(resolveEndpoint(""), "", "", "", "", "")
+	return NewClient(resolveEndpoint(""), "", "", "", "")
 }
 
 // endpoint returns the client's endpoint, resolved from env when unset.

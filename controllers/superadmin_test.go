@@ -11,6 +11,7 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 	"hanzo.ai/account"
+	"hanzo.ai/authz"
 	"zap-proto.io/zip"
 
 	iam "hanzo.ai/ai/internal/iam"
@@ -35,7 +36,7 @@ func (p *people) signedInOrgs(t *testing.T, user *iam.User, orgs ...account.OrgR
 		ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour)),
 		Orgs:      orgs,
 	}
-	token := jwt.NewWithClaims(jwt.SigningMethodRS256, claims)
+	token := jwt.NewWithClaims(authz.SigningMethodMLDSA65, claims)
 	token.Header["kid"] = p.kid
 	signed, err := token.SignedString(p.key)
 	if err != nil {
