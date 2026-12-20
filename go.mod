@@ -295,6 +295,7 @@ require (
 	gopkg.in/natefinch/lumberjack.v2 v2.2.1 // indirect
 	gopkg.in/warnings.v0 v0.1.2 // indirect
 	gopkg.in/yaml.v2 v2.4.0 // indirect
+	hanzo.ai/backoff v0.1.0 // indirect
 	hanzo.ai/csqlite v0.1.4 // indirect
 	hanzo.ai/sqlcipher v0.1.2 // indirect
 	k8s.io/klog/v2 v2.140.0 // indirect

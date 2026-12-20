@@ -28,6 +28,8 @@ import (
 	"net/http"
 	"net/url"
 	"sort"
+
+	"hanzo.ai/backoff"
 	"strconv"
 	"strings"
 	"sync"
@@ -1520,6 +1522,7 @@ func settle(j settleJob) {
 	}()
 	// One goroutine for both, in this order: recordUsage stamps the honesty flag the
 	// span then reads.
+	settlePolicy := backoff.Policy{Initial: settleBackoff, Factor: 2}
 	for try := 1; ; try++ {
 		err := recordUsage(j.rec)
 		if err == nil {
@@ -1529,7 +1532,7 @@ func settle(j settleJob) {
 			log.Error("billing: debit filed after its reply did not land after %d tries request_id=%s: %v", try, j.rec.RequestID, err)
 			break
 		}
-		time.Sleep(settleBackoff << (try - 1))
+		_ = settlePolicy.Sleep(context.Background(), try-1)
 	}
 	recordTrace(j.ctx, j.rec, j.start)
 }

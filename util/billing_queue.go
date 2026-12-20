@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"hanzo.ai/ai/log"
+	"hanzo.ai/backoff"
 )
 
 const (
@@ -45,15 +46,14 @@ const (
 
 // billingBackoff returns the delay before retry attempt n (0-indexed).
 // Sequence: 1s, 4s, 16s (exponential with base 4).
+var billingBackoffPolicy = backoff.Policy{
+	Initial: 1 * time.Second,
+	Max:     16 * time.Second,
+	Factor:  4,
+}
+
 func billingBackoff(attempt int) time.Duration {
-	switch attempt {
-	case 0:
-		return 1 * time.Second
-	case 1:
-		return 4 * time.Second
-	default:
-		return 16 * time.Second
-	}
+	return billingBackoffPolicy.Delay(attempt)
 }
 
 // BillingRecord holds a pre-serialized usage record ready for HTTP delivery.
