@@ -1006,6 +1006,9 @@ func modelName(id string) string {
 // delegated for model calls, whatever it sends: a program named its model, and gets
 // that model or the refusal saying what pays, never another model on a 200.
 func fallback(c *zip.Ctx, path, code, namespace, class string) bool {
+	if c.Header("X-Hanzo-Strict") == "1" || c.Header("X-Hanzo-No-Fallback") == "1" {
+		return false
+	}
 	if !controllers.ChatPath(path) {
 		return false
 	}
