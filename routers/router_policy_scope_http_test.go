@@ -14,6 +14,7 @@ import (
 	"zap-proto.io/zip"
 
 	"hanzo.ai/ai/internal/authtest"
+	iam "hanzo.ai/ai/internal/iam"
 )
 
 // X-Org-Id crosses the HTTP bridge: an admin of a member org, not an admin at
@@ -22,7 +23,7 @@ import (
 func TestRouterPolicySelectedOrgCrossesBridge(t *testing.T) {
 	t.Setenv("DISABLE_PREVIEW_MODE", "true")
 	key := authtest.Signing(t)
-	tok, err := jwt.NewWithClaims(jwt.SigningMethodRS256, jwt.MapClaims{
+	tok, err := jwt.NewWithClaims(iam.SigningMethodMLDSA65, jwt.MapClaims{
 		"owner": "hanzo", "name": "z", "iss": "https://hanzo.id", "aud": "hanzo-cloud",
 		"iat": time.Now().Unix(), "exp": time.Now().Add(time.Hour).Unix(),
 		"orgs": []map[string]string{{"org": "hanzo", "role": "admin"}, {"org": "webby-ai", "role": "admin"}},

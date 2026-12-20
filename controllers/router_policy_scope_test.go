@@ -13,6 +13,7 @@ import (
 	"hanzo.ai/account"
 
 	"hanzo.ai/ai/internal/authtest"
+	iam "hanzo.ai/ai/internal/iam"
 )
 
 // mintScopeJWT signs owner/name with an admin flag and a membership set given as
@@ -28,7 +29,7 @@ func mintScopeJWT(t *testing.T, owner, name string, isAdmin bool, orgs ...string
 		refs = append(refs, map[string]string{"org": org, "role": role})
 	}
 	claims["orgs"] = refs
-	tok, err := jwt.NewWithClaims(jwt.SigningMethodRS256, claims).SignedString(key)
+	tok, err := jwt.NewWithClaims(iam.SigningMethodMLDSA65, claims).SignedString(key)
 	if err != nil {
 		t.Fatalf("sign token: %v", err)
 	}

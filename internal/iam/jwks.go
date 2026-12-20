@@ -15,6 +15,10 @@
 package iam
 
 import (
+	"crypto"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/mldsa"
 	"crypto/rsa"
 	"encoding/base64"
 	"encoding/json"
@@ -35,8 +39,13 @@ import (
 type jwk struct {
 	Kty string `json:"kty"`
 	Kid string `json:"kid"`
+	Alg string `json:"alg"`
+	Use string `json:"use"`
 	N   string `json:"n"`
 	E   string `json:"e"`
+	Crv string `json:"crv"`
+	X   string `json:"x"`
+	Y   string `json:"y"`
 }
 
 type jwksDoc struct {
@@ -44,7 +53,7 @@ type jwksDoc struct {
 }
 
 type jwksCacheEntry struct {
-	keys      map[string]*rsa.PublicKey
+	keys      map[string]crypto.PublicKey
 	fetchedAt time.Time
 }
 
@@ -71,6 +80,20 @@ func jwksURL(endpoint string) string {
 	return strings.TrimRight(endpoint, "/") + "/v1/iam/.well-known/jwks"
 }
 
+// jwkToMLDSA65PublicKey reconstructs a FIPS 204 ML-DSA-65 public key from a
+// JWK's base64url x parameter (1,952 raw bytes).
+func jwkToMLDSA65PublicKey(k jwk) (*mldsa.PublicKey, error) {
+	raw, err := base64.RawURLEncoding.DecodeString(k.X)
+	if err != nil {
+		return nil, fmt.Errorf("iam: jwk mldsa x decode: %w", err)
+	}
+	pk, err := mldsa.NewPublicKey(mldsa.MLDSA65(), raw)
+	if err != nil {
+		return nil, fmt.Errorf("iam: jwk mldsa65 public key: %w", err)
+	}
+	return pk, nil
+}
+
 // jwkToRSAPublicKey reconstructs an RSA public key from a JWK's base64url n/e.
 func jwkToRSAPublicKey(k jwk) (*rsa.PublicKey, error) {
 	nBytes, err := base64.RawURLEncoding.DecodeString(k.N)
@@ -91,8 +114,49 @@ func jwkToRSAPublicKey(k jwk) (*rsa.PublicKey, error) {
 	return &rsa.PublicKey{N: new(big.Int).SetBytes(nBytes), E: e}, nil
 }
 
+func jwkToECPublicKey(k jwk) (*ecdsa.PublicKey, error) {
+	var curve elliptic.Curve
+	switch k.Crv {
+	case "P-256":
+		curve = elliptic.P256()
+	case "P-384":
+		curve = elliptic.P384()
+	case "P-521":
+		curve = elliptic.P521()
+	default:
+		return nil, fmt.Errorf("iam: unsupported jwk ec curve %q", k.Crv)
+	}
+	xb, err := base64.RawURLEncoding.DecodeString(k.X)
+	if err != nil {
+		return nil, fmt.Errorf("iam: jwk ec x decode: %w", err)
+	}
+	yb, err := base64.RawURLEncoding.DecodeString(k.Y)
+	if err != nil {
+		return nil, fmt.Errorf("iam: jwk ec y decode: %w", err)
+	}
+	x := new(big.Int).SetBytes(xb)
+	y := new(big.Int).SetBytes(yb)
+	if !curve.IsOnCurve(x, y) {
+		return nil, fmt.Errorf("iam: jwk ec point not on curve %s", k.Crv)
+	}
+	return &ecdsa.PublicKey{Curve: curve, X: x, Y: y}, nil
+}
+
+func jwkToPublicKey(k jwk) (crypto.PublicKey, error) {
+	switch strings.ToUpper(strings.TrimSpace(k.Kty)) {
+	case "MLDSA":
+		return jwkToMLDSA65PublicKey(k)
+	case "RSA":
+		return jwkToRSAPublicKey(k)
+	case "EC":
+		return jwkToECPublicKey(k)
+	default:
+		return nil, fmt.Errorf("iam: unsupported jwk kty %q", k.Kty)
+	}
+}
+
 // fetchJWKS loads (and caches) the signing keys for an endpoint, keyed by kid.
-func fetchJWKS(endpoint string) (map[string]*rsa.PublicKey, error) {
+func fetchJWKS(endpoint string) (map[string]crypto.PublicKey, error) {
 	url := jwksURL(endpoint)
 
 	jwksCacheMu.RLock()
@@ -115,19 +179,16 @@ func fetchJWKS(endpoint string) (map[string]*rsa.PublicKey, error) {
 	if err := json.Unmarshal(body, &doc); err != nil {
 		return nil, fmt.Errorf("iam: parse jwks: %w", err)
 	}
-	keys := map[string]*rsa.PublicKey{}
+	keys := map[string]crypto.PublicKey{}
 	for _, k := range doc.Keys {
-		if !strings.EqualFold(k.Kty, "RSA") {
-			continue
-		}
-		pk, err := jwkToRSAPublicKey(k)
+		pk, err := jwkToPublicKey(k)
 		if err != nil {
 			continue
 		}
 		keys[k.Kid] = pk
 	}
 	if len(keys) == 0 {
-		return nil, fmt.Errorf("iam: jwks had no usable RSA keys")
+		return nil, fmt.Errorf("iam: jwks had no usable signing keys")
 	}
 
 	jwksCacheMu.Lock()
@@ -136,9 +197,9 @@ func fetchJWKS(endpoint string) (map[string]*rsa.PublicKey, error) {
 	return keys, nil
 }
 
-// jwksPublicKey returns the RSA public key for a token's kid from the endpoint's
+// jwksPublicKey returns the public key for a token's kid from the endpoint's
 // JWKS. When kid is empty and exactly one key exists, that key is returned.
-func jwksPublicKey(endpoint, kid string) (*rsa.PublicKey, error) {
+func jwksPublicKey(endpoint, kid string) (crypto.PublicKey, error) {
 	keys, err := fetchJWKS(endpoint)
 	if err != nil {
 		return nil, err

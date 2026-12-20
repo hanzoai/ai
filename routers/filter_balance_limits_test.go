@@ -29,6 +29,7 @@ import (
 
 	"github.com/golang-jwt/jwt/v4"
 	"hanzo.ai/ai/internal/authtest"
+	iam "hanzo.ai/ai/internal/iam"
 	"hanzo.ai/ai/object"
 	"zap-proto.io/zip"
 )
@@ -70,7 +71,7 @@ func gateWith(t *testing.T, cents int64) {
 // mode for. It pays from acme, as "tok" does.
 func inApp(t *testing.T) string {
 	t.Helper()
-	tok, err := jwt.NewWithClaims(jwt.SigningMethodRS256, jwt.MapClaims{
+	tok, err := jwt.NewWithClaims(iam.SigningMethodMLDSA65, jwt.MapClaims{
 		"owner": "acme", "name": "ann", "billing_account": "org:acme",
 		"iss": "https://hanzo.id", "aud": "hanzo-app",
 		"iat": time.Now().Unix(), "exp": time.Now().Add(time.Hour).Unix(),
@@ -351,7 +352,7 @@ func TestTheGateReadsTheOrgTheCallerIsWorkingIn(t *testing.T) {
 	t.Cleanup(func() { object.SetLimits(nil) })
 
 	key := authtest.Signing(t)
-	tok, err := jwt.NewWithClaims(jwt.SigningMethodRS256, jwt.MapClaims{
+	tok, err := jwt.NewWithClaims(iam.SigningMethodMLDSA65, jwt.MapClaims{
 		"owner": "hanzo", "name": "joshuafl369", "billing_account": "org:joshuafl369",
 		"iss": "https://hanzo.id", "aud": "hanzo-app",
 		"iat": time.Now().Unix(), "exp": time.Now().Add(time.Hour).Unix(),
@@ -413,7 +414,7 @@ func TestACoveredRequestSettlesWhenItsAnswerIsWhole(t *testing.T) {
 	}
 
 	settled = nil
-	app := zip.New(zip.Config{DisableStartupMessage: true})
+	app := zip.New(zip.Config{DisableStartupMessage: true, ReadBufferSize: 32 << 10})
 	app.Use(zip.H(BalanceGateFilter))
 	app.Raw(zip.MethodAll, "/*", func(c *zip.Ctx) error {
 		return c.SendStreamWriter(func(w *bufio.Writer) { _, _ = w.WriteString("data: {}\n\n") })

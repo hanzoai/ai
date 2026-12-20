@@ -15,10 +15,13 @@
 package upstream
 
 import (
+	"bytes"
 	"context"
+	"crypto/mldsa"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
+	"encoding/pem"
 	"fmt"
 	"io"
 	"net"
@@ -28,6 +31,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"zap-proto.io/go/transport"
 )
 
 // Egress relay headers agreed with hanzoai/egress POST /v1/relay.
@@ -245,10 +250,79 @@ func canonicalSlotLabel(prov, raw string) string {
 	return raw
 }
 
-// EgressTLSConfig returns a PQ TLS 1.3 client configuration (MLKEM1024 first,
-// X25519MLKEM768 fallback; zero P-256/classical curves) for dialing egress
-// when EGRESS_TLS_CA (and optionally EGRESS_TLS_CERT / EGRESS_TLS_KEY for mTLS)
-// are configured. Returns (nil, nil) when no EGRESS_TLS_* env vars are set.
+// isStrictMLDSA65Cert reports whether cert uses strict FIPS 204 ML-DSA-65 for
+// both its subject public key and certificate signature (rejecting classical
+// certs and non-ML-DSA-65 parameter sets such as ML-DSA-44/87).
+func isStrictMLDSA65Cert(cert *x509.Certificate) bool {
+	if cert == nil || cert.PublicKeyAlgorithm != x509.MLDSA || cert.SignatureAlgorithm != x509.MLDSA65 {
+		return false
+	}
+	pub, ok := cert.PublicKey.(*mldsa.PublicKey)
+	return ok && pub.Parameters() == mldsa.MLDSA65()
+}
+
+func parseStrictMLDSA65CAPool(pemBytes []byte) (*x509.CertPool, error) {
+	pool := x509.NewCertPool()
+	rest := bytes.TrimSpace(pemBytes)
+	count := 0
+	for len(rest) > 0 {
+		block, next := pem.Decode(rest)
+		if block == nil || block.Type != "CERTIFICATE" {
+			return nil, fmt.Errorf("upstream: invalid PEM certificate block in CA bundle")
+		}
+		cert, err := x509.ParseCertificate(block.Bytes)
+		if err != nil {
+			return nil, fmt.Errorf("upstream: parse CA cert: %w", err)
+		}
+		if !isStrictMLDSA65Cert(cert) {
+			return nil, fmt.Errorf("upstream: CA cert %q uses %v/%v, require strict ML-DSA-65",
+				cert.Subject.CommonName, cert.PublicKeyAlgorithm, cert.SignatureAlgorithm)
+		}
+		pool.AddCert(cert)
+		count++
+		rest = bytes.TrimSpace(next)
+	}
+	if count == 0 {
+		return nil, fmt.Errorf("upstream: parse CA: no certificates found")
+	}
+	return pool, nil
+}
+
+func verifyStrictMLDSA65TLSCert(pair *tls.Certificate, label string) error {
+	if pair == nil || len(pair.Certificate) == 0 {
+		return fmt.Errorf("upstream: empty %s certificate chain", label)
+	}
+	for i, der := range pair.Certificate {
+		cert, err := x509.ParseCertificate(der)
+		if err != nil {
+			return fmt.Errorf("upstream: parse %s cert[%d]: %w", label, i, err)
+		}
+		if !isStrictMLDSA65Cert(cert) {
+			return fmt.Errorf("upstream: %s cert[%d] uses %v/%v, require strict ML-DSA-65",
+				label, i, cert.PublicKeyAlgorithm, cert.SignatureAlgorithm)
+		}
+	}
+	return nil
+}
+
+func verifyStrictPurePQTLSState(st *tls.ConnectionState) error {
+	if err := transport.VerifyPurePQTLSState(st); err != nil {
+		return err
+	}
+	for i, cert := range st.PeerCertificates {
+		if !isStrictMLDSA65Cert(cert) {
+			return fmt.Errorf("upstream: peer cert[%d] uses %v/%v, require strict ML-DSA-65",
+				i, cert.PublicKeyAlgorithm, cert.SignatureAlgorithm)
+		}
+	}
+	return nil
+}
+
+// EgressTLSConfig returns a strict Pure-PQ TLS 1.3 client configuration
+// (MLKEM1024 + FIPS 204 ML-DSA-65 only; zero hybrid X25519MLKEM768 or classical
+// curves/certs) for dialing egress when EGRESS_TLS_CA (and optionally
+// EGRESS_TLS_CERT / EGRESS_TLS_KEY for mTLS) are configured. Returns (nil, nil)
+// when no EGRESS_TLS_* env vars are set.
 func EgressTLSConfig() (*tls.Config, error) {
 	caFile := firstEnv("EGRESS_TLS_CA", "HANZO_ZAP_TLS_CA")
 	certFile := firstEnv("EGRESS_TLS_CERT", "HANZO_ZAP_TLS_CERT")
@@ -262,16 +336,19 @@ func EgressTLSConfig() (*tls.Config, error) {
 	cfg := &tls.Config{
 		MinVersion:       tls.VersionTLS13,
 		MaxVersion:       tls.VersionTLS13,
-		CurvePreferences: []tls.CurveID{tls.MLKEM1024, tls.X25519MLKEM768},
+		CurvePreferences: []tls.CurveID{tls.MLKEM1024},
+		VerifyConnection: func(cs tls.ConnectionState) error {
+			return verifyStrictPurePQTLSState(&cs)
+		},
 	}
 	if caFile != "" {
 		pemBytes, err := os.ReadFile(caFile)
 		if err != nil {
 			return nil, fmt.Errorf("upstream: read EGRESS_TLS_CA: %w", err)
 		}
-		pool := x509.NewCertPool()
-		if !pool.AppendCertsFromPEM(pemBytes) {
-			return nil, fmt.Errorf("upstream: parse EGRESS_TLS_CA: no certificates found")
+		pool, err := parseStrictMLDSA65CAPool(pemBytes)
+		if err != nil {
+			return nil, fmt.Errorf("upstream: parse EGRESS_TLS_CA: %w", err)
 		}
 		cfg.RootCAs = pool
 	}
@@ -280,9 +357,12 @@ func EgressTLSConfig() (*tls.Config, error) {
 		if err != nil {
 			return nil, fmt.Errorf("upstream: load EGRESS_TLS client keypair: %w", err)
 		}
+		if err := verifyStrictMLDSA65TLSCert(&pair, "EGRESS_TLS client"); err != nil {
+			return nil, err
+		}
 		cfg.Certificates = []tls.Certificate{pair}
 	}
-	return cfg, nil
+	return transport.PurePQTLSConfig(cfg), nil
 }
 
 // EgressTransport wraps base so requests routed to the configured egress relay

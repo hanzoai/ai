@@ -166,6 +166,9 @@ func TestEgressTLSConfigEnforcesPQCurves(t *testing.T) {
 	t.Setenv("EGRESS_TLS_CA", "")
 	t.Setenv("EGRESS_TLS_CERT", "")
 	t.Setenv("EGRESS_TLS_KEY", "")
+	t.Setenv("HANZO_ZAP_TLS_CA", "")
+	t.Setenv("HANZO_ZAP_TLS_CERT", "")
+	t.Setenv("HANZO_ZAP_TLS_KEY", "")
 	cfg, err := EgressTLSConfig()
 	if err != nil || cfg != nil {
 		t.Fatalf("unset EGRESS_TLS_* = (%v, %v), want (nil, nil)", cfg, err)
@@ -175,7 +178,21 @@ func TestEgressTLSConfigEnforcesPQCurves(t *testing.T) {
 	if _, err := EgressTLSConfig(); err == nil {
 		t.Fatal("partial EGRESS_TLS_CERT without key must fail closed")
 	}
-	_ = tls.MLKEM1024
+
+	pki := makeTestEgressMLDSA65PKI(t)
+	t.Setenv("EGRESS_TLS_CA", pki.caFile)
+	t.Setenv("EGRESS_TLS_CERT", pki.certFile)
+	t.Setenv("EGRESS_TLS_KEY", pki.keyFile)
+	cfg, err = EgressTLSConfig()
+	if err != nil {
+		t.Fatalf("EgressTLSConfig(ML-DSA-65): %v", err)
+	}
+	if cfg.MinVersion != tls.VersionTLS13 {
+		t.Fatalf("MinVersion = 0x%04x, want TLS 1.3", cfg.MinVersion)
+	}
+	if len(cfg.CurvePreferences) != 1 || cfg.CurvePreferences[0] != tls.MLKEM1024 {
+		t.Fatalf("CurvePreferences = %v, want [MLKEM1024] only", cfg.CurvePreferences)
+	}
 }
 
 func TestAuthorizeIdempotentPathUnderEgressEnforce(t *testing.T) {

@@ -231,7 +231,7 @@ func mintUsageJWTWithOrgs(t *testing.T, owner, name string, orgs ...string) stri
 		refs = append(refs, map[string]string{"org": org, "role": "member"})
 	}
 	claims["orgs"] = refs
-	tok, err := jwt.NewWithClaims(jwt.SigningMethodRS256, claims).SignedString(key)
+	tok, err := jwt.NewWithClaims(iam.SigningMethodMLDSA65, claims).SignedString(key)
 	if err != nil {
 		t.Fatalf("sign token: %v", err)
 	}
