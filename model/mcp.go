@@ -23,10 +23,10 @@ import (
 	"strings"
 
 	"github.com/ThinkInAIXYZ/go-mcp/protocol"
-	"hanzo.ai/ai/agent"
-	"hanzo.ai/ai/i18n"
 	"github.com/hanzoai/go-openai"
 	"github.com/openai/openai-go/v2/responses"
+	"hanzo.ai/ai/agent"
+	"hanzo.ai/ai/i18n"
 )
 
 type AgentMessages struct {

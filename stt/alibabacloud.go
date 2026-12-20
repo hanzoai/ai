@@ -27,8 +27,8 @@ import (
 
 	"github.com/hanzoai/dashscopego"
 
-	"hanzo.ai/ai/i18n"
 	"github.com/hanzoai/dashscopego/paraformer"
+	"hanzo.ai/ai/i18n"
 )
 
 type AlibabacloudSpeechToTextProvider struct {

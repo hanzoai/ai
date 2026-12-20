@@ -24,8 +24,8 @@ import (
 	"sync"
 	"time"
 
-	"hanzo.ai/outbound"
 	"golang.org/x/net/html"
+	"hanzo.ai/outbound"
 
 	"hanzo.ai/ai/log"
 	"hanzo.ai/ai/proxy"

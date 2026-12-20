@@ -42,9 +42,9 @@ import (
 	"github.com/google/uuid"
 	"hanzo.ai/account"
 
+	openai "github.com/hanzoai/go-openai"
 	iam "hanzo.ai/ai/internal/iam"
 	"hanzo.ai/ai/log"
-	openai "github.com/hanzoai/go-openai"
 	"lux.network/zap"
 
 	"hanzo.ai/ai/model"

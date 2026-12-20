@@ -634,4 +634,3 @@ func TestVideoQA_TerminalStateInvariance(t *testing.T) {
 
 	t.Logf("QA Diagnostic: Terminal state invariance verified.")
 }
-

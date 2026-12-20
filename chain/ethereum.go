@@ -26,12 +26,12 @@ import (
 
 	"hanzo.ai/ai/i18n"
 	"hanzo.ai/ai/util"
-	"lux.network/geth/crypto"
 	ethereum "lux.network/geth"
 	"lux.network/geth/accounts/abi"
 	"lux.network/geth/accounts/abi/bind"
 	"lux.network/geth/common"
 	"lux.network/geth/core/types"
+	"lux.network/geth/crypto"
 	"lux.network/geth/ethclient"
 )
 

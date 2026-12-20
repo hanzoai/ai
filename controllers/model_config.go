@@ -24,10 +24,10 @@ import (
 	"sync"
 	"time"
 
+	"gopkg.in/yaml.v3"
 	"hanzo.ai/ai/log"
 	"hanzo.ai/ai/object"
 	"hanzo.ai/ai/router"
-	"gopkg.in/yaml.v3"
 )
 
 // zapModelEntry is used by ListModelsWithUpstream for ZAP responses.

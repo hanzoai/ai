@@ -16,8 +16,8 @@
 package model
 
 import (
-	"hanzo.ai/ai/proxy"
 	"github.com/hanzoai/go-openai"
+	"hanzo.ai/ai/proxy"
 )
 
 func NewAzureModelProvider(typ string, subType string, deploymentName string, secretKey string, temperature float32, topP float32, frequencyPenalty float32, presencePenalty float32, providerUrl string, apiVersion string) (*LocalModelProvider, error) {

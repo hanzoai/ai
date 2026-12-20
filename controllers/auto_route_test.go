@@ -22,10 +22,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/hanzoai/go-openai"
 	iam "hanzo.ai/ai/internal/iam"
 	"hanzo.ai/ai/object"
 	"hanzo.ai/ai/router"
-	"github.com/hanzoai/go-openai"
 )
 
 // routerTestConfig builds a ModelConfig with auto-routing enabled and a small

@@ -25,8 +25,8 @@ import (
 
 	"hanzo.ai/decimal"
 
-	"hanzo.ai/ai/object"
 	"go.opentelemetry.io/otel/attribute"
+	"hanzo.ai/ai/object"
 )
 
 // A listing with both kinds of SKU in it, deliberately serialized worst-first so

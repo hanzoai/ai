@@ -33,8 +33,8 @@ import (
 	"net/http"
 	"sync/atomic"
 
-	luxlog "lux.network/log"
 	"github.com/valyala/fasthttp"
+	luxlog "lux.network/log"
 	"zap-proto.io/fiber/v3/middleware/adaptor"
 	"zap-proto.io/zip"
 

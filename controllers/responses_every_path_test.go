@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"hanzo.ai/ai/object"
 	"github.com/hanzoai/go-openai"
+	"hanzo.ai/ai/object"
 )
 
 // TestResponsesAnswersInResponsesOnEveryPath drives /v1/responses through the tool

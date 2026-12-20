@@ -16,8 +16,8 @@
 package model
 
 import (
-	"hanzo.ai/ai/proxy"
 	"github.com/hanzoai/go-openai"
+	"hanzo.ai/ai/proxy"
 )
 
 type GitHubModelProvider struct {

@@ -21,9 +21,9 @@ import (
 	"io"
 	"strings"
 
+	"github.com/hupe1980/go-huggingface"
 	"hanzo.ai/ai/i18n"
 	"hanzo.ai/ai/proxy"
-	"github.com/hupe1980/go-huggingface"
 )
 
 type HuggingFaceModelProvider struct {

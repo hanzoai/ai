@@ -380,10 +380,18 @@ func SetHandover(f HandoverFunc) { hooksMu.Lock(); handover = f; hooksMu.Unlock(
 func SetRaise(f RaiseFunc) { hooksMu.Lock(); raise = f; hooksMu.Unlock() }
 
 // BalanceReader returns the installed native reader, or nil when unset (standalone).
-func BalanceReader() BalanceReaderFunc { hooksMu.RLock(); defer hooksMu.RUnlock(); return balanceReader }
+func BalanceReader() BalanceReaderFunc {
+	hooksMu.RLock()
+	defer hooksMu.RUnlock()
+	return balanceReader
+}
 
 // UsageRecorder returns the installed native recorder, or nil when unset.
-func UsageRecorder() UsageRecorderFunc { hooksMu.RLock(); defer hooksMu.RUnlock(); return usageRecorder }
+func UsageRecorder() UsageRecorderFunc {
+	hooksMu.RLock()
+	defer hooksMu.RUnlock()
+	return usageRecorder
+}
 
 // TierReader returns the installed native tier reader, or nil when unset (standalone).
 func TierReader() TierReaderFunc { hooksMu.RLock(); defer hooksMu.RUnlock(); return tierReader }

@@ -24,9 +24,9 @@ import (
 	"slices"
 	"strings"
 
-	"hanzo.ai/ai/i18n"
 	"github.com/hanzoai/dashscopego"
 	"github.com/hanzoai/dashscopego/qwen"
+	"hanzo.ai/ai/i18n"
 )
 
 type AlibabacloudModelProvider struct {

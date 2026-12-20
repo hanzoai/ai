@@ -28,8 +28,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"hanzo.ai/ai/conf"
 	"github.com/klauspost/compress/zstd"
+	"hanzo.ai/ai/conf"
 )
 
 // Sentinel errors returned by ThreadStore operations.
@@ -133,11 +133,11 @@ type Grant struct {
 
 // Branch is a named, O(1)-forkable head over immutable content-addressed chunks.
 type Branch struct {
-	Name         string    `json:"name"`
-	HeadChunkID  string    `json:"head_chunk_id,omitempty"`
-	ParentBranch string    `json:"parent_branch,omitempty"`
-	ForkChunkID  string    `json:"fork_chunk_id,omitempty"`
-	ChunkIDs     []string  `json:"chunk_ids"`
+	Name         string       `json:"name"`
+	HeadChunkID  string       `json:"head_chunk_id,omitempty"`
+	ParentBranch string       `json:"parent_branch,omitempty"`
+	ForkChunkID  string       `json:"fork_chunk_id,omitempty"`
+	ChunkIDs     []string     `json:"chunk_ids"`
 	TotalTokens  int          `json:"total_tokens"`
 	Lease        *ThreadLease `json:"lease,omitempty"`
 	CreatedAt    time.Time    `json:"created_at"`

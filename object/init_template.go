@@ -20,8 +20,8 @@ import (
 	"regexp"
 	"strings"
 
-	"hanzo.ai/ai/log"
 	"gopkg.in/yaml.v3"
+	"hanzo.ai/ai/log"
 )
 
 // initTemplates load template files and upsert them into DB.

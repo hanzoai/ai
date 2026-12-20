@@ -563,13 +563,13 @@ func (c *ApiController) forward(p pass) bool {
 	// that ended the request, if one did, and priced at what it ran (spent).
 	if p.user != nil {
 		rec := &usageRecord{
-			Owner:     snap.org,
-			Model:     sku,
-			Provider:  by,
-			Premium:   p.premium,
-			Stream:    p.req.Stream,
-			Status:    "error",
-			ErrorMsg:  err.Error(),
+			Owner:           snap.org,
+			Model:           sku,
+			Provider:        by,
+			Premium:         p.premium,
+			Stream:          p.req.Stream,
+			Status:          "error",
+			ErrorMsg:        err.Error(),
 			ClientIP:        snap.ip,
 			RequestID:       p.id,
 			ClientRequestID: snap.requestID,

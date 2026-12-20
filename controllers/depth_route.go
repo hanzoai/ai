@@ -23,9 +23,9 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/hanzoai/thinking"
 	"hanzo.ai/ai/object"
 	"hanzo.ai/ai/router"
-	"github.com/hanzoai/thinking"
 	"zap-proto.io/zip"
 )
 

@@ -19,8 +19,8 @@ import (
 	"strings"
 	"testing"
 
-	"hanzo.ai/ai/model"
 	openai "github.com/hanzoai/go-openai"
+	"hanzo.ai/ai/model"
 )
 
 // collectSSE runs the streaming translator over a fixed set of OpenAI SSE lines

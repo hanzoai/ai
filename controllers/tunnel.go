@@ -21,12 +21,12 @@ import (
 
 	"github.com/fasthttp/websocket"
 	"github.com/google/uuid"
+	"github.com/valyala/fasthttp"
 	"hanzo.ai/ai/conf"
 	"hanzo.ai/ai/log"
 	"hanzo.ai/ai/object"
 	"hanzo.ai/ai/util"
 	"hanzo.ai/ai/util/guacamole"
-	"github.com/valyala/fasthttp"
 )
 
 const (

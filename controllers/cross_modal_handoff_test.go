@@ -19,9 +19,9 @@ import (
 	"strings"
 	"testing"
 
+	openai "github.com/hanzoai/go-openai"
 	"hanzo.ai/ai/model"
 	"hanzo.ai/ai/stt"
-	openai "github.com/hanzoai/go-openai"
 )
 
 // The cross-modal chains of issue #130 fail or pass on one thing: whether the

@@ -28,11 +28,11 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/hanzoai/go-openai"
 	iam "hanzo.ai/ai/internal/iam"
 	"hanzo.ai/ai/model"
 	"hanzo.ai/ai/object"
 	"hanzo.ai/ai/upstream"
-	"github.com/hanzoai/go-openai"
 )
 
 // ── Anthropic Messages API types ────────────────────────────────────────────

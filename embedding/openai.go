@@ -16,8 +16,8 @@
 package embedding
 
 import (
-	"hanzo.ai/ai/proxy"
 	"github.com/hanzoai/go-openai"
+	"hanzo.ai/ai/proxy"
 )
 
 func NewOpenAiEmbeddingProvider(typ string, subType string, secretKey string) (*LocalEmbeddingProvider, error) {

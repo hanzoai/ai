@@ -37,13 +37,13 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"hanzo.ai/ai/log"
-	luxtrace "lux.network/trace"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/sdk/resource"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/trace"
+	"hanzo.ai/ai/log"
+	luxtrace "lux.network/trace"
 )
 
 // genaiTracerName is the instrumentation scope for every GenAI span.

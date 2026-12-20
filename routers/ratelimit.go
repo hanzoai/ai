@@ -28,13 +28,13 @@ import (
 	"sync/atomic"
 	"time"
 
+	"golang.org/x/time/rate"
 	"hanzo.ai/ai/address"
 	"hanzo.ai/ai/conf"
 	"hanzo.ai/ai/controllers"
 	"hanzo.ai/ai/log"
 	"hanzo.ai/ai/object"
 	"zap-proto.io/zip"
-	"golang.org/x/time/rate"
 )
 
 // Tier represents an API usage tier with associated rate limits.

@@ -22,9 +22,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/hanzoai/voice"
 	"hanzo.ai/ai/conf"
 	"hanzo.ai/ai/object"
-	"github.com/hanzoai/voice"
 )
 
 // A spoken conversation, served here rather than as a service of its own.

@@ -50,8 +50,8 @@ import (
 	"strings"
 	"time"
 
-	_ "hanzo.ai/sqlite" // ONE Hanzo sqlite driver (cgo→SQLCipher, !cgo→modernc); never import modernc directly
 	_ "github.com/lib/pq"
+	_ "hanzo.ai/sqlite" // ONE Hanzo sqlite driver (cgo→SQLCipher, !cgo→modernc); never import modernc directly
 )
 
 // pgToSqliteType maps a postgres data_type (as reported by

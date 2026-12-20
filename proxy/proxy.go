@@ -23,9 +23,9 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/net/proxy"
 	"hanzo.ai/ai/conf"
 	"hanzo.ai/ai/log"
-	"golang.org/x/net/proxy"
 )
 
 var (

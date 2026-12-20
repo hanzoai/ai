@@ -33,9 +33,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hanzoai/go-openai"
 	iam "hanzo.ai/ai/internal/iam"
 	"hanzo.ai/ai/object"
-	"github.com/hanzoai/go-openai"
 )
 
 // The upstream chain as it arrives: aggregator id, the sub-provider it picked this

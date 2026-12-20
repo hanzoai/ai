@@ -19,9 +19,9 @@ import (
 	"net"
 	"path/filepath"
 
+	"github.com/oschwald/geoip2-golang"
 	"hanzo.ai/ai/conf"
 	"hanzo.ai/ai/log"
-	"github.com/oschwald/geoip2-golang"
 )
 
 var (

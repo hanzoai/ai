@@ -21,8 +21,8 @@ import (
 	"strings"
 	"testing"
 
-	"hanzo.ai/ai/util"
 	"github.com/schollz/progressbar/v3"
+	"hanzo.ai/ai/util"
 )
 
 func TestUpdateRecordsLocation(t *testing.T) {

@@ -87,8 +87,8 @@ type zapPoolEntry struct {
 	addr  string
 	ztSvc string
 
-	tr        *zaphttp.Transport
-	epoch     atomic.Uint64
+	tr         *zaphttp.Transport
+	epoch      atomic.Uint64
 	prefetched chan net.Conn // 1-slot handoff of an already-handshaked legacy *tls.Conn
 
 	dialMu  sync.Mutex

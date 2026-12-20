@@ -559,10 +559,10 @@ func TestAuthorizeSparkVideoRoutesViaPolicyRoute(t *testing.T) {
 	}
 
 	for _, tc := range []struct {
-		method   string
-		rawURL   string
-		wantURL  string
-		secret   string
+		method  string
+		rawURL  string
+		wantURL string
+		secret  string
 	}{
 		{
 			method:  http.MethodPost,

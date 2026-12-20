@@ -36,9 +36,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	kv "github.com/hanzokv/go/v9"
 	"hanzo.ai/ai/log"
 	"hanzo.ai/dbx"
-	kv "github.com/hanzokv/go/v9"
 )
 
 // Execution ledger states for idempotent mutations.
@@ -1099,7 +1099,7 @@ func (s *IdempotencyStore) Claim(ctx context.Context, req IdempotencyClaimReques
 				err = retrySQLiteBusy(ctx, drv, func() error {
 					var qerr error
 					res, qerr = db.NewQuery(
-						"UPDATE {{idempotency_record}} SET [[owner_id]] = {:owner}, [[fence_token]] = [[fence_token]] + 1, [[lease_until]] = {:lease}, [[updated_at]] = {:now} "+
+						"UPDATE {{idempotency_record}} SET [[owner_id]] = {:owner}, [[fence_token]] = [[fence_token]] + 1, [[lease_until]] = {:lease}, [[updated_at]] = {:now} " +
 							"WHERE [[scope_hash]] = {:scope} AND [[idempotency_key]] = {:key} AND [[state]] = 'CLAIMED' AND [[side_effects_started]] = {:notStarted} AND [[fence_token]] = {:oldFence} AND [[lease_until]] <= {:now}",
 					).Bind(dbx.Params{
 						"owner":      req.OwnerID,
@@ -1138,7 +1138,7 @@ func (s *IdempotencyStore) Claim(ctx context.Context, req IdempotencyClaimReques
 			err = retrySQLiteBusy(ctx, drv, func() error {
 				var qerr error
 				res, qerr = db.NewQuery(
-					"UPDATE {{idempotency_record}} SET [[state]] = 'UNKNOWN', [[fence_token]] = [[fence_token]] + 1, [[error_code]] = {:ecode}, [[error_message]] = {:emsg}, [[updated_at]] = {:now} "+
+					"UPDATE {{idempotency_record}} SET [[state]] = 'UNKNOWN', [[fence_token]] = [[fence_token]] + 1, [[error_code]] = {:ecode}, [[error_message]] = {:emsg}, [[updated_at]] = {:now} " +
 						"WHERE [[scope_hash]] = {:scope} AND [[idempotency_key]] = {:key} AND [[state]] IN ('CLAIMED', 'RUNNING') AND [[fence_token]] = {:oldFence} AND [[lease_until]] <= {:now}",
 				).Bind(dbx.Params{
 					"ecode":    "execution_outcome_unknown",
@@ -1294,7 +1294,7 @@ func (s *IdempotencyStore) MarkRunning(ctx context.Context, scopeHash, key strin
 	err = retrySQLiteBusy(ctx, drv, func() error {
 		var qerr error
 		res, qerr = db.NewQuery(
-			"UPDATE {{idempotency_record}} SET [[state]] = 'RUNNING', [[side_effects_started]] = {:started}, [[updated_at]] = {:now} "+
+			"UPDATE {{idempotency_record}} SET [[state]] = 'RUNNING', [[side_effects_started]] = {:started}, [[updated_at]] = {:now} " +
 				"WHERE [[scope_hash]] = {:scope} AND [[idempotency_key]] = {:key} AND [[state]] = 'CLAIMED' AND [[fence_token]] = {:fence}",
 		).Bind(dbx.Params{
 			"started": true,
@@ -1332,7 +1332,7 @@ func (s *IdempotencyStore) RenewLease(ctx context.Context, scopeHash, key string
 	err = retrySQLiteBusy(ctx, drv, func() error {
 		var qerr error
 		res, qerr = db.NewQuery(
-			"UPDATE {{idempotency_record}} SET [[lease_until]] = {:lease}, [[updated_at]] = {:now} "+
+			"UPDATE {{idempotency_record}} SET [[lease_until]] = {:lease}, [[updated_at]] = {:now} " +
 				"WHERE [[scope_hash]] = {:scope} AND [[idempotency_key]] = {:key} AND [[state]] IN ('CLAIMED', 'RUNNING') AND [[fence_token]] = {:fence}",
 		).Bind(dbx.Params{
 			"lease": leaseStr,
@@ -1368,7 +1368,7 @@ func (s *IdempotencyStore) MarkSideEffectsCommitted(ctx context.Context, scopeHa
 	err = retrySQLiteBusy(ctx, drv, func() error {
 		var qerr error
 		res, qerr = db.NewQuery(
-			"UPDATE {{idempotency_record}} SET [[side_effects_committed]] = {:committed}, [[updated_at]] = {:now} "+
+			"UPDATE {{idempotency_record}} SET [[side_effects_committed]] = {:committed}, [[updated_at]] = {:now} " +
 				"WHERE [[scope_hash]] = {:scope} AND [[idempotency_key]] = {:key} AND [[fence_token]] = {:fence}",
 		).Bind(dbx.Params{
 			"committed": true,
@@ -1404,7 +1404,7 @@ func (s *IdempotencyStore) MarkStreamDisconnected(ctx context.Context, scopeHash
 	err = retrySQLiteBusy(ctx, drv, func() error {
 		var qerr error
 		res, qerr = db.NewQuery(
-			"UPDATE {{idempotency_record}} SET [[streaming]] = {:streaming}, [[stream_disconnected]] = {:disc}, [[response_retained]] = {:ret}, [[non_replay_reason]] = {:reason}, [[updated_at]] = {:now} "+
+			"UPDATE {{idempotency_record}} SET [[streaming]] = {:streaming}, [[stream_disconnected]] = {:disc}, [[response_retained]] = {:ret}, [[non_replay_reason]] = {:reason}, [[updated_at]] = {:now} " +
 				"WHERE [[scope_hash]] = {:scope} AND [[idempotency_key]] = {:key} AND [[fence_token]] = {:fence}",
 		).Bind(dbx.Params{
 			"streaming": true,
@@ -1462,7 +1462,7 @@ func (s *IdempotencyStore) MarkUnknown(ctx context.Context, scopeHash, key strin
 	err = retrySQLiteBusy(ctx, drv, func() error {
 		var qerr error
 		res, qerr = db.NewQuery(
-			"UPDATE {{idempotency_record}} SET [[state]] = 'UNKNOWN', [[error_code]] = {:ecode}, [[error_message]] = {:emsg}, [[side_effects_committed]] = CASE WHEN [[side_effects_committed]] = {:t} THEN {:t} ELSE {:comm} END, [[updated_at]] = {:now} "+
+			"UPDATE {{idempotency_record}} SET [[state]] = 'UNKNOWN', [[error_code]] = {:ecode}, [[error_message]] = {:emsg}, [[side_effects_committed]] = CASE WHEN [[side_effects_committed]] = {:t} THEN {:t} ELSE {:comm} END, [[updated_at]] = {:now} " +
 				"WHERE [[scope_hash]] = {:scope} AND [[idempotency_key]] = {:key} AND [[state]] IN ('CLAIMED', 'RUNNING') AND [[fence_token]] = {:fence}",
 		).Bind(dbx.Params{
 			"ecode": code,
@@ -1508,12 +1508,12 @@ func (s *IdempotencyStore) Reconcile(ctx context.Context, scopeHash, key string,
 	err = retrySQLiteBusy(ctx, drv, func() error {
 		var qerr error
 		res, qerr = db.NewQuery(
-			"UPDATE {{idempotency_record}} SET [[state]] = {:state}, [[fence_token]] = [[fence_token]] + 1, "+
-				"[[response_status]] = {:status}, [[response_headers]] = {:headers}, [[response_body]] = {:body}, "+
-				"[[response_retained]] = {:retained}, [[non_replay_reason]] = {:reason}, "+
-				"[[streaming]] = {:streaming}, [[stream_disconnected]] = {:disc}, "+
-				"[[side_effects_committed]] = CASE WHEN [[side_effects_committed]] = {:t} THEN {:t} ELSE {:comm} END, "+
-				"[[error_code]] = {:ecode}, [[error_message]] = {:emsg}, [[updated_at]] = {:now} "+
+			"UPDATE {{idempotency_record}} SET [[state]] = {:state}, [[fence_token]] = [[fence_token]] + 1, " +
+				"[[response_status]] = {:status}, [[response_headers]] = {:headers}, [[response_body]] = {:body}, " +
+				"[[response_retained]] = {:retained}, [[non_replay_reason]] = {:reason}, " +
+				"[[streaming]] = {:streaming}, [[stream_disconnected]] = {:disc}, " +
+				"[[side_effects_committed]] = CASE WHEN [[side_effects_committed]] = {:t} THEN {:t} ELSE {:comm} END, " +
+				"[[error_code]] = {:ecode}, [[error_message]] = {:emsg}, [[updated_at]] = {:now} " +
 				"WHERE [[scope_hash]] = {:scope} AND [[idempotency_key]] = {:key} AND [[state]] = 'UNKNOWN' AND [[fence_token]] = {:fence}",
 		).Bind(dbx.Params{
 			"state":     targetState,
@@ -1565,12 +1565,12 @@ func (s *IdempotencyStore) finalize(ctx context.Context, scopeHash, key string, 
 	err = retrySQLiteBusy(ctx, drv, func() error {
 		var qerr error
 		res, qerr = db.NewQuery(
-			"UPDATE {{idempotency_record}} SET [[state]] = {:state}, "+
-				"[[response_status]] = {:status}, [[response_headers]] = {:headers}, [[response_body]] = {:body}, "+
-				"[[response_retained]] = {:retained}, [[non_replay_reason]] = {:reason}, "+
-				"[[streaming]] = {:streaming}, [[stream_disconnected]] = CASE WHEN [[stream_disconnected]] = {:t} THEN {:t} ELSE {:disc} END, "+
-				"[[side_effects_committed]] = CASE WHEN [[side_effects_committed]] = {:t} THEN {:t} ELSE {:comm} END, "+
-				"[[error_code]] = {:ecode}, [[error_message]] = {:emsg}, [[updated_at]] = {:now} "+
+			"UPDATE {{idempotency_record}} SET [[state]] = {:state}, " +
+				"[[response_status]] = {:status}, [[response_headers]] = {:headers}, [[response_body]] = {:body}, " +
+				"[[response_retained]] = {:retained}, [[non_replay_reason]] = {:reason}, " +
+				"[[streaming]] = {:streaming}, [[stream_disconnected]] = CASE WHEN [[stream_disconnected]] = {:t} THEN {:t} ELSE {:disc} END, " +
+				"[[side_effects_committed]] = CASE WHEN [[side_effects_committed]] = {:t} THEN {:t} ELSE {:comm} END, " +
+				"[[error_code]] = {:ecode}, [[error_message]] = {:emsg}, [[updated_at]] = {:now} " +
 				"WHERE [[scope_hash]] = {:scope} AND [[idempotency_key]] = {:key} AND [[state]] IN ('CLAIMED', 'RUNNING') AND [[fence_token]] = {:fence}",
 		).Bind(dbx.Params{
 			"state":     targetState,

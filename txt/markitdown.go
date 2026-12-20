@@ -23,9 +23,9 @@ import (
 	"os/exec"
 	"unicode/utf8"
 
-	"hanzo.ai/ai/i18n"
 	"golang.org/x/text/encoding/simplifiedchinese"
 	"golang.org/x/text/transform"
+	"hanzo.ai/ai/i18n"
 )
 
 var markitdownExists bool

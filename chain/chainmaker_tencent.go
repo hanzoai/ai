@@ -18,11 +18,11 @@ package chain
 import (
 	"fmt"
 
-	"hanzo.ai/ai/i18n"
 	"github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common"
 	"github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common/errors"
 	"github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common/profile"
 	tbaas "github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/tbaas/v20180416"
+	"hanzo.ai/ai/i18n"
 )
 
 type ChainTencentChainmakerClient struct {

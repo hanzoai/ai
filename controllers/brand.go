@@ -20,9 +20,9 @@ import (
 	"strings"
 	"sync"
 
+	"golang.org/x/oauth2"
 	"hanzo.ai/ai/conf"
 	iam "hanzo.ai/ai/internal/iam"
-	"golang.org/x/oauth2"
 )
 
 // White-label IAM resolution (HIP-0111).

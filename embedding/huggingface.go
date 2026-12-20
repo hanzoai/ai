@@ -18,8 +18,8 @@ package embedding
 import (
 	"context"
 
-	"hanzo.ai/ai/proxy"
 	huggingfaceembedder "github.com/henomis/lingoose/embedder/huggingface"
+	"hanzo.ai/ai/proxy"
 )
 
 type HuggingFaceEmbeddingProvider struct {

@@ -6,10 +6,10 @@ import "testing"
 
 func TestResolveTenantProviderKeyPrecedence(t *testing.T) {
 	store := &fakeStore{vals: map[string]string{
-		"orgs/acme/ai-keys/openrouter":            "sk-or-org-acme",
+		"orgs/acme/ai-keys/openrouter":             "sk-or-org-acme",
 		"orgs/acme/users/alice/ai-keys/openrouter": "sk-or-user-alice",
-		"orgs/hanzo/users/zach/ai-keys/nvidia":    "nvapi-user-zach",
-		"orgs/acme/ai-keys/nvidia":                "nvapi-org-acme",
+		"orgs/hanzo/users/zach/ai-keys/nvidia":     "nvapi-user-zach",
+		"orgs/acme/ai-keys/nvidia":                 "nvapi-org-acme",
 	}}
 	bind(t, store)
 	ResetProviderKeyOverrideCache()
@@ -56,12 +56,12 @@ func TestResolveTenantProviderKeyPrecedence(t *testing.T) {
 
 func TestResolveTenantLinkedComputePrecedence(t *testing.T) {
 	store := &fakeStore{vals: map[string]string{
-		"orgs/acme/linked-compute/url":                "https://gpu.acme.internal/v1",
-		"orgs/acme/linked-compute/key":                "lc-acme-org-key",
-		"orgs/acme/linked-compute/model":              "zen5-10m",
-		"orgs/acme/users/alice/linked-compute/url":    "https://alice-box.acme.internal/v1",
-		"orgs/acme/users/alice/linked-compute/key":    "lc-alice-user-key",
-		"orgs/acme/users/alice/linked-compute/model":  "enso-ultra-local",
+		"orgs/acme/linked-compute/url":                 "https://gpu.acme.internal/v1",
+		"orgs/acme/linked-compute/key":                 "lc-acme-org-key",
+		"orgs/acme/linked-compute/model":               "zen5-10m",
+		"orgs/acme/users/alice/linked-compute/url":     "https://alice-box.acme.internal/v1",
+		"orgs/acme/users/alice/linked-compute/key":     "lc-alice-user-key",
+		"orgs/acme/users/alice/linked-compute/model":   "enso-ultra-local",
 		"orgs/hanzo/users/zach/linked-compute/default": `{"url":"https://zach.hanzo.internal/v1","key":"lc-zach-json","model":"zen5-coder"}`,
 	}}
 	bind(t, store)

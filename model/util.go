@@ -22,9 +22,9 @@ import (
 	"strings"
 	"unicode"
 
-	"hanzo.ai/ai/i18n"
 	"github.com/hanzoai/go-openai"
 	"github.com/pkoukk/tiktoken-go"
+	"hanzo.ai/ai/i18n"
 )
 
 type RawMessage struct {

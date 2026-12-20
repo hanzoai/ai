@@ -22,8 +22,8 @@ import (
 	"testing"
 	"time"
 
-	"hanzo.ai/ai/object"
 	"github.com/klauspost/compress/zstd"
+	"hanzo.ai/ai/object"
 )
 
 // routedWorld is routing on, a recorder for routing events, and a signed caller.

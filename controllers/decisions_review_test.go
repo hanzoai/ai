@@ -36,8 +36,8 @@ import (
 
 	"github.com/andybalholm/brotli"
 	"github.com/klauspost/compress/zstd"
-	"lux.network/zap"
 	"github.com/valyala/fasthttp"
+	"lux.network/zap"
 
 	"hanzo.ai/ai/object"
 	"hanzo.ai/ai/util"

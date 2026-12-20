@@ -22,8 +22,8 @@ import (
 	"strings"
 	"time"
 
-	"hanzo.ai/ai/i18n"
 	"github.com/leverly/ChatGLM/client"
+	"hanzo.ai/ai/i18n"
 )
 
 type ChatGLMModelProvider struct {

@@ -42,9 +42,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"hanzo.ai/ai/log"
 	openai "github.com/hanzoai/go-openai"
 	"github.com/klauspost/compress/zstd"
+	"hanzo.ai/ai/log"
 	"lux.network/zap"
 
 	"hanzo.ai/ai/model"

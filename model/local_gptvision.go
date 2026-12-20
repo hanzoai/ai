@@ -25,9 +25,9 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/hanzoai/go-openai"
 	"hanzo.ai/ai/log"
 	"hanzo.ai/ai/proxy"
-	"github.com/hanzoai/go-openai"
 )
 
 const (

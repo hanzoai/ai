@@ -20,8 +20,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"hanzo.ai/dbx"
 	_ "github.com/jackc/pgx/v5/stdlib" // pgx: the driver the host runs hanzo-sql on
+	"hanzo.ai/dbx"
 )
 
 // TestSQLEnv names a PostgreSQL server (a postgres:// URL, a role that may create

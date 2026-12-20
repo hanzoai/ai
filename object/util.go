@@ -19,9 +19,9 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/hanzoai/go-openai"
 	"hanzo.ai/ai/util"
 	"hanzo.ai/dbx"
-	"github.com/hanzoai/go-openai"
 )
 
 func getUrlFromPath(path string, origin string) (string, error) {

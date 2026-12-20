@@ -26,10 +26,10 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"hanzo.ai/ai/log"
-	"hanzo.ai/ai/object"
 	"github.com/hanzoai/go-openai"
 	"github.com/klauspost/compress/zstd"
+	"hanzo.ai/ai/log"
+	"hanzo.ai/ai/object"
 )
 
 // ErrPreviousResponseNotFound is returned when a Responses request names a
@@ -1327,7 +1327,7 @@ func (t *responsesStreamTranslator) resource(status string, output []any) respon
 		Metadata: t.request.Metadata, ParallelToolCalls: t.request.ParallelToolCalls,
 		PreviousResponseID: prevID,
 		Reasoning:          jsonOrNil(t.request.Reasoning),
-		Store:     t.request.Store, Temperature: t.request.Temperature,
+		Store:              t.request.Store, Temperature: t.request.Temperature,
 		Text: jsonOrNil(t.request.Text), ToolChoice: jsonOrNil(t.request.ToolChoice),
 		Tools: t.request.Tools, TopP: t.request.TopP,
 		Usage: responsesUsage{

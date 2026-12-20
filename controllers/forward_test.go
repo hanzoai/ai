@@ -32,9 +32,9 @@ import (
 	"testing"
 	"time"
 
+	openai "github.com/hanzoai/go-openai"
 	iam "hanzo.ai/ai/internal/iam"
 	"hanzo.ai/ai/object"
-	openai "github.com/hanzoai/go-openai"
 )
 
 // forwarded drives the relay the way chatCompletions hands it a request: the body as

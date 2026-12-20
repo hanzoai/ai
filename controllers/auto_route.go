@@ -25,11 +25,11 @@ import (
 	"sync"
 
 	"github.com/google/uuid"
+	"github.com/hanzoai/go-openai"
 	iam "hanzo.ai/ai/internal/iam"
 	"hanzo.ai/ai/log"
 	"hanzo.ai/ai/object"
 	"hanzo.ai/ai/router"
-	"github.com/hanzoai/go-openai"
 )
 
 // orgAutoRoutingLookup resolves an org's own auto-routing preference ("",

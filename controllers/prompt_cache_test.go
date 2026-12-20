@@ -24,8 +24,8 @@ import (
 	"testing"
 	"time"
 
-	"hanzo.ai/ai/object"
 	openai "github.com/hanzoai/go-openai"
+	"hanzo.ai/ai/object"
 )
 
 // cacheParts is usage.input_tokens_details as Codex reads it.

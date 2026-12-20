@@ -29,10 +29,10 @@ import (
 
 	"github.com/google/uuid"
 
+	meilisearch "github.com/hanzoai/search-go"
 	"hanzo.ai/ai/conf"
 	"hanzo.ai/ai/log"
 	"hanzo.ai/ai/model"
-	meilisearch "github.com/hanzoai/search-go"
 )
 
 // DocIndex represents a single indexed documentation chunk.

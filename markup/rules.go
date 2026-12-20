@@ -112,4 +112,3 @@ func textsOf(content json.RawMessage) []string {
 	}
 	return out
 }
-

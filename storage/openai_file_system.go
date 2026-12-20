@@ -24,8 +24,8 @@ import (
 
 	"hanzo.ai/ai/util"
 
-	"hanzo.ai/ai/model"
 	"github.com/openai/openai-go/v2"
+	"hanzo.ai/ai/model"
 )
 
 type OpenAIFileSystemStorageProvider struct {

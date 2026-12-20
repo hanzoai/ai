@@ -24,8 +24,8 @@ import (
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
-	"hanzo.ai/dbx"
 	kv "github.com/hanzokv/go/v9"
+	"hanzo.ai/dbx"
 )
 
 func newTestIdemDB(t *testing.T) (*dbx.DB, string) {

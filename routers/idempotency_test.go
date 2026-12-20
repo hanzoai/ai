@@ -30,12 +30,12 @@ import (
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
+	kv "github.com/hanzokv/go/v9"
 	"hanzo.ai/ai/internal/authtest"
 	iam "hanzo.ai/ai/internal/iam"
 	"hanzo.ai/ai/object"
 	"hanzo.ai/ai/util"
 	"hanzo.ai/dbx"
-	kv "github.com/hanzokv/go/v9"
 	"zap-proto.io/zip"
 )
 

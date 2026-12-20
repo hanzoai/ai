@@ -36,9 +36,9 @@ import (
 	"strings"
 	"time"
 
+	meilisearch "github.com/hanzoai/search-go"
 	"hanzo.ai/ai/split"
 	"hanzo.ai/ai/txt"
-	meilisearch "github.com/hanzoai/search-go"
 )
 
 // RagFileStore is the default store/index slug for uploaded-file RAG. It keeps

@@ -24,14 +24,14 @@ import (
 	"strings"
 
 	"github.com/ThinkInAIXYZ/go-mcp/protocol"
-	"hanzo.ai/ai/i18n"
-	"hanzo.ai/ai/proxy"
 	"github.com/openai/openai-go/v2"
 	"github.com/openai/openai-go/v2/option"
 	"github.com/openai/openai-go/v2/packages/param"
 	"github.com/openai/openai-go/v2/responses"
 	"github.com/openai/openai-go/v2/shared"
 	"github.com/pkoukk/tiktoken-go"
+	"hanzo.ai/ai/i18n"
+	"hanzo.ai/ai/proxy"
 )
 
 type OpenAiModelProvider struct {

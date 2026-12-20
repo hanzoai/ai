@@ -372,26 +372,26 @@ type modelInfo struct {
 	Free bool `json:"free"`
 
 	// Additive enrichment (omitempty — present only when ai has the datum).
-	CanonicalSlug     string            `json:"canonical_slug,omitempty"`     // the id qualified by its maker, OpenRouter's field and form ("hanzo/kai", "anthropic/claude-sonnet-4"); see canonicalSlug
-	Class             string            `json:"class,omitempty"`              // premium | ours | free: ClassOf, the class the usage policy is asked about; every listed row carries it
-	Family            string            `json:"family,omitempty"`             // the Hanzo family the model belongs to (enso, zen, kai, zoo); absent for anyone else's model. See lineage
-	Name              string            `json:"name,omitempty"`               // display name where the source states one (OpenRouter's, without its "<Vendor>: " lead — owned_by carries the vendor)
-	Description       string            `json:"description,omitempty"`        // what the source says the model is: OpenRouter's description, the family's, or one sentence on a route of our own
-	Provider          string            `json:"provider,omitempty"`           // serving provider, surfaced for unbranded passthroughs; omitted for branded models (owned_by already carries the public owner — see hip-00NN)
+	CanonicalSlug        string            `json:"canonical_slug,omitempty"`         // the id qualified by its maker, OpenRouter's field and form ("hanzo/kai", "anthropic/claude-sonnet-4"); see canonicalSlug
+	Class                string            `json:"class,omitempty"`                  // premium | ours | free: ClassOf, the class the usage policy is asked about; every listed row carries it
+	Family               string            `json:"family,omitempty"`                 // the Hanzo family the model belongs to (enso, zen, kai, zoo); absent for anyone else's model. See lineage
+	Name                 string            `json:"name,omitempty"`                   // display name where the source states one (OpenRouter's, without its "<Vendor>: " lead — owned_by carries the vendor)
+	Description          string            `json:"description,omitempty"`            // what the source says the model is: OpenRouter's description, the family's, or one sentence on a route of our own
+	Provider             string            `json:"provider,omitempty"`               // serving provider, surfaced for unbranded passthroughs; omitted for branded models (owned_by already carries the public owner — see hip-00NN)
 	ContextWindow        int               `json:"context_window,omitempty"`         // max tokens the SKU is served at; surfaced from family discovery and pinned for the flagship SKUs (enso/zen5 = 1,000,000) so clients (Codex, Claude Code) size context honestly
 	VirtualContextWindow int               `json:"virtual_context_window,omitempty"` // virtual lossless thread context window (10,000,000) backed by ThreadStore + 3-tier context paging for first-party Hanzo families
 	MaxOutputTokens      int               `json:"max_output_tokens,omitempty"`      // max completion tokens (upstream catalog); lets clients cap output honestly
-	Expires           string            `json:"expires,omitempty"`            // the day the model's vendor stops serving it (2006-01-02), where it states one
-	Inputs            []string          `json:"inputs,omitempty"`             // kinds of input the model takes, in OpenRouter's words ("text", "image", "audio", "file", "video"); absent ⇒ not advertised
-	Endpoint          string            `json:"endpoint,omitempty"`           // the path the model is called at: /v1/chat/completions for a chat model (also served at /v1/responses and /v1/messages), and its own for each other kind of answer; absent ⇒ the model states no outputs. A picker for a chat turn lists the rows whose endpoint is the chat one
-	Outputs           []string          `json:"outputs,omitempty"`            // kinds of answer the model produces ("text", "audio", "image", "embeddings", "rerank"); absent ⇒ not advertised. A caller choosing a model for a chat turn needs it: the free lineup carries music models and a classifier beside the chat models, and a price alone cannot tell them apart
-	SupportsVision    bool              `json:"supports_vision,omitempty"`    // model accepts image input, as its family or a live probe states; absent ⇒ not advertised, never a fabricated yes
-	SupportsTools     bool              `json:"supports_tools,omitempty"`     // model supports function/tool calling, as its catalog or a live probe states
-	SupportsReasoning bool              `json:"supports_reasoning,omitempty"` // model takes a reasoning request, as its catalog states
-	Pricing           *modelPricingInfo `json:"pricing,omitempty"`            // per-token and per-1M USD, each key naming its unit; only when ai holds real pricing
-	Voice             *voiceSpec        `json:"voice,omitempty"`              // a speech model: the voices it speaks in; served at /v1/audio/speech, each call billed at what it cost, times the markup
-	Video             *videoSpec        `json:"video,omitempty"`              // a video model: the durations (seconds), resolutions, aspect ratios, sizes and frame images it takes and whether it writes audio; served at /v1/videos/generations, each clip billed at what it cost, times the markup
-	Access            *modelAccessInfo  `json:"access,omitempty"`             // present only for a gated (limited-preview) SKU; carries the caller's standing (waitlist|requested|granted)
+	Expires              string            `json:"expires,omitempty"`                // the day the model's vendor stops serving it (2006-01-02), where it states one
+	Inputs               []string          `json:"inputs,omitempty"`                 // kinds of input the model takes, in OpenRouter's words ("text", "image", "audio", "file", "video"); absent ⇒ not advertised
+	Endpoint             string            `json:"endpoint,omitempty"`               // the path the model is called at: /v1/chat/completions for a chat model (also served at /v1/responses and /v1/messages), and its own for each other kind of answer; absent ⇒ the model states no outputs. A picker for a chat turn lists the rows whose endpoint is the chat one
+	Outputs              []string          `json:"outputs,omitempty"`                // kinds of answer the model produces ("text", "audio", "image", "embeddings", "rerank"); absent ⇒ not advertised. A caller choosing a model for a chat turn needs it: the free lineup carries music models and a classifier beside the chat models, and a price alone cannot tell them apart
+	SupportsVision       bool              `json:"supports_vision,omitempty"`        // model accepts image input, as its family or a live probe states; absent ⇒ not advertised, never a fabricated yes
+	SupportsTools        bool              `json:"supports_tools,omitempty"`         // model supports function/tool calling, as its catalog or a live probe states
+	SupportsReasoning    bool              `json:"supports_reasoning,omitempty"`     // model takes a reasoning request, as its catalog states
+	Pricing              *modelPricingInfo `json:"pricing,omitempty"`                // per-token and per-1M USD, each key naming its unit; only when ai holds real pricing
+	Voice                *voiceSpec        `json:"voice,omitempty"`                  // a speech model: the voices it speaks in; served at /v1/audio/speech, each call billed at what it cost, times the markup
+	Video                *videoSpec        `json:"video,omitempty"`                  // a video model: the durations (seconds), resolutions, aspect ratios, sizes and frame images it takes and whether it writes audio; served at /v1/videos/generations, each clip billed at what it cost, times the markup
+	Access               *modelAccessInfo  `json:"access,omitempty"`                 // present only for a gated (limited-preview) SKU; carries the caller's standing (waitlist|requested|granted)
 }
 
 // publicProvider returns the provider name to surface in /v1/models, or "" to

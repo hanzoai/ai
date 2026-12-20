@@ -23,12 +23,12 @@ import (
 	"os"
 	"runtime"
 
-	_ "github.com/go-sql-driver/mysql" // mysql
-	"hanzo.ai/ai/conf"
-	"hanzo.ai/dbx"
-	_ "hanzo.ai/sqlite"       // sqlite: the ONE Hanzo driver — registers "sqlite" exactly once (cgo→mattn/SQLCipher, !cgo→modernc). Never import modernc directly, or a cgo build double-registers "sqlite" and panics at init.
+	_ "github.com/go-sql-driver/mysql"  // mysql
 	_ "github.com/lib/pq"               // postgres
 	_ "github.com/microsoft/go-mssqldb" // mssql (maintained successor to denisenkom; one mssql driver registration across the stack)
+	"hanzo.ai/ai/conf"
+	"hanzo.ai/dbx"
+	_ "hanzo.ai/sqlite" // sqlite: the ONE Hanzo driver — registers "sqlite" exactly once (cgo→mattn/SQLCipher, !cgo→modernc). Never import modernc directly, or a cgo build double-registers "sqlite" and panics at init.
 )
 
 var (

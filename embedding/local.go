@@ -20,9 +20,9 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/hanzoai/go-openai"
 	"hanzo.ai/ai/i18n"
 	"hanzo.ai/ai/proxy"
-	"github.com/hanzoai/go-openai"
 )
 
 type LocalEmbeddingProvider struct {

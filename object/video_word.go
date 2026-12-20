@@ -18,9 +18,9 @@ import (
 	"fmt"
 	"unicode"
 
+	"github.com/wangbin/jiebago"
 	"hanzo.ai/ai/i18n"
 	"hanzo.ai/ai/util"
-	"github.com/wangbin/jiebago"
 )
 
 var seg *jiebago.Segmenter = nil

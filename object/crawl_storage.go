@@ -25,10 +25,10 @@ import (
 
 	"hanzo.ai/ai/util"
 
-	"hanzo.ai/ai/conf"
-	"hanzo.ai/ai/log"
 	hs3 "github.com/hanzos3/go"
 	"github.com/hanzos3/go/pkg/credentials"
+	"hanzo.ai/ai/conf"
+	"hanzo.ai/ai/log"
 )
 
 const (

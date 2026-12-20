@@ -18,10 +18,10 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/robfig/cron/v3"
 	"hanzo.ai/ai/log"
 	scanpkg "hanzo.ai/ai/scan"
 	"hanzo.ai/ai/util"
-	"github.com/robfig/cron/v3"
 )
 
 var scanJobCron *cron.Cron

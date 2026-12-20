@@ -23,8 +23,8 @@ import (
 	"io"
 	"net/http"
 
-	"hanzo.ai/ai/util"
 	"github.com/hanzoai/go-openai"
+	"hanzo.ai/ai/util"
 )
 
 // OpenAIWriter turns the upstream's event stream into OpenAI's, and writes the

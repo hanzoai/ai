@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"hanzo.ai/decimal"
 	"gopkg.in/yaml.v3"
+	"hanzo.ai/decimal"
 )
 
 // A model its maker sells is reached on the maker's key first and through

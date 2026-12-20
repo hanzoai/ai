@@ -19,12 +19,12 @@ import (
 	"fmt"
 	"strconv"
 
-	"hanzo.ai/ai/i18n"
-	"hanzo.ai/ai/util"
 	"github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common"
 	"github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common/errors"
 	"github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common/profile"
 	tbaas "github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/tbaas/v20180416"
+	"hanzo.ai/ai/i18n"
+	"hanzo.ai/ai/util"
 )
 
 type ChainTencentChainmakerDemoClient struct {
