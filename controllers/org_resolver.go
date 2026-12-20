@@ -36,7 +36,7 @@ import (
 // no such store any more — a session IS the verified token — so both were reading the
 // same credential and the order between them could not mean anything.
 func (c *ApiController) principalUser() *iam.User {
-	token := bearerToken(c.Header("Authorization"), c.Fiber().Cookies(iamTokenCookieName))
+	token := bearerToken(c.Header("Authorization"), c.sessionToken())
 	if token == "" {
 		return nil
 	}
@@ -99,7 +99,7 @@ func (c *ApiController) principalUser() *iam.User {
 // which decouples that grant from the broader multi-brand sign-in trust set — see
 // resolveCloudUsageScope.
 func (c *ApiController) principalIsOwnBrand() bool {
-	token := bearerToken(c.Header("Authorization"), c.Fiber().Cookies(iamTokenCookieName))
+	token := bearerToken(c.Header("Authorization"), c.sessionToken())
 	if token == "" || !isJwtToken(token) {
 		return false
 	}
@@ -132,7 +132,7 @@ func (c *ApiController) principalOrgs() []account.OrgRef {
 // presented is the credential the request presents: Authorization: Bearer, or the
 // hanzo_iam_token cookie.
 func (c *ApiController) presented() string {
-	return bearerToken(c.Header("Authorization"), c.Fiber().Cookies(iamTokenCookieName))
+	return bearerToken(c.Header("Authorization"), c.sessionToken())
 }
 
 // tenancy is a verified principal as the one tenancy rule reads it: authz.Claims,
@@ -282,7 +282,7 @@ func (c *ApiController) resolveOrg() string {
 	// a caller presenting a pk- has named a tenant, so if IAM cannot confirm which,
 	// the honest answer is none. Falling through to the deployment default would
 	// scope a customer's key to the platform's own org on an IAM hiccup.
-	if token := bearerToken(c.Header("Authorization"), c.Fiber().Cookies(iamTokenCookieName)); isPublishableKey(token) {
+	if token := bearerToken(c.Header("Authorization"), c.sessionToken()); isPublishableKey(token) {
 		if u := c.GetSessionUser(); u != nil && u.Owner != "" {
 			return u.Owner
 		}

@@ -131,7 +131,7 @@ func TestTheCatalogIsRateLimitedButNotCharged(t *testing.T) {
 	for _, m := range []string{http.MethodGet, http.MethodHead} {
 		for _, path := range []string{"/v1/models", "/v1/models/", "/v1/models/zen6", "/V1/Models"} {
 			before, beforeQuota := seen()
-			p := ask(m, path).with("Cookie", "hanzo_iam_token="+authtest.Token(t, user))
+			p := ask(m, path).with("Cookie", "__Host-hanzo_iam_token="+authtest.Token(t, user))
 			if p.through(RateLimitFilter).status() != http.StatusOK {
 				t.Fatalf("%s %s was refused", m, path)
 			}

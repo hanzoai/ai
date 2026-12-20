@@ -18,8 +18,10 @@ package controllers
 import (
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
+	"net/http"
 	"strings"
 	"time"
 
@@ -30,19 +32,25 @@ import (
 	"hanzo.ai/ai/log"
 	"hanzo.ai/ai/object"
 	"hanzo.ai/ai/util"
+	"hanzo.ai/authz/edge"
 )
 
-// iamTokenCookieName carries the caller's VERIFIED IAM access token (ML-DSA-65 JWT)
-// to the browser as an HttpOnly, Secure, SameSite=Lax first-party cookie. It is
-// the self-healing identity credential: the the router session that backs the cookie
-// login is the process-local in-memory store, so it is lost on pod restart / GC /
-// a request that lands without it — after which get-account used to synthesize an
-// anonymous `u-<hash>` user (owner=the real tenant, isAdmin=false), the bug that
-// made a signed-in admin resolve to a guest. With this cookie present the
-// stateless JWT validator (see bearerTokenFromRequest -> principalUser ->
+// iamTokenCookieName carries the caller's VERIFIED IAM access token (an ML-DSA-65
+// JWT) to the browser as an HttpOnly, Secure, SameSite=Lax first-party cookie. It
+// is the self-healing identity credential: the the router session that backs the
+// cookie login is the process-local in-memory store, so it is lost on pod restart
+// / GC / a request that lands without it — after which get-account used to
+// synthesize an anonymous `u-<hash>` user (owner=the real tenant, isAdmin=false),
+// the bug that made a signed-in admin resolve to a guest. With this cookie present
+// the stateless JWT validator (see bearerTokenFromRequest -> principalUser ->
 // object.ParseAndValidateJWT) re-derives the canonical identity, so a real
 // authenticated subject is NEVER downgraded to a guest.
-const iamTokenCookieName = "hanzo_iam_token"
+//
+// The token is about 5.3 KB and a browser keeps no cookie past 4096 bytes, so it
+// travels in pieces (name, name.1, ...) that authz/edge writes and joins. Only a
+// __Host- name is split: the browser refuses such a cookie that names a Domain, so
+// a sibling host cannot add a piece to a session it does not own.
+const iamTokenCookieName = "__Host-hanzo_iam_token"
 
 // accountAction is get-account's identity decision, decoupled from the controller
 // controller plumbing so the policy is unit-testable in isolation.
@@ -84,41 +92,82 @@ func sessionNeedsSelfHeal(sessionUser *iam.User) bool {
 	return sessionUser == nil || util.IsAnonymousUser(sessionUser)
 }
 
+// sessionCookie is the cookie the sign-in leaves, with the attributes that protect
+// it: Secure, HttpOnly, SameSite=Lax, Path=/ and no Domain (the __Host- prefix
+// requires all of them).
+func sessionCookie(maxAge int) http.Cookie {
+	return http.Cookie{
+		Name:     iamTokenCookieName,
+		Path:     "/",
+		MaxAge:   maxAge,
+		Secure:   true,
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+	}
+}
+
+// cookieRequest is the request as authz/edge's cookie helpers read it: the Cookie
+// header and nothing else.
+func (c *ApiController) cookieRequest() *http.Request {
+	return &http.Request{Header: http.Header{"Cookie": {c.Header("Cookie")}}}
+}
+
+// sessionToken is the access token the sign-in cookie carries, joined from the
+// pieces it was split into; empty when the request carries none.
+func (c *ApiController) sessionToken() string {
+	return edge.Cookie(c.cookieRequest().Header)
+}
+
+// sendCookies writes each piece as its own Set-Cookie.
+func (c *ApiController) sendCookies(pieces []*http.Cookie) {
+	for _, p := range pieces {
+		c.Fiber().Cookie(&fiber.Cookie{
+			Name:     p.Name,
+			Value:    p.Value,
+			Path:     p.Path,
+			MaxAge:   p.MaxAge,
+			Secure:   p.Secure,
+			HTTPOnly: p.HttpOnly,
+			SameSite: "Lax",
+		})
+	}
+}
+
+// errSessionTooLong is the sign-in refused: the token does not fit in the cookie
+// pieces the browser keeps, and half a credential is never stored.
+var errSessionTooLong = errors.New("the session token does not fit in the sign-in cookie")
+
 // setIamTokenCookie persists the verified IAM access token as the self-healing
-// first-party cookie (see iamTokenCookieName). Host-only + Secure + HttpOnly +
-// SameSite=Lax, scoped to the token's own lifetime; the validator re-checks the
-// JWT `exp` on read, so an expired cookie simply fails closed to re-auth.
-func (c *ApiController) setIamTokenCookie(accessToken string, expiry time.Time) {
+// first-party cookie (see iamTokenCookieName), scoped to the token's own lifetime;
+// the validator re-checks the JWT `exp` on read, so an expired cookie simply fails
+// closed to re-auth. A token the cookie cannot hold is refused, not truncated.
+func (c *ApiController) setIamTokenCookie(accessToken string, expiry time.Time) error {
 	maxAge := 0 // 0 => session cookie (cleared on browser close) when no expiry
 	if !expiry.IsZero() {
 		if secs := int(time.Until(expiry).Seconds()); secs > 0 {
 			maxAge = secs
 		}
 	}
-	c.Fiber().Cookie(&fiber.Cookie{
-		Name:     iamTokenCookieName,
-		Value:    accessToken,
-		Path:     "/",
-		MaxAge:   maxAge,
-		Secure:   true,
-		HTTPOnly: true,
-		SameSite: "Lax",
-	})
+	pieces := edge.Cookies(sessionCookie(maxAge), accessToken, c.cookieRequest())
+	if pieces == nil {
+		return errSessionTooLong
+	}
+	c.sendCookies(pieces)
+	return nil
 }
 
 // clearIamTokenCookie ends the visit: the browser stops presenting a handle that
 // no longer answers. Expiring it is half of sign-out; revoking the row is the
-// other half, and neither alone is enough.
+// other half, and neither alone is enough. Every piece the request carries is
+// expired. With none to name, the base cookie is still expired, so the response
+// states that the cookie is gone.
 func (c *ApiController) clearIamTokenCookie() {
-	c.Fiber().Cookie(&fiber.Cookie{
-		Name:     iamTokenCookieName,
-		Value:    "",
-		Path:     "/",
-		MaxAge:   -1,
-		Secure:   true,
-		HTTPOnly: true,
-		SameSite: "Lax",
-	})
+	gone := sessionCookie(-1)
+	pieces := edge.Expired(gone, c.cookieRequest())
+	if len(pieces) == 0 {
+		pieces = []*http.Cookie{&gone}
+	}
+	c.sendCookies(pieces)
 }
 
 // InitAuthConfig establishes the IAM signing cert this process validates every
@@ -482,7 +531,10 @@ func (c *ApiController) GetAccount() {
 			// signed-in one. Rotating only at sign-in would leave a planted id to be
 			// authenticated here instead — the rule is the privilege change, not the
 			// route it arrives on.
-			c.SetSessionClaims(&iam.Claims{User: *p})
+			if err := c.SetSessionClaims(&iam.Claims{User: *p}); err != nil {
+				c.ResponseError(err.Error())
+				return
+			}
 		}
 	}
 
@@ -514,7 +566,10 @@ func (c *ApiController) GetAccount() {
 			// Update the session with fresh user data from IAM
 			// Only update the User field, preserving all other claims fields (AccessToken, Type, IsAdmin, etc.)
 			claims.User = *user
-			c.SetSessionClaims(claims)
+			if err := c.SetSessionClaims(claims); err != nil {
+				c.ResponseError(err.Error())
+				return
+			}
 		}
 	}
 
@@ -637,7 +692,10 @@ func (c *ApiController) UpdatePreferences() {
 
 	// Refresh the session copy so a subsequent get-account is consistent.
 	claims.User = *user
-	c.SetSessionClaims(claims)
+	if err := c.SetSessionClaims(claims); err != nil {
+		c.ResponseError(err.Error())
+		return
+	}
 
 	c.ResponseOk(prefs)
 }
