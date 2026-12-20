@@ -255,7 +255,7 @@ func EnsureCloudUsageTable(ctx context.Context) error {
 		return err
 	}
 	for _, stmt := range cloudUsageColumnMigrations {
-		if err := DatastoreExec(ctx, stmt); err != nil {
+		if err := DatastoreMigrate(ctx, stmt); err != nil {
 			return err
 		}
 	}

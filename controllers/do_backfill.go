@@ -497,7 +497,7 @@ func doDayInWindow(day string, from, to time.Time) bool {
 // column's creation here (idempotent ADD COLUMN IF NOT EXISTS) — the native write path
 // is untouched and its rows keep the ” default that marks them as metered.
 func ensureBackfillSchema(ctx context.Context) error {
-	return object.DatastoreExec(ctx, "ALTER TABLE hanzo.cloud_usage ADD COLUMN IF NOT EXISTS source String")
+	return object.DatastoreMigrate(ctx, "ALTER TABLE hanzo.cloud_usage ADD COLUMN IF NOT EXISTS source String")
 }
 
 // doDayWindowLits returns the datastore DateTime bounds [lo, hi) that span exactly the
