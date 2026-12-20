@@ -170,16 +170,23 @@ func doBootstrap() (err error) {
 	object.InitScanJobProcessor()
 	object.InitMessageTransactionRetry()
 
-	// The in-pod balance ledger (object.GlobalBalanceLedger) reserves/settles in
-	// process memory — correct ONLY at a SINGLE replica (deploy strategy=Recreate
-	// + HPA min=max=1). If the deployment states CLOUD_REPLICAS > 1, refuse to
-	// start rather than silently double-spend across pods; scaling out requires a
-	// Commerce-atomic conditional reserve first.
-	if n, ok := object.SinglePodReplicaHint(); ok && n > 1 {
-		log.Error("FATAL: CLOUD_REPLICAS=%d — the in-pod balance ledger double-spends across pods. Refusing to start; implement a Commerce-atomic reserve before scaling out.", n)
+	// Initialize the balance ledger's distributed atomic backend (shared
+	// PostgreSQL/SQL or Hanzo KV) when available so multi-replica deployments
+	// (CLOUD_REPLICAS > 1) reserve/settle atomically with zero double-spend.
+	// If CLOUD_REPLICAS > 1 is configured with ONLY an in-pod memory/SQLite
+	// ledger, fail closed rather than silently double-spending across pods.
+	ledgerBackend := object.InitBalanceLedger()
+	if err := object.AssertReplicaSafety(); err != nil {
+		log.Error("FATAL: %v", err)
 		panic("cloud-api: in-pod balance ledger requires a single replica (CLOUD_REPLICAS>1)")
 	}
-	log.Info("balance ledger: single-pod invariant active (reservation ledger requires replicas=1, strategy=Recreate, HPA min=max=1)")
+	if n, ok := object.SinglePodReplicaHint(); ok && n > 1 {
+		log.Info("balance ledger: distributed atomic backend active (%s) — multi-replica mode enabled (CLOUD_REPLICAS=%d)", ledgerBackend, n)
+	} else if object.GlobalBalanceLedger.IsDistributed() {
+		log.Info("balance ledger: distributed atomic backend active (%s)", ledgerBackend)
+	} else {
+		log.Info("balance ledger: single-pod invariant active (reservation ledger requires replicas=1, strategy=Recreate, HPA min=max=1)")
+	}
 
 	// The page fetcher behind the fetch_url builtin tool. Installed HERE rather than
 	// called directly because agent/builtin_tool/web must stay a leaf: `object`
