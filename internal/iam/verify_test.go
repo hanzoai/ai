@@ -129,6 +129,15 @@ func TestATokenIsOnlyAsGoodAsWhoSignedIt(t *testing.T) {
 		}
 	})
 
+	// RS256 is the one classical algorithm read: the same RSA key signs the others.
+	t.Run("a classical algorithm other than RS256", func(t *testing.T) {
+		for _, m := range []jwt.SigningMethod{jwt.SigningMethodRS384, jwt.SigningMethodRS512, jwt.SigningMethodPS256} {
+			if _, err := client.ParseJwtToken(signedWith(t, ours, "k1", m, nil)); err == nil {
+				t.Errorf("a %s token was accepted", m.Alg())
+			}
+		}
+	})
+
 	t.Run("expired", func(t *testing.T) {
 		claims := &Claims{
 			Owner: "acme", Name: "alice",

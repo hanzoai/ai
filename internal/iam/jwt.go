@@ -62,7 +62,7 @@ type Claims struct {
 
 // ParseJwtToken verifies a JWT's signature against the IAM server's published
 // JWKS (proper OIDC) and returns its claims. ML-DSA-65 (and its first spelling,
-// MLDSA65), RS256/RS512/ES256/ES512.
+// MLDSA65) and RS256, the one classical algorithm a live person's token still carries.
 func ParseJwtToken(token string) (*Claims, error) { return ensureClient().ParseJwtToken(token) }
 
 // ParseJwtToken verifies token against this client's IAM endpoint JWKS, falling
@@ -82,8 +82,7 @@ func (c *Client) ParseJwtToken(token string) (*Claims, error) {
 		switch token.Method.Alg() {
 		case authz.AlgMLDSA65:
 			return c.mldsaKeys(token)
-		case jwt.SigningMethodES256.Alg(), jwt.SigningMethodES512.Alg(),
-			jwt.SigningMethodRS256.Alg(), jwt.SigningMethodRS512.Alg():
+		case jwt.SigningMethodRS256.Alg():
 			// Prefer JWKS (canonical, public keys) over any configured cert PEM.
 			if endpoint := statedEndpoint(c.Endpoint); endpoint != "" {
 				kid, _ := token.Header["kid"].(string)
