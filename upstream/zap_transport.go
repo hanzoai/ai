@@ -756,13 +756,16 @@ func (z *PurePQZAPTransport) loadClientTLS(addr, ztSvc string) (*tls.Config, err
 	if err != nil {
 		return nil, fmt.Errorf("zap transport: load client keypair: %w", err)
 	}
+	if err := verifyStrictMLDSA65TLSCert(&cert, "zap transport client"); err != nil {
+		return nil, err
+	}
 	caPEM, err := os.ReadFile(caFile)
 	if err != nil {
 		return nil, fmt.Errorf("zap transport: read CA %q: %w", caFile, err)
 	}
-	pool := x509.NewCertPool()
-	if !pool.AppendCertsFromPEM(caPEM) {
-		return nil, fmt.Errorf("zap transport: parse CA %q: no certificates found", caFile)
+	pool, err := parseStrictMLDSA65CAPool(caPEM)
+	if err != nil {
+		return nil, fmt.Errorf("zap transport: parse CA %q: %w", caFile, err)
 	}
 
 	serverName := envServerName
@@ -781,6 +784,9 @@ func (z *PurePQZAPTransport) loadClientTLS(addr, ztSvc string) (*tls.Config, err
 		Certificates: []tls.Certificate{cert},
 		RootCAs:      pool,
 		ServerName:   serverName,
+		VerifyConnection: func(cs tls.ConnectionState) error {
+			return verifyStrictPurePQTLSState(&cs)
+		},
 	}
 	cfg := transport.PurePQTLSConfig(base)
 	z.tlsLoads.Add(1)
@@ -855,7 +861,7 @@ func (z *PurePQZAPTransport) dialPurePQZAP(ctx context.Context, network, addr, z
 		}
 	}
 	cs := tc.ConnectionState()
-	if err := transport.VerifyPurePQTLSState(&cs); err != nil {
+	if err := verifyStrictPurePQTLSState(&cs); err != nil {
 		_ = tc.Close()
 		return nil, fmt.Errorf("zap transport: pure-pq verification failed: %w", err)
 	}
