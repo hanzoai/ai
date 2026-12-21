@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -52,11 +53,19 @@ type ensoService struct {
 	cogs  string
 	arm   string
 	asked atomic.Int64
+	// hold makes the admin catalog hang until letGo, as a service that accepts a
+	// connection and never answers.
+	hold    atomic.Bool
+	release chan struct{}
+	once    sync.Once
 }
+
+// letGo answers every held read of the admin catalog.
+func (e *ensoService) letGo() { e.once.Do(func() { close(e.release) }) }
 
 func ensoServiceAt(t *testing.T) *ensoService {
 	t.Helper()
-	e := &ensoService{route: servedRoute, cogs: "0.00066", arm: "openai/gpt-6-luna"}
+	e := &ensoService{route: servedRoute, cogs: "0.00066", arm: "openai/gpt-6-luna", release: make(chan struct{})}
 	e.Server = httptest.NewServer(http.HandlerFunc(e.serve))
 	t.Cleanup(e.Close)
 	t.Setenv("ENSO_URL", e.URL)
@@ -78,6 +87,12 @@ func ensoServiceAt(t *testing.T) *ensoService {
 func (e *ensoService) serve(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
 	case "/v1/admin/catalog":
+		if e.hold.Load() {
+			select {
+			case <-e.release:
+			case <-r.Context().Done():
+			}
+		}
 		if r.Header.Get("Authorization") != "Bearer "+testIAMServiceJWT {
 			http.Error(w, `{"error":{"message":"unauthorized"}}`, http.StatusUnauthorized)
 			return
@@ -423,6 +438,60 @@ func TestTheGuardSendsNothingItCannotCheckOrThatCostsMore(t *testing.T) {
 	laid(t, ensoFam, "enso-pro")
 	if err := ensoFam.guard(context.Background(), "enso-flash"); err == nil {
 		t.Error("a model its route holds no arm for was sent")
+	}
+}
+
+// A read of the route that hangs holds no request past routeAsk, and none behind
+// another: each is refused as unchecked, until the read lands, and then the guard
+// holds what was read.
+func TestAHungRouteReadHoldsNoRequestPastTheBound(t *testing.T) {
+	orFees(t)
+	e := ensoServiceAt(t)
+	e.route = strings.Replace(servedRoute, `"upstream":"google/gemini-4-argon","ctx":1000000,"cost":{"in":"2.20","out":"11.00"`, `"upstream":"google/gemini-4-argon","ctx":1000000,"cost":{"in":"2.20","out":"40.00"`, -1)
+	e.hold.Store(true)
+	t.Cleanup(e.letGo)
+
+	guarded := func() (time.Duration, error) {
+		start := time.Now()
+		err := ensoFam.guard(context.Background(), "enso-flash")
+		return time.Since(start), err
+	}
+	// Two requests arrive together on a route never read; neither waits on the other.
+	var wg sync.WaitGroup
+	took := make([]time.Duration, 2)
+	errs := make([]error, 2)
+	for i := range took {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			took[i], errs[i] = guarded()
+		}()
+	}
+	wg.Wait()
+	for i := range took {
+		if errs[i] == nil || !strings.Contains(errs[i].Error(), "cannot be checked") {
+			t.Errorf("request %d was sent while its route was unread: %v", i, errs[i])
+		}
+		if took[i] > routeAsk+time.Second {
+			t.Errorf("request %d was held %v by a read that hangs, past the %v bound", i, took[i], routeAsk)
+		}
+	}
+	// The read is still hung and older than the bound: a request now is not held at all.
+	if d, err := guarded(); err == nil || d > 200*time.Millisecond {
+		t.Errorf("a request behind a hung read took %v and answered %v", d, err)
+	}
+	// The service answers: the read that was hanging lands, and the guard holds it.
+	e.letGo()
+	for deadline := time.Now().Add(5 * time.Second); ensoFam.ladder.last() == nil; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the read that was hanging never landed")
+		}
+	}
+	if err := ensoFam.guard(context.Background(), "enso-flash"); err != nil {
+		t.Errorf("enso-flash, which fits its route, was refused: %v", err)
+	}
+	if err := ensoFam.guard(context.Background(), "enso-pro"); err == nil || !strings.Contains(err.Error(), "costs more than it bills") {
+		t.Errorf("enso-pro, whose route was read and costs more, was sent: %v", err)
 	}
 }
 

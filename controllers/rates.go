@@ -38,6 +38,7 @@ package controllers
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -391,8 +392,9 @@ func misfit(m zenModel, rs []rung) string {
 // route costs us no more than the model bills, in every token class, at a long
 // prompt's price where an arm charges one and with the fee of a reseller whose credit
 // buys it. What cannot be checked is not sent: a model with no price, or whose route
-// was never read or holds no arm, is refused too. The refusal names no upstream; the
-// log does. nil for a family priced any other way.
+// was never read or holds no arm, is refused too, and a route not read within routeAsk
+// is refused at once rather than held. The refusal names no upstream; the log does.
+// nil for a family priced any other way.
 func (f *modelFamily) guard(ctx context.Context, model string) error {
 	if f.prices == nil {
 		return nil
@@ -418,8 +420,11 @@ const (
 	// routeRetry is how long a first read that failed answers its failure before it
 	// is tried again, so an unreachable catalog is not asked on every request.
 	routeRetry = 15 * time.Second
-	// routeWait bounds one read.
+	// routeWait bounds one read, beside the requests.
 	routeWait = 20 * time.Second
+	// routeAsk bounds how long a request waits for a read that has not ended: the
+	// first read of a route, or one that failed.
+	routeAsk = 3 * time.Second
 )
 
 // ladder is a family's route as its admin catalog was last read: each model's
@@ -431,39 +436,73 @@ type ladder struct {
 	tried time.Time         // when the last read failed
 	err   error             // why it failed
 	busy  bool              // a read runs beside the requests
+	began time.Time         // when it began
+	done  chan struct{}     // closed when it ends
 }
 
-// route is the family's route as last read. The first read is made here and waited
-// for, whether or not the request that asked is still there; a read older than
-// routeEvery is made again beside the request, which reads the last one meanwhile. A
-// failed read keeps the last one; a first read that failed answers its failure for
-// routeRetry.
+// errUnread is a route whose first read has not ended.
+var errUnread = errors.New("its route is still being read")
+
+// route is the family's route as last read. A read runs beside the requests, never
+// under the lock and never for longer than routeWait; one older than routeEvery is
+// begun again with the last still answered. A route never read waits for the read
+// that was begun for it, but a request waits no more than routeAsk past its
+// beginning, and one that arrives after that waits not at all: it is answered the
+// failure, or errUnread. A failed first read answers its failure for routeRetry
+// before another is begun, so an unreachable catalog is not asked on every request.
 func (f *modelFamily) route(ctx context.Context) (map[string][]rung, error) {
 	l := &f.ladder
 	l.mu.Lock()
-	defer l.mu.Unlock()
-	if l.rungs == nil {
-		if l.err != nil && time.Since(l.tried) < routeRetry {
-			return nil, l.err
+	if l.rungs != nil {
+		if time.Since(l.at) >= routeEvery && !l.busy {
+			l.begin(f)
 		}
-		rs, err := readRoute(context.WithoutCancel(ctx), f)
-		l.keep(f, rs, err)
-		if err != nil {
-			return nil, err
-		}
+		defer l.mu.Unlock()
 		return l.rungs, nil
 	}
-	if time.Since(l.at) >= routeEvery && !l.busy {
-		l.busy = true
-		go func() {
-			rs, err := readRoute(context.Background(), f)
-			l.mu.Lock()
+	if !l.busy {
+		if l.err != nil && time.Since(l.tried) < routeRetry {
 			defer l.mu.Unlock()
-			l.busy = false
-			l.keep(f, rs, err)
-		}()
+			return nil, l.err
+		}
+		l.begin(f)
 	}
-	return l.rungs, nil
+	done, wait := l.done, routeAsk-time.Since(l.began)
+	l.mu.Unlock()
+	if wait > 0 {
+		t := time.NewTimer(wait)
+		defer t.Stop()
+		select {
+		case <-done:
+		case <-t.C:
+		case <-ctx.Done():
+		}
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.rungs != nil {
+		return l.rungs, nil
+	}
+	if l.err != nil {
+		return nil, l.err
+	}
+	return nil, errUnread
+}
+
+// begin starts a read beside the requests, with l.mu held. The read is not the
+// request's: it ends when it ends, whether or not the request that began it is
+// still there.
+func (l *ladder) begin(f *modelFamily) {
+	done := make(chan struct{})
+	l.busy, l.began, l.done = true, time.Now(), done
+	go func() {
+		rs, err := readRoute(context.Background(), f)
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		l.busy = false
+		l.keep(f, rs, err)
+		close(done)
+	}()
 }
 
 // keep records one read with l.mu held: a route that was read replaces the last, and
@@ -571,12 +610,12 @@ func readRoute(ctx context.Context, f *modelFamily) (map[string][]rung, error) {
 	if base == "" {
 		return nil, fmt.Errorf("%s is not configured", f.name)
 	}
+	ctx, cancel := context.WithTimeout(ctx, routeWait)
+	defer cancel()
 	token, err := iamServiceToken(ctx)
 	if err != nil {
 		return nil, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, routeWait)
-	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/v1/admin/catalog", nil)
 	if err != nil {
 		return nil, err
