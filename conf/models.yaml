@@ -277,6 +277,12 @@ models:
     upstream: bge-m3
     pricing: {input: 0.02, output: 0.00}
 
+  baai/bge-m3:
+    provider: do-ai
+    upstream: bge-m3
+    hidden: true
+    pricing: {input: 0.02, output: 0.00}
+
   e5-large-v2:
     provider: do-ai
     upstream: e5-large-v2

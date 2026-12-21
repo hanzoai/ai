@@ -101,6 +101,7 @@ var modelRoutes = map[string]modelRoute{
 	// comment always promised. Verified live: 1024-dim, matching KB_EMBED_DIMS.
 	"text-embedding-qwen3":       {providerName: "do-ai", upstreamModel: "qwen3-embedding-0.6b"},       // 1024-dim
 	"bge-m3":                     {providerName: "do-ai", upstreamModel: "bge-m3"},                     // 1024-dim, multilingual
+	"baai/bge-m3":                {providerName: "do-ai", upstreamModel: "bge-m3", hidden: true},       // HF repo id alias
 	"e5-large-v2":                {providerName: "do-ai", upstreamModel: "e5-large-v2"},                // 1024-dim
 	"gte-large-en-v1.5":          {providerName: "do-ai", upstreamModel: "gte-large-en-v1.5"},          // 1024-dim
 	"all-mini-lm-l6-v2":          {providerName: "do-ai", upstreamModel: "all-mini-lm-l6-v2"},          // 384-dim

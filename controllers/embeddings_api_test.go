@@ -17,6 +17,7 @@ package controllers
 import (
 	"encoding/json"
 	"math"
+	"slices"
 	"testing"
 
 	"hanzo.ai/ai/object"
@@ -158,5 +159,60 @@ func TestRankByCosine(t *testing.T) {
 	// Scores must be in descending order.
 	if !(ranked[0].Score >= ranked[1].Score && ranked[1].Score >= ranked[2].Score) {
 		t.Fatalf("scores not descending: %+v", ranked)
+	}
+}
+
+// TestBgeM3AliasAndZenEmbedding2Routing verifies both BGE-M3 (canonical id and
+// HuggingFace repo alias) and zen-embedding-2 (discovered via the Zen family
+// catalog) resolve cleanly for /v1/embeddings with Matryoshka dimensions intact.
+func TestBgeM3AliasAndZenEmbedding2Routing(t *testing.T) {
+	// 1. Static route & pricing for BAAI/bge-m3 alias alongside bge-m3.
+	for _, id := range []string{"bge-m3", "BAAI/bge-m3", "baai/bge-m3"} {
+		r := resolveModelRoute(id)
+		if r == nil {
+			t.Fatalf("resolveModelRoute(%q) = nil", id)
+		}
+		if r.providerName != "do-ai" || r.upstreamModel != "bge-m3" {
+			t.Errorf("resolveModelRoute(%q) = {%q, %q}, want {do-ai, bge-m3}", id, r.providerName, r.upstreamModel)
+		}
+	}
+	if r := resolveModelRoute("BAAI/bge-m3"); !r.hidden {
+		t.Errorf("BAAI/bge-m3 alias should be hidden from /v1/models")
+	}
+
+	// 2. YAML catalog resolves BAAI/bge-m3 at $0.02/1M input and keeps it hidden.
+	useCatalog(t, "../conf/models.yaml")
+	cfg := GetModelConfig()
+	if r := cfg.ResolveRoute("BAAI/bge-m3"); r == nil || r.providerName != "do-ai" || r.upstreamModel != "bge-m3" || !r.hidden {
+		t.Fatalf("YAML ResolveRoute(BAAI/bge-m3) = %+v", r)
+	}
+	if p := cfg.GetPrice("BAAI/bge-m3"); p.InputPerMillion != 0.02 || p.OutputPerMillion != 0 {
+		t.Fatalf("YAML price(BAAI/bge-m3) = %+v, want {0.02, 0}", p)
+	}
+	for _, m := range cfg.ListModels() {
+		if m.ID == "baai/bge-m3" {
+			t.Errorf("hidden alias baai/bge-m3 leaked into ListModels")
+		}
+	}
+
+	// 3. zen-embedding-2 advertised by the Zen family lists on /v1/embeddings,
+	// resolves to the Zen family, and preserves Matryoshka `dimensions`.
+	withFamily(t, zenFam, `{"data":[
+		{"id":"zen-embedding-2","owned_by":"zenlm","mode":"embedding","context_window":8192,"pricing":{"input":"0.01","output":"0"}}
+	]}`)
+	byID := indexModels(listAvailableModels())
+	ze2, ok := byID["zen-embedding-2"]
+	if !ok {
+		t.Fatal("zen-embedding-2 missing from /v1/models when served by zen family")
+	}
+	if ze2.Endpoint != "/v1/embeddings" || !slices.Equal(ze2.Outputs, []string{"embeddings"}) {
+		t.Errorf("zen-embedding-2 catalog entry wrong: endpoint=%q outputs=%v", ze2.Endpoint, ze2.Outputs)
+	}
+	if r := resolveModelRoute("zen-embedding-2"); r == nil || r.providerName != zenFam.name {
+		t.Fatalf("resolveModelRoute(zen-embedding-2) = %+v, want provider %q", r, zenFam.name)
+	}
+	body := decoded(t, familyBody([]byte(`{"model":"zen-embedding-2","input":"hello","dimensions":256,"encoding_format":"float"}`), "embeddings", 0))
+	if string(body["dimensions"]) != "256" || string(body["encoding_format"]) != `"float"` {
+		t.Errorf("familyBody dropped embedding fields: %+v", body)
 	}
 }

@@ -224,6 +224,7 @@ var modelPricing = map[string]modelPrice{
 	// bill on input tokens only. Rates are DigitalOcean's published per-1M
 	// embedding prices (real, not defaulted).
 	"bge-m3":                     {InputPerMillion: 0.02},
+	"baai/bge-m3":                {InputPerMillion: 0.02},
 	"e5-large-v2":                {InputPerMillion: 0.02},
 	"gte-large-en-v1.5":          {InputPerMillion: 0.09},
 	"all-mini-lm-l6-v2":          {InputPerMillion: 0.009},
