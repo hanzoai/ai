@@ -39,7 +39,9 @@ package object
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net"
 	"os"
 	"reflect"
 	"strings"
@@ -52,12 +54,98 @@ import (
 	"hanzo.ai/ai/log"
 )
 
+// DatastoreZTDialFunc dials a logical Hanzo Zero Trust (hanzozt) service name
+// (e.g. "datastore") over the process's shared fabric context.
+type DatastoreZTDialFunc func(ctx context.Context, service string) (net.Conn, error)
+
 // ── Package state ───────────────────────────────────────────────────────
 var (
-	datastoreConn  driver.Conn
-	datastoreMu    sync.RWMutex
-	datastoreReady atomic.Bool
+	datastoreConn   driver.Conn
+	datastoreMu     sync.RWMutex
+	datastoreReady  atomic.Bool
+	datastoreZTMu   sync.RWMutex
+	datastoreZTDial DatastoreZTDialFunc
 )
+
+// RegisterDatastoreZTDialer installs the process-wide Hanzo Zero Trust dialer
+// used whenever DATASTORE_ADDR addresses a *.zt or zt:// logical service.
+func RegisterDatastoreZTDialer(fn DatastoreZTDialFunc) {
+	datastoreZTMu.Lock()
+	datastoreZTDial = fn
+	datastoreZTMu.Unlock()
+}
+
+func registeredDatastoreZTDialer() DatastoreZTDialFunc {
+	datastoreZTMu.RLock()
+	fn := datastoreZTDial
+	datastoreZTMu.RUnlock()
+	return fn
+}
+
+func parseDatastoreZTAddr(raw string) (service, dialAddr string, isZT bool) {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return "", raw, false
+	}
+	explicitZT := false
+	if idx := strings.Index(s, "://"); idx >= 0 {
+		scheme := strings.ToLower(strings.TrimSpace(s[:idx]))
+		for _, tok := range strings.Split(scheme, "+") {
+			if tok == "zt" {
+				explicitZT = true
+				break
+			}
+		}
+		s = s[idx+3:]
+	}
+	if i := strings.IndexAny(s, "/?#"); i >= 0 {
+		s = s[:i]
+	}
+	if at := strings.LastIndexByte(s, '@'); at >= 0 {
+		s = s[at+1:]
+	}
+	host, port, err := net.SplitHostPort(s)
+	if err != nil {
+		host, port = s, ""
+	}
+	host = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(host), "."))
+	if host == "" {
+		return "", raw, false
+	}
+	if port == "" {
+		port = "9010"
+	}
+	if strings.HasSuffix(host, ".zt") {
+		svc := strings.TrimSuffix(host, ".zt")
+		if svc == "" {
+			return "", raw, false
+		}
+		return svc, net.JoinHostPort(svc+".zt", port), true
+	}
+	if explicitZT {
+		return host, net.JoinHostPort(host+".zt", port), true
+	}
+	return "", raw, false
+}
+
+func datastoreOptions(addr, db, user, pass string) *datastore.Options {
+	opts := &datastore.Options{
+		Addr:        []string{addr},
+		Auth:        datastore.Auth{Database: db, Username: user, Password: pass},
+		DialTimeout: 5 * time.Second,
+	}
+	if svc, norm, isZT := parseDatastoreZTAddr(addr); isZT {
+		opts.Addr = []string{norm}
+		opts.DialContext = func(ctx context.Context, _ string) (net.Conn, error) {
+			fn := registeredDatastoreZTDialer()
+			if fn == nil {
+				return nil, errors.New("datastore: zt:// dialer not registered (call object.RegisterDatastoreZTDialer)")
+			}
+			return fn(ctx, svc)
+		}
+	}
+	return opts
+}
 
 // ── Initialization ──────────────────────────────────────────────────────
 
@@ -93,11 +181,7 @@ func connectDatastore(addr string) {
 	pass := os.Getenv("DATASTORE_PASSWORD")
 
 	for attempt := 1; attempt <= 30; attempt++ {
-		conn, err := datastore.Open(&datastore.Options{
-			Addr:        []string{addr},
-			Auth:        datastore.Auth{Database: db, Username: user, Password: pass},
-			DialTimeout: 5 * time.Second,
-		})
+		conn, err := datastore.Open(datastoreOptions(addr, db, user, pass))
 		if err == nil {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			err = conn.Ping(ctx)
