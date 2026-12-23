@@ -559,7 +559,7 @@ func (p adminPrice) costs() costs {
 }
 
 // adminCatalog is the part of the family's admin catalog (GET /v1/admin/catalog,
-// hanzo-inc/engine admin.rs) the guard reads: each model's route.
+// hanzoai/engine admin.rs) the guard reads: each model's route.
 type adminCatalog struct {
 	Providers map[string]struct {
 		Base string `json:"base"`
@@ -784,7 +784,7 @@ func (f *modelFamily) answered(model string, sv serving) {
 }
 
 // depthOf is how hard a request asks its model to think, as the family reads it
-// (hanzo-inc/engine thinking.rs): reasoning_effort (or a Responses reasoning.effort)
+// (hanzoai/engine thinking.rs): reasoning_effort (or a Responses reasoning.effort)
 // low, medium, high, or max (xhigh reads max), anything else none; an Anthropic
 // thinking budget by its size, disabled none; "default" when it states no depth and
 // gets its model's own. The row records it beside the arm that answered.

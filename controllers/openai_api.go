@@ -999,7 +999,7 @@ type usageRecord struct {
 	// (provenance.RuntimeDigestHeader, CacheConnectorHeader). Raw here; every
 	// reader goes through provenance.Digest / Connector, so an unstated or
 	// malformed value is recorded as "unknown" on the span and the row alike
-	// (hanzo-inc/cloud#800).
+	// (hanzoai/cloud#800).
 	RuntimeDigest  string `json:"runtimeDigest,omitempty"`
 	CacheConnector string `json:"cacheConnector,omitempty"`
 	// First is the time from the start of the call to the first token of the

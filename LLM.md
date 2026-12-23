@@ -660,7 +660,7 @@ A test that drives this whole contract stands up `zenService` in
 ## A family in process (`plugin/`)
 
 A family service may run in this process instead: its engine linked as a Go package
-(hanzo-inc/zen `lib/zen` and `lib/enso`: the Rust engine compiled to wasm32-wasip1,
+(hanzoai/zen `lib/zen` and `lib/enso`: the Rust engine compiled to wasm32-wasip1,
 translated by wasm2go, behind an `http.Handler` that pumps the module, makes its upstream
 calls with the keys it is opened with, and writes its answers) and registered with
 `plugin.Register(name, handler)`, once per family per process (one instance holds the
@@ -778,7 +778,7 @@ answered:
   vendor's id as `gen_ai.response.model`; `provider` stays the family (`openrouter`).
   Margin by route is `GROUP BY origin` over `billed_nano`/`cost_nano`. Never a key.
 
-Enso and Zen rungs are walked by their family service, not here (hanzo-inc/zen): its
+Enso and Zen rungs are walked by their family service, not here (hanzoai/zen): its
 catalog asks a rung's upstreams in the order written, and its Go engine takes a provider
 of `kind: anthropic` with `key_env`/`key_envs`, so the same order there is that rung
 written before the OpenRouter rung for the same model. No rung in either production
@@ -1156,7 +1156,7 @@ Three distinct products, no overlap. Do NOT add a fourth crawl path.
   `ai:inference` (`iam.Confined`) is a person's credential IAM delegated for model
   calls (iam LLM.md "Delegation"), signed by a key the public JWKS never carries.
   `ParseAndValidateJWT` sends it to the verifier the host installed
-  (`object.SetConfinedVerifier` — hanzo-inc/cloud passes its identity boundary's
+  (`object.SetConfinedVerifier` — hanzoai/cloud passes its identity boundary's
   verdict on the exact token bytes) and reads its claims from the verified bytes
   (`iam.ClaimsOf`); with no verifier installed it is refused (`ErrJWTConfined`).
   Never a header: the module asks about the token it is about to believe.
@@ -1259,7 +1259,7 @@ Three distinct products, no overlap. Do NOT add a fourth crawl path.
   from balance is not exempt from auth.
 
 - **SuperAdmin is the host boundary's verdict, never a reading of an org name.**
-  The host installs it (`object.SetSuper`; hanzo-inc/cloud installs
+  The host installs it (`object.SetSuper`; hanzoai/cloud installs
   `principal.Super`, which reads the `X-User-IsAdmin` its boundary deletes from
   every request and re-mints from `authz.Claims.Sudo` — a PERSON whose own org is
   `admin`). Every HTTP seam that turns a request's token into a principal goes
@@ -1481,7 +1481,7 @@ Enso pricing. Each Enso SKU has one fixed list price, and nothing measured moves
 - **The row** (hanzo.cloud_usage, one a call): beside `model` (the SKU), `cost_nano`,
   `billed_nano` and `margin_nano`, a family's rows carry `served` and `vendor` (the arm and
   the provider whose account ran it), `reasoning` (the depth asked, `depthOf`, mirroring
-  hanzo-inc/engine thinking.rs: none, low, medium, high, max, or default),
+  hanzoai/engine thinking.rs: none, low, medium, high, max, or default),
   `reasoning_tokens`, `loss_nano`, and on Enso's `arms`: JSON, the arm that answered with
   its rate at the time (`rate`, the vendor's fee as `fee`) and the tokens it was paid for,
   then each arm that failed first and why. Failed arms keep their `failover` rows too.

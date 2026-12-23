@@ -17,7 +17,7 @@
 // it names.
 //
 // A LEAF, on purpose: the host in front reads the same answer to refuse retrieval
-// to a credential that may not read the org's documents (hanzo-inc/cloud refuses a
+// to a credential that may not read the org's documents (hanzoai/cloud refuses a
 // delegated token one), and a host that kept its own copy of these spellings would
 // silently disagree the day one changed here.
 package retrieval

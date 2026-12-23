@@ -19,7 +19,7 @@ import (
 const orgHeader = "X-Org-Id"
 
 // firstParty reports an upstream Hanzo runs: a hanzo.ai host, a cluster or LAN
-// name, or a loopback or private address. It is hanzo-inc/zen's rule for the same
+// name, or a loopback or private address. It is hanzoai/zen's rule for the same
 // header (zen org.go), so the org reaches the same upstreams through either door.
 func firstParty(base string) bool {
 	u, err := url.Parse(strings.TrimSpace(base))
@@ -57,7 +57,7 @@ func nameOrg(h http.Header, base, org string) {
 // partition is the cache partition a call runs in: its org, narrowed to the
 // account that pays when that is not the org itself. Members of the shared signup
 // org each pay from their own wallet, so they are strangers and never share one
-// (hanzo-inc/zen's Tenant.partition, the same rule).
+// (hanzoai/zen's Tenant.partition, the same rule).
 func partition(org, payer string) string {
 	if org == "" || payer == "" || payer == org {
 		return org

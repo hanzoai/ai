@@ -44,7 +44,7 @@ func asUser(t *testing.T, method, path string, user *iam.User) probe {
 	return q
 }
 
-// asSuper is asUser for the SuperAdmin: the seam hanzo-inc/cloud installs
+// asSuper is asUser for the SuperAdmin: the seam hanzoai/cloud installs
 // (principal.Super) is installed, and the request carries the verdict the way the
 // cloud boundary writes it. Without the seam no request is the SuperAdmin.
 func asSuper(t *testing.T, method, path string, user *iam.User) probe {

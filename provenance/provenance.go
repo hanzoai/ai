@@ -14,7 +14,7 @@
 
 // Package provenance is the one rule for what an inference trace records about the
 // runtime that served a call: the immutable digest of its image or serving binary,
-// and the KV cache connector it ran with (hanzo-inc/cloud#800).
+// and the KV cache connector it ran with (hanzoai/cloud#800).
 //
 // A serving node states both on its response, as RuntimeDigestHeader and
 // CacheConnectorHeader; a router in front of it may state them for a node that

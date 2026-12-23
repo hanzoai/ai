@@ -205,7 +205,7 @@ var cloudUsageColumnMigrations = []string{
 	// runtime_digest is the immutable digest of the image or serving binary that
 	// answered, cache_connector the KV cache path it ran with (in-memory,
 	// cpu-offload, disk-offload, external:<name>): which bytes and which cache served
-	// a call, for an integrity or isolation audit (hanzo-inc/cloud#800). Never a tag,
+	// a call, for an integrity or isolation audit (hanzoai/cloud#800). Never a tag,
 	// a host or a credential (github.com/hanzoai/ai/provenance). "unknown" when no
 	// node stated it, and on every row written before the columns: those rows did not
 	// record it, so unknown is what they know.

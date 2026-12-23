@@ -24,7 +24,7 @@ package controllers
 //	zen   served by the Go zen service at ZEN_URL, through its admin routes under
 //	      /v1/admin/zen; or, where a host links zen into this process, by that zen
 //	      (Zen), with each edit passed on to the service at ZEN_URL.
-//	enso  served by the engine at ENSO_URL (hanzo-inc/engine), through its admin
+//	enso  served by the engine at ENSO_URL (hanzoai/engine), through its admin
 //	      routes under /v1/admin.
 //
 // Enso (/v1/admin/*) authenticates via Hanzo IAM client_credentials JWT; legacy
@@ -125,7 +125,7 @@ func routingHost(family string) (*RoutingHost, error) {
 }
 
 // The admin routes each kind of family service answers under: the Go zen's, and the
-// engine's (hanzo-inc/engine root.rs: /v1/admin/catalog, /keys, /free).
+// engine's (hanzoai/engine root.rs: /v1/admin/catalog, /keys, /free).
 const (
 	zenAdmin    = "/v1/admin/zen"
 	engineAdmin = "/v1/admin"
@@ -194,7 +194,7 @@ func remoteRouting(base, prefix string) *RoutingHost {
 }
 
 // derived are the fields a family's admin view computes rather than holds
-// (hanzo-inc/engine admin.rs): whether a key resolves, the margin in effect, the
+// (hanzoai/engine admin.rs): whether a key resolves, the margin in effect, the
 // tier floor and funding a model's providers imply, and each rung's retail and
 // profit. They move with a key or an engine release, never with the deployment.
 var derived = struct{ provider, model, rung []string }{

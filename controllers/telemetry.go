@@ -283,7 +283,7 @@ func buildGenAISpanFields(record *usageRecord, totalCostUSD, billedCostUSD float
 	// The runtime that served the call, on EVERY span: a digest or "unknown", a
 	// connector name or "unknown". Always present, so a filter for either — a
 	// digest under investigation, or the calls no node could name — is a lookup on
-	// one attribute rather than a reasoning about its absence (hanzo-inc/cloud#800).
+	// one attribute rather than a reasoning about its absence (hanzoai/cloud#800).
 	attrs = append(attrs,
 		attribute.String(provenance.AttrRuntimeDigest, provenance.Digest(record.RuntimeDigest)),
 		attribute.String(provenance.AttrCacheConnector, provenance.Connector(record.CacheConnector)),

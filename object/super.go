@@ -34,7 +34,7 @@ var super atomic.Pointer[func(*zip.Ctx) bool]
 // with the boundary's somewhere — an admin-org application, an admin-org person's
 // API key and an org spelled "admin " were each SuperAdmin here and nowhere else.
 //
-// hanzo-inc/cloud installs principal.Super. A process with no host — standalone
+// hanzoai/cloud installs principal.Super. A process with no host — standalone
 // aid, a raw ZAP door — has no verdict and therefore no SuperAdmin: that is
 // deliberate, and it fails closed.
 func SetSuper(f func(*zip.Ctx) bool) {

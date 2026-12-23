@@ -24,7 +24,7 @@ import (
 	"testing"
 )
 
-// Regression test for hanzo-inc/site#179: production's cloud-api-models
+// Regression test for hanzoai/site#179: production's cloud-api-models
 // ConfigMap declares kai, hanzo/kai, typesafe/jev-1.13, and ~typesafe/jev-latest
 // without inline pricing blocks, relying on live pricing refresh. Before live
 // pricing lands (or on any replica where the refresh fails/has not completed),

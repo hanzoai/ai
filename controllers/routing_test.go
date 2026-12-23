@@ -213,7 +213,7 @@ func hasLine(diff, op, text string) bool {
 	return false
 }
 
-// engineFake is the engine's admin surface over servedRoute (hanzo-inc/engine
+// engineFake is the engine's admin surface over servedRoute (hanzoai/engine
 // root.rs): GET and PUT /v1/admin/catalog, GET /v1/admin/keys and /v1/admin/free,
 // authenticated via Hanzo IAM client_credentials JWT, and nothing at the Go zen's
 // /v1/admin/zen/*. A catalog carrying "bad" is refused, as the engine refuses one

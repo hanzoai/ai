@@ -28,7 +28,7 @@ const servedDigest = "sha256:4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5
 
 // The runtime a node states is read into the record, from the head of an answer
 // or from the trailer at its end, and is never relayed to the caller
-// (hanzo-inc/cloud#800).
+// (hanzoai/cloud#800).
 func TestTheServingRuntimeIsReadAndNeverRelayed(t *testing.T) {
 	hdr := http.Header{}
 	hdr.Set(provenance.RuntimeDigestHeader, "registry.internal/hanzo/engine@"+servedDigest)

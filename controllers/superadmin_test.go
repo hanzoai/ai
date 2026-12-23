@@ -130,7 +130,7 @@ func TestAnOrgSpelledLikeTheAdminOrgIsNotTheSuperAdmin(t *testing.T) {
 	}
 }
 
-// host installs the seam hanzo-inc/cloud installs (principal.Super): the verdict
+// host installs the seam hanzoai/cloud installs (principal.Super): the verdict
 // the boundary minted into X-User-IsAdmin after deleting any copy a client sent.
 // The tests below send it the way the boundary would; a test without host() is a
 // process with no host — standalone aid, a raw ZAP door.

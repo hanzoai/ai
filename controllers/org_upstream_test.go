@@ -18,7 +18,7 @@ import (
 	"hanzo.ai/ai/object"
 )
 
-// The org is said to the upstreams Hanzo runs, by hanzo-inc/zen's rule for the same
+// The org is said to the upstreams Hanzo runs, by hanzoai/zen's rule for the same
 // header, and to nobody else.
 func TestOnlyAnUpstreamHanzoRunsIsToldTheOrg(t *testing.T) {
 	for base, want := range map[string]bool{

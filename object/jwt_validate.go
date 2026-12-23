@@ -355,7 +355,7 @@ func TokenIsOwnBrand(token string) bool {
 var confined atomic.Pointer[func(token string) error]
 
 // SetConfinedVerifier installs the HOST's verifier for a token IAM delegated for
-// model calls (iam.Inference). The host that serves model calls — hanzo-inc/cloud
+// model calls (iam.Inference). The host that serves model calls — hanzoai/cloud
 // — already verified the token at its identity boundary, against IAM's delegation
 // key, which the public JWKS this module reads never carries; this hands that
 // verdict to the request's handlers, so there is ONE verifier for a delegated token
