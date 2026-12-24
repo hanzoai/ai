@@ -231,6 +231,10 @@ func (f *modelFamily) window(model string) int {
 	if !f.enabled() {
 		return 0
 	}
+	return f.windowFor(model)
+}
+
+func (f *modelFamily) windowFor(model string) int {
 	return f.windows[strings.ToLower(strings.TrimSpace(model))]
 }
 
@@ -1339,9 +1343,13 @@ func (f *modelFamily) passthroughRoute(model string) *modelRoute {
 // enso-pro reached /v1/models with no price at all.
 func (f *modelFamily) mergeModels(base []modelInfo) []modelInfo {
 	// The listing reads a fresh catalog: a stale one is read again first (fresh).
-	f.fresh()
+	enabled := f.fresh() != ""
 	zs := f.snapshot()
 	now := time.Now().Unix()
+	virtualWindow := 0
+	if f.ours() && enabled {
+		virtualWindow = VirtualThreadWindow
+	}
 	// ONE id, ONE entry, on every path through this function. An id already in
 	// base is REPLACED rather than appended beside itself: /v1/models is keyed by
 	// id, so a second row for one id is not extra information — it is two answers
@@ -1370,12 +1378,10 @@ func (f *modelFamily) mergeModels(base []modelInfo) []modelInfo {
 			owner = f.owner // public branding default: enso→"hanzo", zen→"zenlm"
 		}
 		window := z.MaxCtx
-		if w := f.window(z.ID); w > 0 {
-			window = w // flagship SKUs report their guaranteed served window
-		}
-		virtualWindow := 0
-		if f.ours() && f.enabled() {
-			virtualWindow = VirtualThreadWindow
+		if enabled {
+			if w := f.windowFor(z.ID); w > 0 {
+				window = w // flagship SKUs report their guaranteed served window
+			}
 		}
 		info := modelInfo{
 			// Premium is a statement about money, so the price is what makes it:

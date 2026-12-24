@@ -239,6 +239,8 @@ func InvalidateProviderNameCache(name string) {
 		}
 	}
 	orgProviderCacheMu.Unlock()
+
+	invalidateFamilyRowCache(name)
 }
 
 // ModelProviderUsable reports whether a Model-category provider is currently

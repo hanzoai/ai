@@ -221,20 +221,29 @@ func OpenaiNumTokensFromMessages(messages []openai.ChatCompletionMessage, model 
 
 	numTokens := 0
 	for _, message := range messages {
-		// Calculate tokens for the message content
-		var content strings.Builder
-		content.WriteString(message.Content)
-		for _, multiContentPart := range message.MultiContent {
-			if multiContentPart.Type == "text" {
-				content.WriteString(multiContentPart.Text)
+		// Calculate tokens for the message content without allocating a
+		// strings.Builder when the message has no multi-part text items.
+		text := message.Content
+		if len(message.MultiContent) > 0 {
+			var content strings.Builder
+			content.WriteString(message.Content)
+			for _, multiContentPart := range message.MultiContent {
+				if multiContentPart.Type == "text" {
+					content.WriteString(multiContentPart.Text)
+				}
 			}
+			text = content.String()
 		}
 
 		numTokens += tokensPerMessage
-		numTokens += len(tkm.Encode(content.String(), nil, nil))
-		numTokens += len(tkm.Encode(message.Role, nil, nil))
-		numTokens += len(tkm.Encode(message.Name, nil, nil))
+		if text != "" {
+			numTokens += len(tkm.Encode(text, nil, nil))
+		}
+		if message.Role != "" {
+			numTokens += len(tkm.Encode(message.Role, nil, nil))
+		}
 		if message.Name != "" {
+			numTokens += len(tkm.Encode(message.Name, nil, nil))
 			numTokens += tokensPerName
 		}
 	}

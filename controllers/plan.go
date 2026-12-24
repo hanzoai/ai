@@ -80,13 +80,17 @@ func covered(ctx context.Context) bool { return grantFrom(ctx).Covered() }
 // is ours, and Jev is TypeSafe's, so Jev is premium. The host's policy may put a
 // model in another class.
 func ClassOf(model string) string {
+	return classOfWithFamily(model, FamilyOf(model))
+}
+
+func classOfWithFamily(model, fam string) string {
 	m := strings.ToLower(strings.TrimSpace(model))
 	switch {
 	case m == "":
 		return ""
 	case costsNothing(m, ""):
 		return object.ClassFree
-	case FamilyOf(m) != "":
+	case fam != "":
 		return object.ClassOurs
 	}
 	if r := resolveModelRoute(m); r != nil && strings.EqualFold(r.ownedBy, "hanzo") {
@@ -160,8 +164,12 @@ func FamilyOf(model string) string {
 // decision service's route Hanzo owns, and zoo, whatever Zoo owns. Jev, which the
 // decision service forwards for TypeSafe, is not a Hanzo family.
 func lineage(id, owner string) string {
-	if f := FamilyOf(id); f != "" {
-		return f
+	return lineageWithFamily(id, owner, FamilyOf(id))
+}
+
+func lineageWithFamily(id, owner, fam string) string {
+	if fam != "" {
+		return fam
 	}
 	switch {
 	case strings.EqualFold(owner, "zoo"), strings.EqualFold(owner, "zooai"):

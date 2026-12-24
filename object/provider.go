@@ -242,6 +242,9 @@ func UpdateProvider(id string, provider *Provider) (bool, error) {
 		if err != nil {
 			return false, err
 		}
+		if owner == "admin" {
+			invalidateFamilyRowCache(name)
+		}
 		return true, nil
 	}
 	provider.Owner = owner
@@ -249,6 +252,9 @@ func UpdateProvider(id string, provider *Provider) (bool, error) {
 	err = adapter.db.Model(provider).Update()
 	if err != nil {
 		return false, err
+	}
+	if owner == "admin" {
+		invalidateFamilyRowCache(name)
 	}
 	return true, nil
 }
@@ -262,11 +268,17 @@ func AddProvider(provider *Provider) (bool, error) {
 		if err != nil {
 			return false, err
 		}
+		if provider.Owner == "admin" {
+			invalidateFamilyRowCache(provider.Name)
+		}
 		return true, nil
 	}
 	err := insertRow(adapter.db, provider)
 	if err != nil {
 		return false, err
+	}
+	if provider.Owner == "admin" {
+		invalidateFamilyRowCache(provider.Name)
 	}
 	return true, nil
 }
@@ -277,11 +289,17 @@ func DeleteProvider(provider *Provider) (bool, error) {
 		if err != nil {
 			return false, err
 		}
+		if affected != 0 && provider.Owner == "admin" {
+			invalidateFamilyRowCache(provider.Name)
+		}
 		return affected != 0, nil
 	}
 	affected, err := deleteByPK(adapter.db, "provider", pk2(provider.Owner, provider.Name))
 	if err != nil {
 		return false, err
+	}
+	if affected != 0 && provider.Owner == "admin" {
+		invalidateFamilyRowCache(provider.Name)
 	}
 	return affected != 0, nil
 }

@@ -608,8 +608,9 @@ func (c *modelCatalog) build(cfg *ModelConfig) []modelInfo {
 	for i := range models {
 		m := &models[i]
 		as := DecisionAs(m.ID)
-		m.Class = ClassOf(as)
-		m.Family = lineage(as, m.OwnedBy)
+		fam := FamilyOf(as)
+		m.Class = classOfWithFamily(as, fam)
+		m.Family = lineageWithFamily(as, m.OwnedBy, fam)
 		m.Endpoint = endpointOf(m.Outputs)
 	}
 	return models

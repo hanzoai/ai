@@ -22,7 +22,13 @@ func openRouterAnswers(t *testing.T, status int, kind, body string) (sent, url *
 	sent, url = new(string), new(string)
 	was := http.DefaultTransport
 	http.DefaultTransport = roundTrip(func(r *http.Request) (*http.Response, error) {
-		b, _ := io.ReadAll(r.Body)
+		if !strings.HasPrefix(r.URL.String(), openRouterURL) {
+			return was.RoundTrip(r)
+		}
+		var b []byte
+		if r.Body != nil {
+			b, _ = io.ReadAll(r.Body)
+		}
 		*sent, *url = string(b), r.URL.String()
 		return &http.Response{
 			StatusCode: status, Request: r,

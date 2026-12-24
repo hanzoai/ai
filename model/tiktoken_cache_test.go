@@ -394,3 +394,55 @@ func TestTiktokenCachedTokenCountsMatchUncached(t *testing.T) {
 		}
 	}
 }
+
+func BenchmarkOpenaiNumTokensFromMessages_Cached(b *testing.B) {
+	msgs := []openai.ChatCompletionMessage{
+		{Role: openai.ChatMessageRoleSystem, Content: "You are a helpful assistant."},
+		{Role: openai.ChatMessageRoleUser, Content: "Summarize Hanzo AI cloud architecture in two concise sentences."},
+	}
+	if _, err := OpenaiNumTokensFromMessages(msgs, "gpt-4o"); err != nil {
+		b.Fatalf("warmup failed: %v", err)
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if n, err := OpenaiNumTokensFromMessages(msgs, "gpt-4o"); err != nil || n == 0 {
+			b.Fatalf("OpenaiNumTokensFromMessages: n=%d err=%v", n, err)
+		}
+	}
+}
+
+func BenchmarkOpenaiNumTokensFromMessages_UncachedBaseline(b *testing.B) {
+	msgs := []openai.ChatCompletionMessage{
+		{Role: openai.ChatMessageRoleSystem, Content: "You are a helpful assistant."},
+		{Role: openai.ChatMessageRoleUser, Content: "Summarize Hanzo AI cloud architecture in two concise sentences."},
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		tkm, err := tiktoken.EncodingForModel("gpt-4o")
+		if err != nil {
+			b.Fatalf("EncodingForModel: %v", err)
+		}
+		n := 3
+		for _, m := range msgs {
+			n += 3 + len(tkm.Encode(m.Content, nil, nil)) + len(tkm.Encode(m.Role, nil, nil))
+		}
+		if n == 0 {
+			b.Fatal("zero tokens")
+		}
+	}
+}
+
+func BenchmarkGetCachedEncodingForModel(b *testing.B) {
+	if _, err := GetCachedEncodingForModel("gpt-4o"); err != nil {
+		b.Fatalf("warmup failed: %v", err)
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if enc, err := GetCachedEncodingForModel("gpt-4o"); err != nil || enc == nil {
+			b.Fatalf("GetCachedEncodingForModel: err=%v", err)
+		}
+	}
+}

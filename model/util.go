@@ -67,34 +67,36 @@ func RefinePrice(price float64) float64 {
 	return res
 }
 
-func getCompatibleModel(model string) string {
-	openaiModels := map[string]bool{
-		openai.GPT3Dot5Turbo:        true,
-		openai.GPT3Dot5Turbo0301:    true,
-		openai.GPT3Dot5Turbo0613:    true,
-		openai.GPT3Dot5Turbo1106:    true,
-		openai.GPT3Dot5Turbo0125:    true,
-		openai.GPT3Dot5Turbo16K:     true,
-		openai.GPT3Dot5Turbo16K0613: true,
-		openai.GPT4:                 true,
-		openai.GPT4o:                true,
-		openai.GPT4o20240513:        true,
-		openai.GPT4oMini:            true,
-		openai.GPT4oMini20240718:    true,
-		openai.GPT4TurboPreview:     true,
-		openai.GPT4VisionPreview:    true,
-		openai.GPT4Turbo1106:        true,
-		openai.GPT4Turbo0125:        true,
-		openai.GPT4Turbo:            true,
-		openai.GPT4Turbo20240409:    true,
-		openai.GPT40314:             true,
-		openai.GPT40613:             true,
-		openai.GPT432K:              true,
-		openai.GPT432K0314:          true,
-		openai.GPT432K0613:          true,
-	}
+var compatibleOpenAIModels = map[string]bool{
+	openai.GPT3Dot5Turbo:        true,
+	openai.GPT3Dot5Turbo0301:    true,
+	openai.GPT3Dot5Turbo0613:    true,
+	openai.GPT3Dot5Turbo1106:    true,
+	openai.GPT3Dot5Turbo0125:    true,
+	openai.GPT3Dot5Turbo16K:     true,
+	openai.GPT3Dot5Turbo16K0613: true,
+	openai.GPT4:                 true,
+	openai.GPT4o:                true,
+	openai.GPT4o20240513:        true,
+	openai.GPT4oMini:            true,
+	openai.GPT4oMini20240718:    true,
+	openai.GPT4TurboPreview:     true,
+	openai.GPT4VisionPreview:    true,
+	openai.GPT4Turbo1106:        true,
+	openai.GPT4Turbo0125:        true,
+	openai.GPT4Turbo:            true,
+	openai.GPT4Turbo20240409:    true,
+	openai.GPT40314:             true,
+	openai.GPT40613:             true,
+	openai.GPT432K:              true,
+	openai.GPT432K0314:          true,
+	openai.GPT432K0613:          true,
+}
 
-	if openaiModels[model] {
+var imgSrcRegexp = regexp.MustCompile(`<img[^>]*\s+src=["']?([^"'>\s]+)["']?[^>]*>`)
+
+func getCompatibleModel(model string) string {
+	if compatibleOpenAIModels[model] {
 		return model
 	}
 
@@ -220,8 +222,7 @@ func OpenaiGenerateMessages(prompt string, question string, recentMessages []*Ra
 	}
 	nonImageHistoryMessage := []*RawMessage{}
 	for _, message := range historyMessages {
-		re := regexp.MustCompile(`<img[^>]*\s+src=["']?([^"'>\s]+)["']?[^>]*>`)
-		match := re.FindStringSubmatch(message.Text)
+		match := imgSrcRegexp.FindStringSubmatch(message.Text)
 		if match == nil {
 			nonImageHistoryMessage = append(nonImageHistoryMessage, message)
 		}
