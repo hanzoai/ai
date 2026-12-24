@@ -1174,6 +1174,7 @@ func WarmFamilies() {
 	for _, f := range modelFamilies {
 		go f.warm()
 	}
+	go listing.get() // the first caller of the listing finds it built
 	watching.Do(func() {
 		for _, f := range modelFamilies {
 			if f.credits != nil {

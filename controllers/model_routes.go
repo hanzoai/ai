@@ -16,6 +16,7 @@ package controllers
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"sort"
@@ -498,16 +499,61 @@ type modelCatalog struct {
 	models []modelInfo
 	body   []byte
 	err    error
+	flight chan struct{} // closed when the check in progress ends; nil when none is
 }
 
 // listing is the held catalogue every endpoint answers from.
 var listing modelCatalog
 
+// listingWait bounds how long a caller waits for a newer catalogue while one is held.
+const listingWait = time.Second
+
 // get returns the held models, the public body, and the error from marshalling it.
 // All three come from one build, which runs when the config or a family's discovery
-// has moved since the last one. The build happens under the lock, so a burst of
-// callers arriving on a moved input does one build between them, not one each.
+// has moved since the last one. A burst of callers shares one check. A caller waits
+// for it up to listingWait and is then answered from the held catalogue, so a vendor
+// slow to answer discovery delays no listing; only the first build is waited out.
 func (c *modelCatalog) get() ([]modelInfo, []byte, error) {
+	c.mu.Lock()
+	held, flight := c.models != nil, c.flight
+	if flight == nil {
+		flight = make(chan struct{})
+		c.flight = flight
+		go c.check(flight)
+	}
+	c.mu.Unlock()
+
+	if held {
+		wait := time.NewTimer(listingWait)
+		defer wait.Stop()
+		select {
+		case <-flight:
+		case <-wait.C:
+		}
+	} else {
+		<-flight
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.models, c.body, c.err
+}
+
+// check builds the catalogue when what it is built from has moved, and ends flight.
+func (c *modelCatalog) check(flight chan struct{}) {
+	defer func() {
+		r := recover()
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		if r != nil {
+			log.Error("model listing: build failed: %v", r)
+			if c.models == nil {
+				c.err = errors.New("the model listing could not be built")
+			}
+		}
+		c.flight = nil
+		close(flight)
+	}()
+
 	cfg := GetModelConfig()
 	var cfgAt time.Time
 	if cfg != nil {
@@ -518,17 +564,21 @@ func (c *modelCatalog) get() ([]modelInfo, []byte, error) {
 	closed := FreeOnly()
 
 	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.models == nil || c.cfg != cfg || c.cfgAt != cfgAt || !slices.Equal(c.fam, fam) || c.kai != kai || c.shut != closed {
-		c.models = c.build(cfg)
-		if closed {
-			c.models = servable(c.models)
-		}
-		c.shut = closed
-		c.body, c.err = json.Marshal(modelListEnvelope(c.models))
-		c.cfg, c.cfgAt, c.fam, c.kai = cfg, cfgAt, fam, kai
+	same := c.models != nil && c.cfg == cfg && c.cfgAt == cfgAt && slices.Equal(c.fam, fam) && c.kai == kai && c.shut == closed
+	c.mu.Unlock()
+	if same {
+		return
 	}
-	return c.models, c.body, c.err
+	models := c.build(cfg)
+	if closed {
+		models = servable(models)
+	}
+	body, err := json.Marshal(modelListEnvelope(models))
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.models, c.body, c.err = models, body, err
+	c.cfg, c.cfgAt, c.fam, c.kai, c.shut = cfg, cfgAt, fam, kai, closed
 }
 
 // servable drops the rows only the paid lane serves. With the lane closed for
