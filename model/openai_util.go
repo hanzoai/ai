@@ -20,7 +20,6 @@ import (
 	"strings"
 
 	"github.com/hanzoai/go-openai"
-	"github.com/pkoukk/tiktoken-go"
 )
 
 // https://pkg.go.dev/github.com/hanzoai/go-openai@v1.27.1#pkg-constants
@@ -215,7 +214,7 @@ func OpenaiNumTokensFromMessages(messages []openai.ChatCompletionMessage, model 
 	tokensPerMessage, tokensPerName := getModelTokenCounts(modelToUse)
 
 	// Get tiktoken encoding using the compatibility layer
-	tkm, err := tiktoken.EncodingForModel(modelToUse)
+	tkm, err := getCachedEncodingForModel(modelToUse)
 	if err != nil {
 		return 0, err
 	}

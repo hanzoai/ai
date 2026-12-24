@@ -29,7 +29,6 @@ import (
 	"github.com/openai/openai-go/v2/packages/param"
 	"github.com/openai/openai-go/v2/responses"
 	"github.com/openai/openai-go/v2/shared"
-	"github.com/pkoukk/tiktoken-go"
 	"hanzo.ai/ai/i18n"
 	"hanzo.ai/ai/proxy"
 )
@@ -873,7 +872,7 @@ func openaiNumTokensFromMessages(messages responses.ResponseInputParam, model st
 	tokensPerMessage, _ := getModelTokenCounts(modelToUse)
 
 	// Get tiktoken encoding using the compatibility layer
-	tkm, err := tiktoken.EncodingForModel(modelToUse)
+	tkm, err := getCachedEncodingForModel(modelToUse)
 	if err != nil {
 		return 0, err
 	}

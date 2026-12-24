@@ -23,7 +23,6 @@ import (
 	"unicode"
 
 	"github.com/hanzoai/go-openai"
-	"github.com/pkoukk/tiktoken-go"
 	"hanzo.ai/ai/i18n"
 )
 
@@ -112,7 +111,7 @@ func getCompatibleModel(model string) string {
 
 func GetTokenSize(model string, prompt string) (int, error) {
 	modelToUse := getCompatibleModel(model)
-	tkm, err := tiktoken.EncodingForModel(modelToUse)
+	tkm, err := getCachedEncodingForModel(modelToUse)
 	if err != nil {
 		return 0, err
 	}

@@ -18,21 +18,13 @@ package split
 import (
 	"regexp"
 	"strings"
-	"sync"
 
-	"github.com/pkoukk/tiktoken-go"
+	"hanzo.ai/ai/model"
 )
 
 type DefaultSplitProvider struct {
 	TextType string
 }
-
-// tokenEncoder returns the ONE shared cl100k encoder the splitter budgets
-// with. Resolving an encoding walks model tables and can read files; doing it
-// once is the difference between a split and a stall.
-var tokenEncoder = sync.OnceValues(func() (*tiktoken.Tiktoken, error) {
-	return tiktoken.EncodingForModel("gpt-3.5-turbo")
-})
 
 func NewDefaultSplitProvider(textType string) (*DefaultSplitProvider, error) {
 	typ := "default"
@@ -52,9 +44,9 @@ func (p *DefaultSplitProvider) SplitText(text string) ([]string, error) {
 	inCodeBlock := false
 	codeBlockLines := 0
 	sectionTokens := 0
-	// One encoder for the whole document; resolving it per line was most of a
-	// split's wall time.
-	enc, encErr := tokenEncoder()
+	// One cached encoder for the whole document; resolving it per line was most
+	// of a split's wall time.
+	enc, encErr := model.GetCachedEncodingForModel("gpt-3.5-turbo")
 	if encErr != nil {
 		return nil, encErr
 	}
