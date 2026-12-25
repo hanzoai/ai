@@ -207,6 +207,9 @@ func UseDB(db *dbx.DB) {
 	}
 	hosted = db
 	adapter = hostedAdapter(db)
+	if DatastoreConfigured() {
+		startUsageOutbox()
+	}
 }
 
 func hostedAdapter(db *dbx.DB) *Adapter {

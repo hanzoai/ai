@@ -19,7 +19,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -27,6 +27,7 @@ import (
 	datastore "github.com/hanzo-ds/go"
 
 	"hanzo.ai/ai/outbox"
+	"hanzo.ai/dbx"
 )
 
 // usageValues is a row of the size and the types the writer hands over.
@@ -90,16 +91,12 @@ func TestAStrangeColumnIsRefused(t *testing.T) {
 	}
 }
 
-// TestUsageIsStoredOnce runs against real servers: DATASTORE_COPIES names the copies
-// of one replicated table, host:port each, separated by commas.
+// TestUsageIsStoredOnce runs against three real servers with a copy each.
 func TestUsageIsStoredOnce(t *testing.T) {
-	copies := strings.Split(os.Getenv("DATASTORE_COPIES"), ",")
-	if copies[0] == "" {
-		t.Skip("DATASTORE_COPIES is not set")
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	servers := warehouses(t, 3)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
-	db := fmt.Sprintf("usage_once_%d", time.Now().UnixNano())
+	const db = "usage"
 	var conns []datastore.Conn
 	run := func(c datastore.Conn, stmt string) {
 		t.Helper()
@@ -108,14 +105,10 @@ func TestUsageIsStoredOnce(t *testing.T) {
 		}
 	}
 	ddl := strings.Replace(cloudUsageTableDDL, "hanzo.cloud_usage", db+".cloud_usage", 1)
-	for i, addr := range copies {
-		c, err := datastore.Open(datastoreOptions(addr, "default", "default", ""))
-		if err != nil {
-			t.Fatal(err)
-		}
+	for i, w := range servers {
+		c := w.conn
 		conns = append(conns, c)
 		run(c, "CREATE DATABASE "+db)
-		t.Cleanup(func() { _ = c.Exec(context.Background(), "DROP DATABASE "+db+" SYNC"); _ = c.Close() })
 		run(c, strings.Replace(ddl, "ReplacingMergeTree()", fmt.Sprintf("ReplicatedReplacingMergeTree('/%s/usage', 'c%d')", db, i), 1))
 		run(c, fmt.Sprintf("CREATE TABLE %s.daily (day Date, model String, requests UInt64, cost_nano Int64) "+
 			"ENGINE = ReplicatedSummingMergeTree('/%s/daily', 'c%d') ORDER BY (model, day)", db, db, i))
@@ -150,7 +143,7 @@ func TestUsageIsStoredOnce(t *testing.T) {
 	count("stored", 40)
 
 	// The answer was lost: the same batch goes to another copy, which recognises it.
-	again := conns[1%len(conns)]
+	again := conns[1]
 	if err := storeUsage(ctx, again, table, first); err != nil {
 		t.Fatal(err)
 	}
@@ -164,11 +157,48 @@ func TestUsageIsStoredOnce(t *testing.T) {
 	}
 	count("sent again after the window", 40)
 
+	// As long after, and the copy that is asked has not even heard of the rows yet.
+	run(again, "SYSTEM STOP FETCHES "+table)
+	behind := usageBatch(t, "behind", 1, 10, at)
+	if err := storeUsage(ctx, conns[0], table, behind); err != nil {
+		t.Fatal(err)
+	}
+	var here uint64
+	if err := again.QueryRow(ctx, "SELECT count() FROM "+table+" WHERE startsWith(id, 'behind')").Scan(&here); err != nil || here != 0 {
+		t.Fatalf("the copy that is behind has %d of the rows, %v", here, err)
+	}
+	behind.Token, behind.Tries = "forgotten too", 2
+	if err := storeUsage(ctx, again, table, behind); err != nil {
+		t.Fatal(err)
+	}
+	run(again, "SYSTEM START FETCHES "+table)
+	count("asked where the rows are not yet", 50)
+
+	// One copy does not answer: it may be the one with the rows, so nothing is sent.
+	servers[2].stop()
+	unknown := usageBatch(t, "unknown", 2, 5, at)
+	if err := storeUsage(ctx, again, table, unknown); err == nil {
+		t.Fatal("a batch was sent although one copy could not be asked")
+	}
+	if err := again.QueryRow(ctx, "SELECT count() FROM "+table+" WHERE startsWith(id, 'unknown')").Scan(&here); err != nil || here != 0 {
+		t.Fatalf("%d rows were stored, %v", here, err)
+	}
+	// A batch that was never sent has nothing to ask for.
+	if err := storeUsage(ctx, again, table, usageBatch(t, "fresh", 1, 5, at)); err != nil {
+		t.Fatal(err)
+	}
+	servers[2].start(t, servers[0].cmd.Path)
+	servers[2].wait(t)
+	if err := storeUsage(ctx, again, table, unknown); err != nil {
+		t.Fatal(err)
+	}
+	count("sent once every copy answers", 60)
+
 	second := usageBatch(t, "second", 2, 25, at)
 	if err := storeUsage(ctx, again, table, second); err != nil {
 		t.Fatal(err)
 	}
-	count("another batch, on its second try", 65)
+	count("another batch, on its second try", 85)
 
 	broken := usageBatch(t, "broken", 1, 3, at)
 	broken.Rows[2] = strings.Replace(broken.Rows[2], `"prompt_tokens":1200`, `"prompt_tokens":-1`, 1)
@@ -177,7 +207,7 @@ func TestUsageIsStoredOnce(t *testing.T) {
 	if !errors.As(err, &bad) || bad.Index != 2 {
 		t.Fatalf("got %v, want row 2 refused", err)
 	}
-	count("a batch with a row that cannot be stored", 65)
+	count("a batch with a row that cannot be stored", 85)
 
 	var got, text string
 	var margin int64
@@ -186,5 +216,37 @@ func TestUsageIsStoredOnce(t *testing.T) {
 	}
 	if want := at.Add(time.Second).Format(time.DateTime); got != want || margin != -9_000_000 || !strings.HasPrefix(text, "a \"quoted\"\nline") {
 		t.Fatalf("read back %q %q %d", got, text, margin)
+	}
+}
+
+// TestADatabaseHandedOverLaterIsDeliveredFrom: the host may take its database back
+// and hand one over again, and the delivery stops and starts with it.
+func TestADatabaseHandedOverLaterIsDeliveredFrom(t *testing.T) {
+	db, err := dbx.Open("sqlite", filepath.Join(t.TempDir(), "ai.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := adapter
+	wanted := datastoreWanted.Swap(true)
+	t.Cleanup(func() {
+		UseDB(nil)
+		adapter = before
+		datastoreWanted.Store(wanted)
+		_ = db.Close()
+	})
+	running := func() bool {
+		usageRun.Lock()
+		defer usageRun.Unlock()
+		return usageRun.stop != nil
+	}
+	for range 2 {
+		UseDB(db)
+		if !running() {
+			t.Fatal("nothing is delivered from the database handed over")
+		}
+		UseDB(nil)
+		if running() {
+			t.Fatal("the delivery goes on after the database was taken back")
+		}
 	}
 }

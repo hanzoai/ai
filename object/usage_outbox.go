@@ -197,6 +197,21 @@ func readUsage(data []string) ([]map[string]json.RawMessage, []string, error) {
 	return rows, slices.Sorted(maps.Keys(names)), nil
 }
 
+// everyCopy is where to look for the rows of table: in all its copies, because one may
+// not have yet what another has stored, or in the table itself when it has no others.
+// A copy that does not answer fails the question: it may be the one with the rows.
+func everyCopy(ctx context.Context, conn datastore.Conn, table string) (string, error) {
+	database, name, _ := strings.Cut(table, ".")
+	var engine string
+	if err := conn.QueryRow(ctx, "SELECT engine FROM system.tables WHERE database = ? AND name = ?", database, name).Scan(&engine); err != nil {
+		return "", fmt.Errorf("engine of %s: %w", table, err)
+	}
+	if !strings.HasPrefix(engine, "Replicated") {
+		return table, nil
+	}
+	return "clusterAllReplicas('{cluster}', " + table + ")", nil
+}
+
 // storedAlready reports whether the table holds every row of the batch: it was stored
 // by a try whose answer was lost, longer ago than the table remembers its blocks. A
 // block is stored whole or not at all, so one missing row means none was.
@@ -223,8 +238,13 @@ func storedAlready(ctx context.Context, conn datastore.Conn, table string, rows 
 			last = at
 		}
 	}
-	found, err := conn.Query(ctx, "SELECT DISTINCT id, toInt64(toUnixTimestamp(timestamp)) FROM "+table+
-		" WHERE timestamp >= fromUnixTimestamp(?) AND timestamp <= fromUnixTimestamp(?) AND id IN (?)",
+	copies, err := everyCopy(ctx, conn, table)
+	if err != nil {
+		return false, err
+	}
+	found, err := conn.Query(ctx, "SELECT DISTINCT id, toInt64(toUnixTimestamp(timestamp)) FROM "+copies+
+		" WHERE timestamp >= fromUnixTimestamp(?) AND timestamp <= fromUnixTimestamp(?) AND id IN (?)"+
+		" SETTINGS skip_unavailable_shards = 0",
 		first.Unix(), last.Unix(), ids)
 	if err != nil {
 		return false, err
