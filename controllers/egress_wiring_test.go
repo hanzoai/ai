@@ -16,8 +16,11 @@ package controllers
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -56,56 +59,160 @@ func TestAllUpstreamHTTPClientsWrappedInEgressTransport(t *testing.T) {
 	}
 }
 
-// TestOpenRouterCatalogRoutesViaEgressWithoutRawKey verifies that when
-// HANZO_EGRESS_ENFORCE=true and no raw OpenRouter key exists locally,
-// openrouterFam discovery routes safely through egress and readCredits degrades
-// cleanly without crashing or leaking.
-func TestOpenRouterCatalogRoutesViaEgressWithoutRawKey(t *testing.T) {
-	var gotProvider, gotPath, gotAuth string
-	egressSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		gotProvider = r.Header.Get(upstream.HeaderEgressProvider)
-		gotPath = r.Header.Get(upstream.HeaderEgressPath)
-		gotAuth = r.Header.Get("Authorization")
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"data":[{"id":"openai/gpt-4o","name":"OpenAI: GPT-4o","context_length":128000,"pricing":{"prompt":"0.0000025","completion":"0.00001"}}]}`))
-	}))
-	defer egressSrv.Close()
+// rawKey is an account key that must never leave the process under egress.
+const rawKey = "sk-or-raw-0123456789"
 
+// wiretap is a server that keeps what it was sent.
+type wiretap struct {
+	mu   sync.Mutex
+	all  []*http.Request
+	body []string
+}
+
+// serve answers every request with an empty list and keeps it.
+func (g *wiretap) serve(t *testing.T) *httptest.Server {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		g.mu.Lock()
+		g.all, g.body = append(g.all, r.Clone(context.Background())), append(g.body, string(b))
+		g.mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"data":[]}`))
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+// carries reports whether any request held secret, in its address, a header or its body.
+func (g *wiretap) carries(secret string) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for i, r := range g.all {
+		if strings.Contains(r.URL.String(), secret) || strings.Contains(g.body[i], secret) {
+			return true
+		}
+		for _, vs := range r.Header {
+			for _, v := range vs {
+				if strings.Contains(v, secret) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// underEgress enforces egress, with a key in the environment and on the
+// OpenRouter row, and answers the row, the vendor's server and egress.
+func underEgress(t *testing.T) (p *object.Provider, vendor, egress *wiretap) {
+	t.Helper()
+	vendor, egress = &wiretap{}, &wiretap{}
+	at := vendor.serve(t)
 	t.Cleanup(func() { upstream.ResetEgressFromEnv() })
-	t.Setenv("HANZO_EGRESS_URL", egressSrv.URL)
+	t.Setenv("HANZO_EGRESS_URL", egress.serve(t).URL)
 	t.Setenv("HANZO_EGRESS_ENFORCE", "true")
-	t.Setenv("EGRESS_TOKEN", "egress-jwt-catalog")
+	t.Setenv("EGRESS_TOKEN", "egress-jwt")
 	t.Setenv("EGRESS_CLIENT_ID", "")
 	t.Setenv("EGRESS_CLIENT_SECRET", "")
 	t.Setenv("IAM_CLIENT_ID", "")
 	t.Setenv("IAM_CLIENT_SECRET", "")
+	t.Setenv("OPENROUTER_API_KEY", rawKey)
 	upstream.ResetEgressFromEnv()
+	return &object.Provider{Name: "openrouter", Type: "OpenRouter", ProviderUrl: at.URL + "/api", ClientSecret: rawKey}, vendor, egress
+}
 
-	p := &object.Provider{
-		Name:        "openrouter",
-		Type:        "OpenRouter",
-		ProviderUrl: "https://openrouter.ai/api",
+// OpenRouter's model lists are public and the relay takes no GET, so they are
+// read from OpenRouter itself, with no credential even when the row holds a key.
+func TestOpenRouterPublicListsGoDirectWithoutACredential(t *testing.T) {
+	p, vendor, egress := underEgress(t)
+	if _, err := openrouterFam.list(context.Background(), p); err != nil {
+		t.Fatal(err)
 	}
+	if len(egress.all) != 0 || len(vendor.all) != len(openrouterFam.lists) {
+		t.Fatalf("egress was sent %d requests and OpenRouter %d, want 0 and %d", len(egress.all), len(vendor.all), len(openrouterFam.lists))
+	}
+	for _, r := range vendor.all {
+		if r.Method != http.MethodGet || !strings.HasSuffix(r.URL.Path, "/models") {
+			t.Errorf("%s %s is not a model list", r.Method, r.URL)
+		}
+		if r.Header.Get("Authorization") != "" || r.Header.Get("x-api-key") != "" {
+			t.Errorf("%s carries a credential", r.URL)
+		}
+	}
+	if vendor.carries(rawKey) {
+		t.Fatal("the raw key left the process")
+	}
+}
 
-	body, err := openrouterFam.listAt(context.Background(), p, "/v1/models")
-	if err != nil {
-		t.Fatalf("openrouterFam.listAt with egress enforce failed: %v", err)
+// Every request the family pipe and the relay make with a credential goes to
+// egress, and none carries the raw key.
+func TestOpenRouterCredentialedRequestsGoThroughEgress(t *testing.T) {
+	p, vendor, egress := underEgress(t)
+	post := func() *http.Request {
+		r, err := http.NewRequest(http.MethodPost, p.ProviderUrl+"/v1/chat/completions", strings.NewReader(`{"model":"openai/gpt-4o"}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
 	}
-	if gotProvider != "OpenRouter" {
-		t.Fatalf("X-Egress-Provider = %q, want OpenRouter", gotProvider)
+	sends := map[string]func() error{
+		"the family's chat": func() error {
+			resp, err := openrouterFam.send(post(), p, false, false)
+			if err == nil {
+				resp.Body.Close()
+			}
+			return err
+		},
+		"a tenant's own key": func() error {
+			resp, err := openrouterFam.sendDirect(post(), p, false)
+			if err == nil {
+				resp.Body.Close()
+			}
+			return err
+		},
+		"a credit read": func() error {
+			// The stand-in states no balance, so only what was sent is judged.
+			_, _ = openrouterFam.creditFor(p, rawKey)
+			return nil
+		},
+		"the relay's chat": func() error {
+			r, err := http.NewRequest(http.MethodPost, upstream.Endpoint(p, "chat/completions"), strings.NewReader(`{}`))
+			if err != nil {
+				return err
+			}
+			upstream.Authorize(r, p)
+			resp, err := zenPipeClient.Do(r)
+			if err == nil {
+				resp.Body.Close()
+			}
+			return err
+		},
 	}
-	if gotPath != "/api/v1/models" {
-		t.Fatalf("X-Egress-Path = %q, want /api/v1/models", gotPath)
+	for name, send := range sends {
+		before := len(egress.all)
+		if err := send(); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if len(egress.all) != before+1 {
+			t.Fatalf("%s: egress was sent %d requests, want 1", name, len(egress.all)-before)
+		}
+		got := egress.all[before]
+		if got.Header.Get(upstream.HeaderEgressProvider) != "OpenRouter" || got.Header.Get(upstream.HeaderEgressPath) == "" {
+			t.Errorf("%s: egress was not told whom to call: %v", name, got.Header)
+		}
+		if got.Header.Get("Authorization") != "Bearer egress-jwt" {
+			t.Errorf("%s: Authorization is not the egress token", name)
+		}
 	}
-	if gotAuth != "Bearer egress-jwt-catalog" {
-		t.Fatalf("Authorization = %q, want Bearer egress-jwt-catalog", gotAuth)
+	// The balances of a ring are egress's to watch.
+	before := len(egress.all)
+	openrouterFam.readCredits(p, []string{rawKey})
+	if len(egress.all) != before || len(vendor.all) != 0 {
+		t.Fatalf("reading balances sent %d requests to egress and %d to OpenRouter", len(egress.all)-before, len(vendor.all))
 	}
-	if _, err := openrouterCatalog(body); err != nil {
-		t.Fatalf("openrouterCatalog decode failed: %v", err)
+	if egress.carries(rawKey) {
+		t.Fatal("the raw key was handed to egress")
 	}
-
-	// readCredits with no local keys must be a clean no-op (no crash, no leak).
-	openrouterFam.readCredits(p, nil)
 }
 
 // TestConnectionsUsageDegradesCleanlyUnderEgressEnforce verifies that when
