@@ -378,7 +378,8 @@ models:
   # on /v1/decisions, not listed, billed at Jev's list price per input token. outputs: [decision] keeps every catalog from offering these
   # for a chat turn.
   # released: kai when api.hanzo.ai first served it (cloud f80ce7a0a, ai
-  # v1.833.242); the Jev ids when OpenRouter listed them (its `created`).
+  # v1.833.242), kai-2 likewise (cloud 7e6f7844, ai v1.833.395); the Jev ids when
+  # OpenRouter listed them (its `created`).
   # A Kai version (kai-<12 hex>, kai-<major>.<minor>[.<patch>]) needs no row: it is
   # kai, priced, gated and filed as kai. One that runs as its own deployment is named
   # in KAI_URLS (kai-1.4=http://kai-1-4.hanzo.svc:8080,...), which sends its decisions
@@ -397,7 +398,7 @@ models:
     owned_by: hanzo
     outputs: [decision]
     pricing: {input: 0.021, output: 0.00}
-    released: 2026-12-16T00:00:00Z
+    released: 2026-12-18T00:41:01Z
     description: Kai 2.0 (UltraBERT + confidence-gated Zen7 causal backbone), answering typed questions at /v1/decisions rather than a chat turn.
   typesafe/jev-1.13:
     provider: kai

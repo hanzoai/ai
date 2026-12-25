@@ -25,7 +25,7 @@ import (
 // the Jev ids from models.yaml, an OpenRouter SKU from OpenRouter's own record — and
 // the listing's time for a model nothing records, as before.
 func TestModelsCarryTheirReleaseTimes(t *testing.T) {
-	released := map[string]int64{"kai": 1790550362, "typesafe/jev-1.13": 1789689684, "~typesafe/jev-latest": 1789689685}
+	released := map[string]int64{"kai": 1790550362, "kai-2": 1797554461, "typesafe/jev-1.13": 1789689684, "~typesafe/jev-latest": 1789689685}
 	for id, at := range released {
 		if r := modelRoutes[id]; r.created != at {
 			t.Errorf("static %s released %d, want %d", id, r.created, at)
