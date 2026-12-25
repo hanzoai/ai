@@ -180,7 +180,9 @@ func connectDatastore(addr string) {
 	user := datastoreEnv("DATASTORE_USER", "default")
 	pass := os.Getenv("DATASTORE_PASSWORD")
 
-	for attempt := 1; attempt <= 30; attempt++ {
+	// There is no last attempt: a warehouse that was away when this process started
+	// is still the one its rows are kept for.
+	for attempt := 1; ; attempt++ {
 		conn, err := datastore.Open(datastoreOptions(addr, db, user, pass))
 		if err == nil {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -210,9 +212,8 @@ func connectDatastore(addr string) {
 			_ = conn.Close()
 		}
 		log.Warn("datastore: connect %s attempt %d: %v", addr, attempt, err)
-		time.Sleep(2 * time.Second)
+		time.Sleep(min(time.Duration(attempt)*2*time.Second, time.Minute))
 	}
-	log.Error("datastore: failed to connect to %s after 30 attempts", addr)
 }
 
 // DatastoreEnabled reports whether the Datastore ledger connection is live. The
