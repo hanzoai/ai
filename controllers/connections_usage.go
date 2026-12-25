@@ -710,6 +710,9 @@ type openrouterUsageImporter struct{ base string }
 
 func (openrouterUsageImporter) provider() string { return "openrouter" }
 
+// It reads the connected account's own usage with that account's own key, so it
+// goes to OpenRouter directly, egress or not: egress holds the platform's keys,
+// and would answer for the platform's account.
 func (o openrouterUsageImporter) importUsage(ctx context.Context, row *object.Provider, from, to time.Time) (ProviderUsage, error) {
 	hdr := map[string]string{}
 	if err := authorizeUsage(hdr, row); err != nil {

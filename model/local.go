@@ -103,11 +103,11 @@ func getLocalClientFromUrl(authToken string, url string) *openai.Client {
 	config := openai.DefaultConfig(authToken)
 	config.BaseURL = url
 
-	if hc := proxy.Local(url); hc != nil {
-		config.HTTPClient = hc
-	} else if proxy.ProxyHttpClient != nil {
-		config.HTTPClient = proxy.ProxyHttpClient
+	hc := proxy.Local(url)
+	if hc == nil {
+		hc = proxy.ProxyHttpClient
 	}
+	config.HTTPClient = relayed(hc, authToken)
 
 	c := openai.NewClientWithConfig(config)
 	return c

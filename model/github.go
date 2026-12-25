@@ -44,7 +44,7 @@ func NewGitHubModelProvider(typ string, subType string, secretKey string, temper
 func getGitHubClientFromToken(authToken string, providerUrl string) *openai.Client {
 	config := openai.DefaultConfig(authToken)
 	config.BaseURL = providerUrl
-	config.HTTPClient = proxy.ProxyHttpClient
+	config.HTTPClient = relayed(proxy.ProxyHttpClient, authToken)
 
 	c := openai.NewClientWithConfig(config)
 	return c

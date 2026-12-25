@@ -393,3 +393,23 @@ func TestSparkVideoRoutesViaEgressWithoutRawKey(t *testing.T) {
 		t.Fatalf("seen = %v, want 3 egress route calls", seen)
 	}
 }
+
+// The usage import is the one request that keeps its key under enforce: it reads
+// a connected account's own usage with that account's own key.
+func TestAConnectedAccountsUsageIsReadWithItsOwnKey(t *testing.T) {
+	p, _, _ := underEgress(t)
+	var keys []string
+	withFakeUsageHTTP(t, fakeUsageDoerFunc(func(r *http.Request) (*http.Response, error) {
+		keys = append(keys, r.URL.Host+" "+r.Header.Get("Authorization"))
+		return nil, context.Canceled
+	}))
+	_, _ = openrouterUsageImporter{base: "https://openrouter.ai/api/v1"}.importUsage(context.Background(), p, time.Now().AddDate(0, 0, -1), time.Now())
+	if len(keys) == 0 {
+		t.Fatal("the usage was not asked for")
+	}
+	for _, k := range keys {
+		if k != "openrouter.ai Bearer "+rawKey {
+			t.Errorf("asked as %q", k)
+		}
+	}
+}

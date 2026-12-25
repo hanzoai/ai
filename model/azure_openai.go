@@ -38,7 +38,7 @@ func NewAzureModelProvider(typ string, subType string, deploymentName string, se
 
 func getAzureClientFromToken(deploymentName string, authToken string, url string, apiVersion string) *openai.Client {
 	config := openai.DefaultAzureConfig(authToken, url)
-	config.HTTPClient = proxy.ProxyHttpClient
+	config.HTTPClient = relayed(proxy.ProxyHttpClient, authToken)
 	if apiVersion != "" {
 		config.APIVersion = apiVersion
 	}
