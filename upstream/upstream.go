@@ -25,8 +25,10 @@ package upstream
 
 import (
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
 
 	"hanzo.ai/ai/object"
 )
@@ -156,9 +158,12 @@ func Authorize(req *http.Request, provider *object.Provider) {
 			defaultEgress.rewrite(req, typ, provider.Name)
 			return
 		}
-	} else if !ours(host) && EgressEnforced() && egressProviders[strings.ToLower(strings.TrimSpace(provider.Type))] {
-		refuse(req)
-		return
+	} else if !ours(host) && EgressEnforced() {
+		if egressProviders[strings.ToLower(strings.TrimSpace(provider.Type))] {
+			refuse(req)
+			return
+		}
+		unserved(provider)
 	}
 	switch provider.Type {
 	case "Azure":
@@ -169,5 +174,19 @@ func Authorize(req *http.Request, provider *object.Provider) {
 		if provider.ClientSecret != "" {
 			req.Header.Set("Authorization", "Bearer "+provider.ClientSecret)
 		}
+	}
+}
+
+// unservedRows are the rows already named by unserved.
+var unservedRows sync.Map
+
+// unserved names, once per process, a row that sends its own key outside under
+// enforce because egress does not serve its type.
+func unserved(p *object.Provider) {
+	if p.ClientSecret == "" {
+		return
+	}
+	if _, told := unservedRows.LoadOrStore(p.Type+"/"+p.Name, true); !told {
+		slog.Warn("egress: enforced, and this row's type is not one egress serves; it is sent with its own key", "row", p.Name, "type", p.Type)
 	}
 }

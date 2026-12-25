@@ -396,6 +396,14 @@ type egressRoundTripper struct {
 }
 
 func (e *egressRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req != nil && namedBy(req) != "" && req.Header.Get(HeaderEgressLabel) != "default" {
+		return underName(req, e.hop)
+	}
+	return e.hop(req)
+}
+
+// hop sends req on the transport its address asks for.
+func (e *egressRoundTripper) hop(req *http.Request) (*http.Response, error) {
 	if req != nil && req.URL != nil && isZAPScheme(req.URL.Scheme) {
 		e.zapOnce.Do(func() {
 			e.zap = NewPurePQZAPTransport()
@@ -534,6 +542,13 @@ func (c *egressClient) active(providerType string, emptySecret bool) bool {
 	return emptySecret || enforce
 }
 
+// configured reports whether the deployment names providerType's labels itself.
+func (c *egressClient) configured(providerType string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return len(c.labels[normalizeEgressProvider(providerType)]) > 0
+}
+
 // relays reports whether u is the relay's address.
 func (c *egressClient) relays(u *url.URL) bool {
 	c.mu.Lock()
@@ -572,6 +587,13 @@ func (c *egressClient) rewrite(req *http.Request, providerType, label string) {
 	req.Header.Set(HeaderEgressProvider, strings.TrimSpace(providerType))
 	req.Header.Set(HeaderEgressPath, origPath)
 	resolved := c.resolveLabel(providerType, label)
+	if !c.configured(providerType) && resolved != "default" {
+		// The label is the row's name, which the key may not be kept under.
+		byName(req, normalizeEgressProvider(providerType)+"/"+resolved)
+		if _, fell := keptAsDefault.Load(namedBy(req)); fell {
+			resolved = "default"
+		}
+	}
 	if safeLabel(resolved) {
 		req.Header.Set(HeaderEgressLabel, resolved)
 	} else {
