@@ -62,6 +62,9 @@ const (
 	// keyRetryAfter is how many seconds a key that could not be checked asks its
 	// caller to wait.
 	keyRetryAfter = "5"
+
+	// keyUnansweredLocal holds, on a request, the lookup IAM did not answer.
+	keyUnansweredLocal = "keyUnanswered"
 )
 
 // ── Balance cache ───────────────────────────────────────────────────────────
@@ -1238,7 +1241,8 @@ func isBalanceExempt(path, method string) bool {
 // Returns ("", "", "") if the subject cannot be identified, and the filter then
 // passes the request on: the controller authenticates the credential itself and
 // holds it to the wallet, though not to the usage policy. An error is IAM not
-// answering about a key nothing is held for, which the filter refuses instead. The userKey is the exact "owner/name" identity used for per-user
+// answering about a key nothing is held for, which the filter refuses instead.
+// The userKey is the exact "owner/name" identity used for per-user
 // exemption matching (mirrors the controller backstop), independent of whether
 // the billing subject collapses to the org slug for a pooled org.
 //
@@ -1256,15 +1260,21 @@ func resolveBillingKey(c *zip.Ctx) (subject, namespace, userKey string, err erro
 	// IAM API key (sk- prefix): resolve via IAM. An API key carries no signed
 	// membership set, so it never switches — it bills the org that owns it.
 	//
-	// A lookup IAM did not answer is not cached. The MISS is, and deliberately: an upstream vendor key wears the
+	// A lookup IAM did not answer is not cached; it stays on this request, so the
+	// filters after the one that asked do not wait for IAM again. The MISS is
+	// cached, and deliberately: an upstream vendor key wears the
 	// same sk- spelling and IAM will never own it, so caching only the hit would
 	// buy a fresh IAM round-trip on every request such a caller makes. A miss
 	// resolves no subject, and the controller bills that call against its provider
 	// row.
+	if err, ok := c.Locals(keyUnansweredLocal).(error); ok {
+		return "", "", "", err
+	}
 	token := extractAPIKey(c)
 	requested := strings.TrimSpace(c.Header("X-Org-Id"))
 	subject, namespace, userKey, err = balanceGate.resolveIAMKeySubject(token)
 	if err != nil {
+		c.Locals(keyUnansweredLocal, err)
 		return "", "", "", err
 	}
 	balanceGate.setUserKeyCache(token, requested, subject, namespace, userKey)

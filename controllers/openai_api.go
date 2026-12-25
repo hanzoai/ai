@@ -612,6 +612,10 @@ func HeldLocally(key string) bool {
 	return tryCloudAgentKeyFallback(key) != nil || object.HoldsProviderKey(key)
 }
 
+// keyLookupTimeout is the longest one question about a key waits for IAM, and so
+// the longest a request is held before it is told the key could not be checked.
+const keyLookupTimeout = 4 * time.Second
+
 // askForKey asks IAM which principal a secret key speaks for: the principal's JSON,
 // or IAM's refusal. final says the answer is about the key, so it may be held; a
 // fault in reaching or reading IAM is not.
@@ -648,7 +652,7 @@ func askForKey(iamEndpoint, accessKey string) (json.RawMessage, bool, error) {
 		return nil, false, fmt.Errorf("IAM client credentials are not configured")
 	}
 
-	client := &http.Client{Timeout: 10 * time.Second}
+	client := &http.Client{Timeout: keyLookupTimeout}
 	req, err := http.NewRequest(http.MethodGet, reqURL, nil)
 	if err != nil {
 		return nil, false, fmt.Errorf("IAM request build failed: %w", err)

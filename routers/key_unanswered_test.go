@@ -5,11 +5,14 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"hanzo.ai/ai/object"
+	fiber "zap-proto.io/fiber/v3"
+	"zap-proto.io/zip"
 )
 
 // A key IAM does not answer for is not a key that is nobody's: with no earlier
@@ -101,5 +104,36 @@ func TestAKeyIAMDoesNotAnswerFor(t *testing.T) {
 	balanceGate.userKeyMu.RUnlock()
 	if entry.subject == "" || !entry.fetchedAt.Equal(stale) {
 		t.Errorf("after an unanswered re-check: %+v", entry)
+	}
+}
+
+// A request waits for IAM once, however many filters want to know who is asking,
+// and not for long.
+func TestASilentIAMIsWaitedForOnce(t *testing.T) {
+	var asked atomic.Int32
+	release := make(chan struct{})
+	iam := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		asked.Add(1)
+		<-release
+	}))
+	t.Cleanup(iam.Close)
+	t.Cleanup(func() { close(release) })
+	t.Setenv("IAM_URL", iam.URL)
+	t.Setenv("IAM_CLIENT_ID", "hanzo-ai")
+	t.Setenv("IAM_CLIENT_SECRET", "secret")
+	billing(t)
+
+	app := zip.New(zip.Config{DisableStartupMessage: true})
+	app.Use(zip.H(RateLimitFilter))
+	app.Use(zip.H(BalanceGateFilter))
+	req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"anthropic/claude-opus-5.5"}`))
+	req.Header.Set("Authorization", "Bearer sk-live-silentiam12345678")
+	start := time.Now()
+	resp, err := app.Fiber().Test(req, fiber.TestConfig{Timeout: 30 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if waited := time.Since(start); resp.StatusCode != http.StatusServiceUnavailable || asked.Load() != 1 || waited > 5*time.Second {
+		t.Errorf("answered %d after %v, having asked %d time(s)", resp.StatusCode, waited, asked.Load())
 	}
 }
