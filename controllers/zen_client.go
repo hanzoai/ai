@@ -177,9 +177,9 @@ type modelFamily struct {
 	// paid is the catalog's `paid` line: whether it opens the paid lane (open).
 	paid bool
 
-	// loading serializes the first discovery (warm), and tried is when it last ran
-	// without loading, so a family that cannot be reached is asked again after
-	// warmRetry rather than on every read.
+	// loading lets one caller at a time read the catalog, and tried is when it last
+	// failed, so a family that cannot be reached is asked again after warmRetry
+	// rather than on every request.
 	loading sync.Mutex
 	tried   time.Time
 }
@@ -1158,12 +1158,21 @@ func (f *modelFamily) warm() {
 	f.mu.RLock()
 	loaded = f.loaded
 	f.mu.RUnlock()
-	if loaded || time.Since(f.tried) < warmRetry {
+	if !loaded {
+		f.reload()
+	}
+}
+
+// reload reads the catalog, unless the last attempt failed less than warmRetry ago:
+// a vendor that is away is asked once per pause, however many requests come in. The
+// caller holds loading.
+func (f *modelFamily) reload() {
+	if time.Since(f.tried) < warmRetry {
 		return
 	}
-	f.tried = time.Now()
 	if err := f.refresh(); err != nil {
-		log.Warning("%s catalog discovery failed: %v", f.name, err)
+		f.tried = time.Now()
+		log.Warning("%s catalog refresh failed: %v", f.name, err)
 	}
 }
 
@@ -1204,12 +1213,15 @@ func (f *modelFamily) fresh() string {
 		return ""
 	}
 	f.mu.RLock()
-	stale := !f.loaded || time.Since(f.fetchedAt) > zenCatalogTTL
+	loaded, stale := f.loaded, time.Since(f.fetchedAt) > zenCatalogTTL
 	f.mu.RUnlock()
-	if stale {
-		if err := f.refresh(); err != nil {
-			log.Warning("%s catalog refresh failed: %v", f.name, err)
-		}
+	switch {
+	case !loaded:
+		f.warm()
+	case stale && f.loading.TryLock():
+		// One caller reads it again; the others go on with the snapshot there is.
+		f.reload()
+		f.loading.Unlock()
 	}
 	return url
 }

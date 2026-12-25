@@ -19,6 +19,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -158,7 +160,6 @@ func TestAFamilySKUIsPricedFromDiscoveryOnAColdPod(t *testing.T) {
 	defer srv.Close()
 
 	restore(t, ensoFam)
-	t.Cleanup(func() { ensoFam.mu.Lock(); ensoFam.tried = time.Time{}; ensoFam.mu.Unlock() })
 	ensoFam.providerFn = func() *object.Provider {
 		return &object.Provider{Owner: "admin", Name: "enso", Category: "Model", Type: "Enso", State: "Active", ProviderUrl: srv.URL}
 	}
@@ -191,5 +192,47 @@ func TestAFamilySKUIsPricedFromDiscoveryOnAColdPod(t *testing.T) {
 	_ = ModelCostsNothing("enso-auto", "acme")
 	if time.Since(start) > 5*time.Second {
 		t.Error("an unreachable family was asked on every read")
+	}
+}
+
+// A catalog that was read and has grown old is asked for once per pause while its
+// vendor is away, and the models in it stay served.
+func TestAnOldCatalogOfAnAbsentVendorIsAskedOncePerPause(t *testing.T) {
+	var asked atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		asked.Add(1)
+		http.Error(w, "away", http.StatusBadGateway)
+	}))
+	defer srv.Close()
+
+	restore(t, ensoFam)
+	ensoFam.providerFn = func() *object.Provider {
+		return &object.Provider{Owner: "admin", Name: "enso", Category: "Model", Type: "Enso", State: "Active", ProviderUrl: srv.URL}
+	}
+	ensoFam.mu.Lock()
+	ensoFam.byID, ensoFam.ids = map[string]zenModel{"enso-flash": {ID: "enso-flash"}}, []string{"enso-flash"}
+	ensoFam.loaded, ensoFam.fetchedAt = true, time.Now().Add(-2*zenCatalogTTL)
+	ensoFam.mu.Unlock()
+
+	var wg sync.WaitGroup
+	for range 50 {
+		wg.Go(func() {
+			if !ensoFam.serves("enso-flash") {
+				t.Error("a model of the last catalog is not served")
+			}
+		})
+	}
+	wg.Wait()
+	first := asked.Load()
+	for range 50 {
+		ensoFam.fresh()
+	}
+	if n := asked.Load(); n != first {
+		t.Errorf("asked %d more times within the pause", n-first)
+	}
+	ensoFam.tried = time.Now().Add(-2 * warmRetry)
+	ensoFam.fresh()
+	if n := asked.Load(); n <= first {
+		t.Error("not asked again after the pause")
 	}
 }

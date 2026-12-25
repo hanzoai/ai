@@ -247,8 +247,10 @@ func restore(t *testing.T, fam *modelFamily) {
 	fetchedAt, loaded, named, paid := fam.fetchedAt, fam.loaded, fam.named, fam.paid
 	makers := fam.makers
 	fam.mu.RUnlock()
+	fam.tried = time.Time{} // no failure of an earlier test holds this one back
 
 	t.Cleanup(func() {
+		fam.tried = time.Time{}
 		fam.mu.Lock()
 		defer fam.mu.Unlock()
 		fam.name, fam.typ, fam.prefix, fam.owner = name, provider, prefix, owner
