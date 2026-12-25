@@ -139,7 +139,10 @@ func TestEveryHttpWriteSaysWhoseRowItIs(t *testing.T) {
 		"account.go:addInitialChat":           "helper; the caller passes the authenticated identity in",
 		"account.go:addInitialChatAndMessage": "helper; the caller passes the authenticated identity in",
 		// Internal helpers, reached only from a handler that has already decided.
-		"finetune.go:refreshFinetuneJob":      "helper; its caller resolved the job",
+		"finetune.go:refreshFinetuneJob": "helper; its caller resolved the job",
+		// Both callers (cancel, refresh) read the job by the caller's org, and the
+		// row is written back under the job's own owner, who is billed for it.
+		"finetune.go:meterFinetuneTerminal":   "helper; writes the job's own row, under the org that ordered it",
 		"graph_chat.go:generateChatGraphData": "helper; its caller resolved the graph",
 		// The vendor's model list is the platform's; no caller asks for a sync.
 		"listing.go:sync": "writes the platform's copy of a vendor's public list",
