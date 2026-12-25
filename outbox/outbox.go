@@ -48,6 +48,7 @@ const (
 	sendLimit = 5 * time.Minute  // one delivery; an insert on a busy warehouse takes minutes
 	lease     = 2 * sendLimit    // how long a batch belongs to the process that claimed it
 	putLimit  = 2 * time.Second  // what a request waits for its row to be kept
+	again     = 3 * time.Second  // the beat at which rows not yet kept are tried
 	aside     = time.Hour        // the pause of a row the warehouse cannot take
 	late      = 15 * time.Minute // a row older than this is reported
 	lastPut   = 5 * time.Second  // what a stopping process spends on rows not yet kept
@@ -93,7 +94,7 @@ type Box struct {
 	kick chan struct{}
 
 	mu      sync.Mutex
-	made    bool          // the table is there
+	made    *dbx.DB       // the database the table is known to be in
 	waiting []UsageOutbox // rows the database did not take yet
 }
 
@@ -126,9 +127,10 @@ func (b *Box) Put(ctx context.Context, data string) error {
 // Run delivers until ctx ends. Then it makes a last attempt to keep the rows the
 // database had not taken; what is in the database another process delivers.
 func (b *Box) Run(ctx context.Context) {
+	held := make(chan struct{})
+	go func() { defer close(held); b.hold(ctx) }()
 	failed := 0
 	for ctx.Err() == nil {
-		b.retake(ctx)
 		n, err := b.deliver(ctx)
 		b.report(ctx)
 		wait := idle
@@ -149,10 +151,28 @@ func (b *Box) Run(ctx context.Context) {
 			sleep(ctx, max(gather, wait*time.Duration(min(failed, 1))))
 		}
 	}
+	<-held
 	last, cancel := context.WithTimeout(context.WithoutCancel(ctx), lastPut)
 	defer cancel()
-	if n := b.retake(last); n > 0 {
-		log.Error("usage outbox: %d rows were kept nowhere when the process ended", n)
+	if n, err := b.retake(last); n > 0 {
+		log.Error("usage outbox: %d rows were kept nowhere when the process ended: %v", n, err)
+	}
+}
+
+// hold brings the rows the database did not take there as soon as it takes them, on a
+// beat of its own: until then this process alone has them, and what the warehouse does
+// must not make that last longer.
+func (b *Box) hold(ctx context.Context) {
+	var said time.Time
+	for ctx.Err() == nil {
+		sleep(ctx, again)
+		round, cancel := context.WithTimeout(ctx, lastPut)
+		n, err := b.retake(round)
+		cancel()
+		if n > 0 && time.Since(said) > time.Minute {
+			log.Error("usage outbox: %d rows are held in memory only: %v", n, err)
+			said = time.Now()
+		}
 	}
 }
 
@@ -183,7 +203,7 @@ func (b *Box) ready(ctx context.Context) (*dbx.DB, error) {
 		return nil, errors.New("usage outbox: no database")
 	}
 	b.mu.Lock()
-	made := b.made
+	made := b.made == db
 	b.mu.Unlock()
 	if made {
 		return db, nil
@@ -192,21 +212,24 @@ func (b *Box) ready(ctx context.Context) (*dbx.DB, error) {
 		return nil, fmt.Errorf("usage outbox: table: %w", err)
 	}
 	b.mu.Lock()
-	b.made = true
+	b.made = db
 	b.mu.Unlock()
 	return db, nil
 }
 
-// retake tries the rows the database did not take, and answers how many are left.
-func (b *Box) retake(ctx context.Context) int {
+// retake tries the rows the database did not take, and answers how many are left and
+// what stopped it.
+func (b *Box) retake(ctx context.Context) (int, error) {
 	b.mu.Lock()
 	rows := b.waiting
 	b.waiting = nil
 	b.mu.Unlock()
-	var left []UsageOutbox
+	var (
+		left []UsageOutbox
+		err  error
+	)
 	for i, row := range rows {
-		if err := b.keep(ctx, row); err != nil {
-			log.Error("usage outbox: %d rows are held in memory only: %v", len(rows)-i, err)
+		if err = b.keep(ctx, row); err != nil {
 			left = rows[i:]
 			break
 		}
@@ -215,7 +238,7 @@ func (b *Box) retake(ctx context.Context) int {
 	b.waiting = append(left, b.waiting...)
 	n := len(b.waiting)
 	b.mu.Unlock()
-	return n
+	return n, err
 }
 
 // deliver claims one batch, sends it and, once the warehouse confirmed it, removes

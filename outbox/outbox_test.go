@@ -319,14 +319,14 @@ func TestADatabaseThatIsAwayIsWaitedFor(t *testing.T) {
 				t.Fatal("a row held in memory only was reported as kept")
 			}
 		}
-		if left := b.retake(context.Background()); left != 3 {
-			t.Fatalf("%d rows held, want 3", left)
+		if left, err := b.retake(context.Background()); left != 3 || err == nil {
+			t.Fatalf("%d rows held, %v; want 3", left, err)
 		}
 		mu.Lock()
 		away = false
 		mu.Unlock()
-		if left := b.retake(context.Background()); left != 0 {
-			t.Fatalf("%d rows still held", left)
+		if left, err := b.retake(context.Background()); left != 0 || err != nil {
+			t.Fatalf("%d rows still held, %v", left, err)
 		}
 		drain(t, b, c, time.Minute)
 		exactly(t, b, w, 3)
@@ -358,4 +358,76 @@ func TestRunDeliversAndStops(t *testing.T) {
 		}
 		exactly(t, b, w, 20)
 	})
+}
+
+// TestAHeldRowDoesNotWaitForTheWarehouse: warehouse and database are away, the
+// database comes back. The row is in it within seconds, although the delivery has
+// failed so often by then that it pauses for minutes.
+func TestAHeldRowDoesNotWaitForTheWarehouse(t *testing.T) {
+	each(t, func(t *testing.T, db *dbx.DB) {
+		_, _, open := setup(t, db)
+		b := open()
+		b.now = time.Now
+		put(t, b, 0, 3)
+		var mu sync.Mutex
+		var away bool
+		b.db = func() *dbx.DB {
+			mu.Lock()
+			defer mu.Unlock()
+			if away {
+				return nil
+			}
+			return db
+		}
+		failed := make(chan struct{}, 100)
+		b.send = func(context.Context, Batch) error {
+			failed <- struct{}{}
+			return errors.New("the warehouse is away")
+		}
+		ctx, stop := context.WithCancel(context.Background())
+		over := make(chan struct{})
+		go func() { b.Run(ctx); close(over) }()
+		defer func() { stop(); <-over }()
+		<-failed // from here on the delivery pauses
+
+		mu.Lock()
+		away = true
+		mu.Unlock()
+		if err := b.Put(context.Background(), "held"); err == nil {
+			t.Fatal("a row held in memory only was reported as kept")
+		}
+		mu.Lock()
+		away = false
+		mu.Unlock()
+		for back := time.Now(); ; time.Sleep(50 * time.Millisecond) {
+			var n int
+			if err := db.NewQuery("SELECT COUNT(*) FROM {{usage_outbox}} WHERE [[data]] = 'held'").Row(&n); err != nil {
+				t.Fatal(err)
+			}
+			if n == 1 {
+				break
+			}
+			if time.Since(back) > 10*time.Second {
+				t.Fatal("the row is still in memory only")
+			}
+		}
+	})
+}
+
+// TestAnotherDatabaseGetsTheTable: a host may take its database back and hand over
+// another one later.
+func TestAnotherDatabaseGetsTheTable(t *testing.T) {
+	open := func() *dbx.DB {
+		db, err := dbx.Open("sqlite", filepath.Join(t.TempDir(), "box.db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = db.Close() })
+		return db
+	}
+	db := open()
+	b := New(func() *dbx.DB { return db }, nil, nil)
+	put(t, b, 0, 1)
+	db = open()
+	put(t, b, 1, 2)
 }
