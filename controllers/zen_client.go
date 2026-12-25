@@ -979,17 +979,25 @@ func reaching(t *http.Transport) *http.Transport {
 // refresh fetches GET <family>/v1/models and swaps in a fresh snapshot. Best-effort:
 // on any error the previous snapshot stands.
 func (f *modelFamily) refresh() error {
-	p := f.provider()
-	if p == nil {
-		return nil
-	}
-	read := f.list
-	if f.load != nil {
-		read = f.load
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), listWait)
 	defer cancel()
-	body, err := read(ctx, p)
+	var (
+		body []byte
+		err  error
+	)
+	if f == zenFam && Zen != nil && Zen.Models != nil {
+		body, err = Zen.Models(ctx)
+	} else {
+		p := f.provider()
+		if p == nil {
+			return nil
+		}
+		read := f.list
+		if f.load != nil {
+			read = f.load
+		}
+		body, err = read(ctx, p)
+	}
 	if err != nil {
 		return err
 	}
@@ -1066,7 +1074,12 @@ func (f *modelFamily) listAt(ctx context.Context, p *object.Provider, path strin
 	if err != nil {
 		return nil, err
 	}
-	upstream.Authorize(req, p)
+	// OpenRouter's model listing endpoints (/models, /v1/models) are public and
+	// unauthenticated; routing GET through hanzo-egress /v1/relay (POST-only)
+	// fails with HTTP 405.
+	if !strings.EqualFold(strings.TrimSpace(f.name), "openrouter") {
+		upstream.Authorize(req, p)
+	}
 	resp, err := zenDiscoveryClient.Do(req)
 	if err != nil {
 		return nil, err

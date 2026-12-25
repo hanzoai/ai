@@ -73,6 +73,10 @@ type RoutingHost struct {
 	// Stats is the family's live standing (key balances, the free lane's model
 	// health), JSON; nil when the host has none.
 	Stats func(ctx context.Context) ([]byte, error)
+	// Models returns the family's GET /v1/models JSON payload in-process when
+	// linked directly into the host binary (used for authoritative zen catalog
+	// discovery without depending on an external ZEN_URL hop).
+	Models func(ctx context.Context) ([]byte, error)
 }
 
 // Zen is the zen catalog served in this process, nil where no host links zen in:
