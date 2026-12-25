@@ -113,14 +113,7 @@ func getCompatibleModel(model string) string {
 
 func GetTokenSize(model string, prompt string) (int, error) {
 	modelToUse := getCompatibleModel(model)
-	tkm, err := getCachedEncodingForModel(modelToUse)
-	if err != nil {
-		return 0, err
-	}
-
-	token := tkm.Encode(prompt, nil, nil)
-	res := len(token)
-	return res, nil
+	return counter(modelToUse)(prompt), nil
 }
 
 func getDefaultModelResult(modelSubType string, prompt string, response string) (*ModelResult, error) {

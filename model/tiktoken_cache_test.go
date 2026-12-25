@@ -148,10 +148,6 @@ func TestTiktokenCacheSingleflightConstructsExactlyOnce(t *testing.T) {
 				time.Sleep(15 * time.Millisecond)
 				return realEnc, nil
 			},
-			loadForModel: func(model string) (*tiktoken.Tiktoken, error) {
-				t.Errorf("unexpected loadForModel call for %q", model)
-				return nil, errors.New("unexpected")
-			},
 		}
 
 		results := make([]*tiktoken.Tiktoken, workers)
@@ -186,14 +182,13 @@ func TestTiktokenCacheSingleflightConstructsExactlyOnce(t *testing.T) {
 		}
 	})
 
-	t.Run("model_fallback_path_cold_thundering_herd", func(t *testing.T) {
+	t.Run("unlisted_model_path_cold_thundering_herd", func(t *testing.T) {
 		var loadCalls atomic.Int32
 		cache := &tiktokenCache{
 			loadEncoding: func(encoding string) (*tiktoken.Tiktoken, error) {
-				t.Errorf("unexpected loadEncoding call for %q", encoding)
-				return nil, errors.New("unexpected")
-			},
-			loadForModel: func(model string) (*tiktoken.Tiktoken, error) {
+				if encoding != tiktoken.MODEL_CL100K_BASE {
+					t.Errorf("an unlisted model loaded %q", encoding)
+				}
 				loadCalls.Add(1)
 				time.Sleep(15 * time.Millisecond)
 				return realEnc, nil
@@ -216,7 +211,7 @@ func TestTiktokenCacheSingleflightConstructsExactlyOnce(t *testing.T) {
 		wg.Wait()
 
 		if got := loadCalls.Load(); got != 1 {
-			t.Fatalf("expected fallback model loader to run exactly once, got %d calls", got)
+			t.Fatalf("expected the loader to run exactly once, got %d calls", got)
 		}
 		for i := range workers {
 			if errs[i] != nil {
@@ -245,7 +240,6 @@ func TestTiktokenCacheDoesNotCacheErrors(t *testing.T) {
 				}
 				return realEnc, nil
 			},
-			loadForModel: tiktoken.EncodingForModel,
 		}
 
 		if got, err := cache.getEncoding("cl100k_base"); !errors.Is(err, sentinelErr) || got != nil {
@@ -267,44 +261,16 @@ func TestTiktokenCacheDoesNotCacheErrors(t *testing.T) {
 		}
 	})
 
-	t.Run("transient_model_error_recovers", func(t *testing.T) {
-		var attempts atomic.Int32
-		sentinelErr := errors.New("transient model error")
-		cache := &tiktokenCache{
-			loadEncoding: tiktoken.GetEncoding,
-			loadForModel: func(model string) (*tiktoken.Tiktoken, error) {
-				if attempts.Add(1) == 1 {
-					return nil, sentinelErr
-				}
-				return realEnc, nil
-			},
+	t.Run("an_encoding_not_held_is_counted_with_one_that_is", func(t *testing.T) {
+		for _, name := range []string{"definitely_invalid_encoding", tiktoken.MODEL_P50K_BASE, tiktoken.MODEL_R50K_BASE} {
+			if got, err := getCachedEncoding(name); err != nil || got != realEnc {
+				t.Fatalf("getCachedEncoding(%q) = (%p, %v), want cl100k_base", name, got, err)
+			}
 		}
-
-		if got, err := cache.getForModel("transient-custom-model"); !errors.Is(err, sentinelErr) || got != nil {
-			t.Fatalf("attempt 1: got (%p, %v), want (nil, %v)", got, err, sentinelErr)
-		}
-
-		got2, err := cache.getForModel("transient-custom-model")
-		if err != nil || got2 != realEnc {
-			t.Fatalf("attempt 2: got (%p, %v), want (%p, nil)", got2, err, realEnc)
-		}
-
-		got3, err := cache.getForModel("transient-custom-model")
-		if err != nil || got3 != realEnc {
-			t.Fatalf("attempt 3: got (%p, %v), want (%p, nil)", got3, err, realEnc)
-		}
-
-		if got := attempts.Load(); got != 2 {
-			t.Fatalf("expected 2 total loader calls, got %d", got)
-		}
-	})
-
-	t.Run("invalid_encoding_and_model_return_errors", func(t *testing.T) {
-		if _, err := getCachedEncoding("definitely_invalid_encoding"); err == nil {
-			t.Fatal("expected error for invalid encoding")
-		}
-		if _, err := getCachedEncodingForModel("definitely-invalid-model"); err == nil {
-			t.Fatal("expected error for invalid model")
+		for _, model := range []string{"definitely-invalid-model", "text-davinci-003", "ada"} {
+			if got, err := getCachedEncodingForModel(model); err != nil || got != realEnc {
+				t.Fatalf("getCachedEncodingForModel(%q) = (%p, %v), want cl100k_base", model, got, err)
+			}
 		}
 	})
 }

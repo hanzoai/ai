@@ -873,11 +873,7 @@ func openaiNumTokensFromMessages(messages responses.ResponseInputParam, model st
 	// Get model-specific token counts
 	tokensPerMessage, _ := getModelTokenCounts(modelToUse)
 
-	// Get tiktoken encoding using the compatibility layer
-	tkm, err := getCachedEncodingForModel(modelToUse)
-	if err != nil {
-		return 0, err
-	}
+	count := counter(modelToUse)
 
 	numTokens := 0
 	for _, message := range messages {
@@ -902,8 +898,8 @@ func openaiNumTokensFromMessages(messages responses.ResponseInputParam, model st
 		}
 
 		numTokens += tokensPerMessage
-		numTokens += len(tkm.Encode(content, nil, nil))
-		numTokens += len(tkm.Encode(role, nil, nil))
+		numTokens += count(content)
+		numTokens += count(role)
 	}
 
 	numTokens += 3 // every reply is primed with <|start|>assistant<|message|>

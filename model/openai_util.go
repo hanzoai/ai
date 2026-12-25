@@ -213,11 +213,7 @@ func OpenaiNumTokensFromMessages(messages []openai.ChatCompletionMessage, model 
 	// Get model-specific token counts
 	tokensPerMessage, tokensPerName := getModelTokenCounts(modelToUse)
 
-	// Get tiktoken encoding using the compatibility layer
-	tkm, err := getCachedEncodingForModel(modelToUse)
-	if err != nil {
-		return 0, err
-	}
+	count := counter(modelToUse)
 
 	numTokens := 0
 	for _, message := range messages {
@@ -237,13 +233,13 @@ func OpenaiNumTokensFromMessages(messages []openai.ChatCompletionMessage, model 
 
 		numTokens += tokensPerMessage
 		if text != "" {
-			numTokens += len(tkm.Encode(text, nil, nil))
+			numTokens += count(text)
 		}
 		if message.Role != "" {
-			numTokens += len(tkm.Encode(message.Role, nil, nil))
+			numTokens += count(message.Role)
 		}
 		if message.Name != "" {
-			numTokens += len(tkm.Encode(message.Name, nil, nil))
+			numTokens += count(message.Name)
 			numTokens += tokensPerName
 		}
 	}

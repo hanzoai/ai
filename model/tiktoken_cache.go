@@ -28,42 +28,48 @@ import (
 // tables, and regexes on every request.
 //
 // Steady-state lookups hit sync.Map lock-free. Cold misses coalesce through
-// singleflight.Group so concurrent callers for the same encoding or model
-// construct CoreBPE exactly once. Failed loads are never cached.
+// singleflight.Group so concurrent callers for the same encoding construct
+// CoreBPE exactly once. Failed loads are never cached.
 type tiktokenCache struct {
 	encodings sync.Map // encodingName -> *tiktoken.Tiktoken
-	models    sync.Map // modelName -> *tiktoken.Tiktoken (fallback when not in static tables)
 	group     singleflight.Group
 
 	loadEncoding func(encoding string) (*tiktoken.Tiktoken, error)
-	loadForModel func(model string) (*tiktoken.Tiktoken, error)
 }
 
-var defaultTiktokenCache = &tiktokenCache{
-	loadEncoding: tiktoken.GetEncoding,
-	loadForModel: tiktoken.EncodingForModel,
+var defaultTiktokenCache = &tiktokenCache{loadEncoding: tiktoken.GetEncoding}
+
+// held is the encoding that stands for one asked for: itself where its
+// dictionary is embedded, otherwise cl100k_base.
+func held(encoding string) string {
+	if encoding == tiktoken.MODEL_O200K_BASE {
+		return encoding
+	}
+	return tiktoken.MODEL_CL100K_BASE
 }
 
 // resolveEncodingName mirrors tiktoken.EncodingForModel's lookup tables so
 // distinct model names that map to the same BPE vocabulary (e.g. "gpt-4" and
-// "gpt-3.5-turbo" -> "cl100k_base") share a single CoreBPE instance.
-func resolveEncodingName(model string) (string, bool) {
+// "gpt-3.5-turbo" -> "cl100k_base") share a single CoreBPE instance. A model
+// the tables do not name is counted with cl100k_base.
+func resolveEncodingName(model string) string {
 	if encodingName, ok := tiktoken.MODEL_TO_ENCODING[model]; ok {
-		return encodingName, true
+		return held(encodingName)
 	}
 	for prefix, encodingName := range tiktoken.MODEL_PREFIX_TO_ENCODING {
 		if strings.HasPrefix(model, prefix) {
-			return encodingName, true
+			return held(encodingName)
 		}
 	}
-	return "", false
+	return tiktoken.MODEL_CL100K_BASE
 }
 
 func (c *tiktokenCache) getEncoding(encoding string) (*tiktoken.Tiktoken, error) {
+	encoding = held(encoding)
 	if v, ok := c.encodings.Load(encoding); ok {
 		return v.(*tiktoken.Tiktoken), nil
 	}
-	v, err, _ := c.group.Do("enc:"+encoding, func() (any, error) {
+	v, err, _ := c.group.Do(encoding, func() (any, error) {
 		if v, ok := c.encodings.Load(encoding); ok {
 			return v.(*tiktoken.Tiktoken), nil
 		}
@@ -84,30 +90,7 @@ func (c *tiktokenCache) getEncoding(encoding string) (*tiktoken.Tiktoken, error)
 }
 
 func (c *tiktokenCache) getForModel(model string) (*tiktoken.Tiktoken, error) {
-	if encodingName, ok := resolveEncodingName(model); ok {
-		return c.getEncoding(encodingName)
-	}
-	if v, ok := c.models.Load(model); ok {
-		return v.(*tiktoken.Tiktoken), nil
-	}
-	v, err, _ := c.group.Do("model:"+model, func() (any, error) {
-		if v, ok := c.models.Load(model); ok {
-			return v.(*tiktoken.Tiktoken), nil
-		}
-		tkm, err := c.loadForModel(model)
-		if err != nil {
-			return nil, err
-		}
-		if tkm == nil {
-			return nil, fmt.Errorf("tiktoken returned nil encoder for model %q", model)
-		}
-		c.models.Store(model, tkm)
-		return tkm, nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	return v.(*tiktoken.Tiktoken), nil
+	return c.getEncoding(resolveEncodingName(model))
 }
 
 // getCachedEncoding returns the process-wide cached *tiktoken.Tiktoken for the
