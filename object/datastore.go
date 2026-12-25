@@ -63,6 +63,7 @@ var (
 	datastoreConn   driver.Conn
 	datastoreMu     sync.RWMutex
 	datastoreReady  atomic.Bool
+	datastoreWanted atomic.Bool
 	datastoreZTMu   sync.RWMutex
 	datastoreZTDial DatastoreZTDialFunc
 )
@@ -169,7 +170,9 @@ func InitDatastore() {
 		log.Info("datastore: disabled (set DATASTORE_ADDR to enable the Datastore usage/observability ledger)")
 		return
 	}
+	datastoreWanted.Store(true)
 	go connectDatastore(addr)
+	startUsageOutbox()
 }
 
 // connectDatastore dials Datastore with bounded retry/backoff and latches the
@@ -216,9 +219,12 @@ func connectDatastore(addr string) {
 	}
 }
 
+// DatastoreConfigured reports whether this service has a warehouse, connected or
+// not: the write path keeps rows for one that is away.
+func DatastoreConfigured() bool { return datastoreWanted.Load() }
+
 // DatastoreEnabled reports whether the Datastore ledger connection is live. The
-// read path gates on it to return an honest "unavailable" (not fake zeros) and
-// the write path gates on it to skip the insert when the warehouse is absent.
+// read path gates on it to return an honest "unavailable" (not fake zeros).
 func DatastoreEnabled() bool { return datastoreReady.Load() }
 
 // ── Exec / Query ────────────────────────────────────────────────────────

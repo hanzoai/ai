@@ -97,6 +97,7 @@ func main() {
 
 		controllers.StopInterserviceZap()
 		object.StopZap()
+		object.StopUsageOutbox()
 
 		// Flush any buffered OTel GenAI spans before exit (no-op when telemetry
 		// is disabled). Bounded so shutdown never hangs on a slow collector.

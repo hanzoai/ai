@@ -27,6 +27,7 @@ import (
 	_ "github.com/lib/pq"               // postgres
 	_ "github.com/microsoft/go-mssqldb" // mssql (maintained successor to denisenkom; one mssql driver registration across the stack)
 	"hanzo.ai/ai/conf"
+	"hanzo.ai/ai/outbox"
 	"hanzo.ai/dbx"
 	_ "hanzo.ai/sqlite" // sqlite: the ONE Hanzo driver — registers "sqlite" exactly once (cgo→mattn/SQLCipher, !cgo→modernc). Never import modernc directly, or a cgo build double-registers "sqlite" and panics at init.
 )
@@ -197,6 +198,7 @@ func (a *Adapter) createTable() {
 // the host runs (sqlite, postgres or pgx). Pass nil to take it back.
 func UseDB(db *dbx.DB) {
 	if db == nil {
+		StopUsageOutbox()
 		if adapter != nil && adapter.db == hosted {
 			adapter = nil
 		}
@@ -240,6 +242,7 @@ func SyncSchema(db *dbx.DB) error {
 		&MediaJob{},           // generations a vendor runs for a caller, until billed (media_job.go)
 		&IdempotencyRecord{},    // durable idempotency & execution ledger (idempotency.go)
 		&BalanceLedgerRow{},     // distributed atomic balance reservation ledger (balance_ledger_distributed.go)
+		&outbox.UsageOutbox{},   // usage rows the warehouse has not confirmed yet (usage_outbox.go)
 		&BalanceLedgerHoldRow{}, // idempotent hold keys for distributed balance reservations
 		&PlacementPolicy{},      // per-org placement: cloud, hybrid, private, sovereign (placement.go)
 		&PlacementReceipt{},   // each placement decision outside cloud, content-free (placement.go)

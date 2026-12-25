@@ -320,63 +320,18 @@ func extractAuthFromHeaders(headersJSON []byte) string {
 
 // ── Datastore billing record writer (direct datastore client) ──────────
 //
-// Writes billing/usage records to hanzo.cloud_usage for invoice reconciliation
-// via the direct datastore client (object/datastore.go) — NOT a ZAP peer (see the
-// "WHY NOT ZAP" note atop object/datastore.go). Both Commerce and Console query
-// this table for unified billing views.
+// Writes billing/usage records to hanzo.cloud_usage for invoice reconciliation, read
+// by both Commerce and Console for unified billing views. The row is in ai's own
+// database when this returns (object.KeepUsage) and goes to the warehouse from there,
+// so the request is not over before its row is safe and never waits for the warehouse.
 
-func zapWriteUsage(record *usageRecord, startTime time.Time) {
-	if !object.DatastoreEnabled() {
+func zapWriteUsage(ctx context.Context, record *usageRecord, startTime time.Time) {
+	if !object.DatastoreConfigured() {
 		return
 	}
-
-	// Schema lives once in object.cloudUsageTableDDL; the read side ensures it too.
-	{
-		ensureCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		if err := object.EnsureCloudUsageTable(ensureCtx); err != nil {
-			log.Warn("ZAP: ensure cloud_usage table: %v", err)
-		}
-		cancel()
+	if err := object.KeepUsage(ctx, cloudUsageValues(record, startTime)); err != nil {
+		log.Error("usage row not in the database yet request_id=%s: %v", record.RequestID, err)
 	}
-
-	values := cloudUsageValues(record, startTime)
-	err := writeUsage(usageWrite, usageWriteTimeout, func(ctx context.Context) error {
-		return object.DatastoreExec(ctx, object.CloudUsageInsert, values...)
-	})
-	if err != nil {
-		log.Warn("ZAP: usage write failed after %d attempts: %v", usageWrite.attempts, err)
-	}
-}
-
-// usageWrite is how often a usage row is tried, and usageWriteTimeout how long
-// one try may take. The write runs off the request path, so its budget is not a
-// caller's latency: a store that is slow, or away for a moment, gets the time
-// and the second try a request could not afford.
-//
-// Trying again is safe because the row is the same row: its sorting key ends in
-// its id, the table replaces on that key, and every read goes through
-// object.cloudUsageDedupedSource. A write that landed after its deadline and
-// was then repeated is counted once.
-var usageWrite = retryPolicy{attempts: 3, base: 2 * time.Second, max: 8 * time.Second}
-
-const usageWriteTimeout = 30 * time.Second
-
-// writeUsage runs write, each time under its own deadline, until it succeeds or
-// p is out of tries. It returns the last error.
-func writeUsage(p retryPolicy, each time.Duration, write func(context.Context) error) error {
-	var err error
-	for n := 0; n < p.attempts; n++ {
-		ctx, cancel := context.WithTimeout(context.Background(), each)
-		err = write(ctx)
-		cancel()
-		if err == nil {
-			return nil
-		}
-		if n < p.attempts-1 {
-			p.waitBeforeRetry(context.Background(), n)
-		}
-	}
-	return err
 }
 
 // cloudUsageValues renders a record as one warehouse row, in

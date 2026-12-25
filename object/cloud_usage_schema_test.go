@@ -106,17 +106,3 @@ func TestWriterFillsEveryColumn(t *testing.T) {
 		}
 	}
 }
-
-// TestInsertMatchesColumns pins the derivation itself: one placeholder per column,
-// so a value can never land in its neighbour's field.
-func TestInsertMatchesColumns(t *testing.T) {
-	got := 0
-	for _, r := range CloudUsageInsert {
-		if r == '?' {
-			got++
-		}
-	}
-	if got != len(CloudUsageColumns) {
-		t.Fatalf("%d placeholders for %d columns", got, len(CloudUsageColumns))
-	}
-}

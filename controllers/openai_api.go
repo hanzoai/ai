@@ -1579,8 +1579,7 @@ func recordUsage(record *usageRecord) error {
 //
 // The datastore (datastore) is reached directly via object.DatastoreExec
 // (object/datastore.go) — the datastore image serves datastore on :8123/:9000,
-// not a ZAP bridge. Fire-and-forget — failures are logged inside the writer,
-// never block the request.
+// not a ZAP bridge. The row is kept in ai's own database first (object.KeepUsage).
 //
 // Only the spend ledger (hanzo.cloud_usage) is written here — that is the ai
 // module's table, read by GetCloudUsageOverview for the console Overview. The
@@ -1623,12 +1622,11 @@ func recordTrace(ctx context.Context, record *usageRecord, startTime time.Time) 
 		}
 	}
 	// The span is emitted BEFORE the ledger write, because emitting it is what
-	// decides the trace id and the row has to carry it. The write is the async half
-	// (a goroutine, off the request path); the span emit is already batched and
-	// non-blocking, so leading with it costs the caller nothing and is the only
-	// order in which the two planes can share an id.
+	// decides the trace id and the row has to carry it: this is the only order in
+	// which the two planes can share an id. The span emit is batched and never blocks;
+	// the write waits for ai's own database (object.KeepUsage), never for the warehouse.
 	emitGenAISpan(ctx, record, startTime)
-	go zapWriteUsage(record, startTime)
+	zapWriteUsage(ctx, record, startTime)
 	emitGenAIEvent(ctx, record, startTime)
 }
 

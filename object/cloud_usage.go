@@ -14,9 +14,9 @@
 
 // Read side of the hanzo.cloud_usage ledger.
 //
-// The write side (controllers/zap_native.go zapWriteUsage) appends one row per
-// inference call to the datastore table hanzo.cloud_usage via the direct datastore
-// client (object/datastore.go). This file is the symmetric READ side: it aggregates that
+// The write side (controllers/zap_native.go zapWriteUsage) keeps one row per
+// inference call in the outbox, which stores it in the datastore table
+// hanzo.cloud_usage (usage_outbox.go). This file is the symmetric READ side: it aggregates that
 // ledger into the console2 "Overview" dashboard payload — totals + period
 // deltas, an evenly-spaced time series, spend-by-model (top-N + "other"), and
 // the recent-activity feed — for BOTH the tenant-scoped console surface and the
@@ -214,9 +214,8 @@ var cloudUsageColumnMigrations = []string{
 }
 
 // CloudUsageColumns is the write order for a usage row, and the ONLY place it is
-// written down. CloudUsageInsert is derived from it, so the column list and the
-// placeholder count cannot disagree — the shift-by-one that silently lands every
-// value after a newly inserted column in its neighbour's field is not expressible.
+// written down. A row on its way is keyed by these names (usageRow), so a value
+// cannot land in its neighbour's field once it is kept.
 //
 // It lives beside the DDL because a schema and the statement that fills it are one
 // fact. Split across two packages, they drifted: four columns were declared here,
@@ -235,11 +234,6 @@ var CloudUsageColumns = []string{
 	"reasoning", "reasoning_tokens", "served", "vendor", "arms", "loss_nano",
 	"runtime_digest", "cache_connector",
 }
-
-// CloudUsageInsert is the usage-row INSERT, derived from CloudUsageColumns.
-var CloudUsageInsert = "INSERT INTO hanzo.cloud_usage (" +
-	strings.Join(CloudUsageColumns, ", ") + ") VALUES (" +
-	strings.TrimSuffix(strings.Repeat("?, ", len(CloudUsageColumns)), ", ") + ")"
 
 var cloudUsageTableReady atomic.Bool
 
