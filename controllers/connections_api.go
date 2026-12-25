@@ -164,7 +164,7 @@ func (c *ApiController) requireConnectionOrg() (string, bool) {
 // account the brand's staff run on.
 func (c *ApiController) requireConnectionAdmin() (string, bool) {
 	org, ok := c.requireConnectionOrg()
-	if !ok {
+	if !ok || !c.requireSelection() {
 		return "", false
 	}
 	if !administers(c.principalUser(), c.principalOrgs(), org) {

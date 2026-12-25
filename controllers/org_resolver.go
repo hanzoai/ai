@@ -243,6 +243,17 @@ func (c *ApiController) GetOrg() string {
 	return c.org
 }
 
+// requireSelection refuses, with 403, a write that names an org the caller may
+// not act in. A read is answered for the org the caller does act in; a write
+// must not be moved to another org than the one it named.
+func (c *ApiController) requireSelection() bool {
+	if named := c.Header("X-Org-Id"); named != "" && named != c.GetOrg() {
+		c.ResponseForbidden(c.T("auth:Unauthorized operation"))
+		return false
+	}
+	return true
+}
+
 func (c *ApiController) resolveOrg() string {
 	// Cloned because a header value is a VIEW of the connection's buffer, which
 	// fasthttp refills with the next request on that connection — fiber's own doc

@@ -32,6 +32,9 @@ import (
 // @Success 200 {object} controllers.Response The Response object
 // @router /update-tree-file [post]
 func (c *ApiController) UpdateTreeFile() {
+	if !c.requireSelection() {
+		return
+	}
 	userName, ok := c.RequireSignedIn()
 	if !ok {
 		return
@@ -70,6 +73,9 @@ func (c *ApiController) UpdateTreeFile() {
 // @Success 200 {object} controllers.Response The Response object
 // @router /add-tree-file [post]
 func (c *ApiController) AddTreeFile() {
+	if !c.requireSelection() {
+		return
+	}
 	userName, ok := c.RequireSignedIn()
 	if !ok {
 		return
@@ -124,6 +130,9 @@ func (c *ApiController) AddTreeFile() {
 // @Success 200 {object} controllers.Response The Response object
 // @router /delete-tree-file [post]
 func (c *ApiController) DeleteTreeFile() {
+	if !c.requireSelection() {
+		return
+	}
 	userName, ok := c.RequireSignedIn()
 	if !ok {
 		return

@@ -173,6 +173,9 @@ func (c *ApiController) GetChat() {
 // @Success 200 {object} controllers.Response The Response object
 // @router /update-chat [post]
 func (c *ApiController) UpdateChat() {
+	if !c.requireSelection() {
+		return
+	}
 	id := c.Input().Get("id")
 
 	var chat object.Chat
@@ -240,6 +243,9 @@ func (c *ApiController) UpdateChat() {
 // @Success 200 {object} controllers.Response The Response object
 // @router /add-chat [post]
 func (c *ApiController) AddChat() {
+	if !c.requireSelection() {
+		return
+	}
 	var chat object.Chat
 	err := json.Unmarshal(c.Body(), &chat)
 	if err != nil {
@@ -297,6 +303,9 @@ func (c *ApiController) AddChat() {
 // @Success 200 {object} controllers.Response The Response object
 // @router /delete-chat [post]
 func (c *ApiController) DeleteChat() {
+	if !c.requireSelection() {
+		return
+	}
 	var chat object.Chat
 	err := json.Unmarshal(c.Body(), &chat)
 	if err != nil {

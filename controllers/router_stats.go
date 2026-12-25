@@ -537,6 +537,9 @@ func (c *ApiController) GetTrainingContribution() {
 // @Success 200 {object} controllers.trainingContributionBody The resolved state
 // @router /update-training-contribution [post]
 func (c *ApiController) UpdateTrainingContribution() {
+	if !c.requireSelection() {
+		return
+	}
 	user, ok := c.RequirePrincipal()
 	if !ok {
 		return

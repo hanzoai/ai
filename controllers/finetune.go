@@ -242,13 +242,10 @@ func (c *ApiController) CreateFinetuneJob() {
 	if !ok {
 		return
 	}
-	org := c.GetOrg()
-	// A job is billed to its owner, so one asked for an org the caller may not
-	// act in is refused, not run for the caller's own.
-	if named := c.Header("X-Org-Id"); named != "" && named != org {
-		c.ResponseForbidden(c.T("auth:Unauthorized operation"))
+	if !c.requireSelection() {
 		return
 	}
+	org := c.GetOrg()
 
 	var req createFinetuneRequest
 	if err := json.Unmarshal(c.Body(), &req); err != nil {
@@ -355,6 +352,9 @@ func (c *ApiController) CancelFinetuneJob() {
 	if _, ok := c.RequireSignedInUser(); !ok {
 		return
 	}
+	if !c.requireSelection() {
+		return
+	}
 	org := c.GetOrg()
 	name := c.jobNameParam(org)
 	job, err := object.GetFinetuneJob(org, name)
@@ -383,6 +383,9 @@ func (c *ApiController) CancelFinetuneJob() {
 // as a routable model on api.hanzo.ai. ?id= or ?name=
 func (c *ApiController) DeployFinetuneJob() {
 	if _, ok := c.RequireSignedInUser(); !ok {
+		return
+	}
+	if !c.requireSelection() {
 		return
 	}
 	org := c.GetOrg()

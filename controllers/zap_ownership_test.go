@@ -118,7 +118,7 @@ func TestEveryHttpWriteSaysWhoseRowItIs(t *testing.T) {
 	says := regexp.MustCompile(`GetScopedOwner\(|RequireSignedIn\(|RequireSessionOwner\(|` +
 		`reaches\(|storeFor\(|applicationFor\(|whose\(|RequireSuperAdmin\(|` +
 		`stored\(c, |replaced\(c, |listed\(c, |ownedBy\(|connectionFor\(|` +
-		`IsCurrentUser\(|requireMemoryIdentity\(|GetSessionUser\(|GetOrg\(|` +
+		`IsCurrentUser\(|requireMemoryIdentity\(|requireMemoryWriter\(|GetSessionUser\(|GetOrg\(|` +
 		`requireIndexAuth\(|RequirePrincipal\(|requireConnectionOrg\(|requireConnectionAdmin\(`)
 	writes := regexp.MustCompile(`object\.(Add|Update|Delete)\w+\(`)
 

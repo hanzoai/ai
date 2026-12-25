@@ -55,6 +55,15 @@ func (c *ApiController) requireThreadCaller() (string, string, bool) {
 	return "", "", false
 }
 
+// requireThreadWriter is requireThreadCaller for a write. A provider key's
+// thread is its own org's, so only a person's selection is asked about.
+func (c *ApiController) requireThreadWriter() (string, string, bool) {
+	if c.principalUser() != nil && !c.requireSelection() {
+		return "", "", false
+	}
+	return c.requireThreadCaller()
+}
+
 func (c *ApiController) writeJSON(status int, v any) {
 	b, err := json.Marshal(v)
 	if err != nil {
@@ -81,7 +90,11 @@ func (c *ApiController) threadStoreErr(err error) {
 }
 
 func (c *ApiController) authorizeThread(threadID, scope string) (*object.Thread, string, string, bool) {
-	org, user, ok := c.requireThreadCaller()
+	caller := c.requireThreadWriter
+	if scope == object.ThreadScopeRead {
+		caller = c.requireThreadCaller
+	}
+	org, user, ok := caller()
 	if !ok {
 		return nil, "", "", false
 	}
@@ -99,7 +112,7 @@ func (c *ApiController) authorizeThread(threadID, scope string) (*object.Thread,
 
 // CreateThread creates a new durable 10M+ thread DAG owned by the caller's organization.
 func (c *ApiController) CreateThread() {
-	org, user, ok := c.requireThreadCaller()
+	org, user, ok := c.requireThreadWriter()
 	if !ok {
 		return
 	}
@@ -322,7 +335,7 @@ func (c *ApiController) HandoffThread() {
 // AddThreadGrant grants scoped cross-account access ("org:<org>" or "user:<org>/<user>") to a thread; restricted to the thread's owner organization.
 func (c *ApiController) AddThreadGrant() {
 	id := strings.TrimSpace(c.Param("id"))
-	org, user, ok := c.requireThreadCaller()
+	org, user, ok := c.requireThreadWriter()
 	if !ok {
 		return
 	}
@@ -379,7 +392,7 @@ func (c *ApiController) AddThreadGrant() {
 // DeleteThreadGrant revokes a cross-account capability grant from a thread; restricted to the thread's owner organization.
 func (c *ApiController) DeleteThreadGrant() {
 	id := strings.TrimSpace(c.Param("id"))
-	org, _, ok := c.requireThreadCaller()
+	org, _, ok := c.requireThreadWriter()
 	if !ok {
 		return
 	}

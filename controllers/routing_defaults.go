@@ -80,6 +80,9 @@ func (c *ApiController) ExportMyRoutingData() {
 // @Description delete all of the caller's own org routing events (right to be forgotten)
 // @router /delete-my-routing-data [post]
 func (c *ApiController) DeleteMyRoutingData() {
+	if !c.requireSelection() {
+		return
+	}
 	if !c.RequireAdmin() {
 		return
 	}

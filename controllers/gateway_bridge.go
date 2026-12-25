@@ -45,6 +45,9 @@ import (
 // splits GET (read) vs PUT (write), /v1/ai/org/settings GET/PUT/DELETE, and returns
 // 405 for a verb it does not own.
 func (c *ApiController) RouterConfigBridge() {
+	if c.Method() != http.MethodGet && !c.requireSelection() {
+		return
+	}
 	path := c.Path()
 
 	// nil router: this method IS a route inside routers.App, so it has nothing to

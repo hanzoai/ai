@@ -96,6 +96,14 @@ func (c *ApiController) requireMemoryIdentity() (string, string, bool) {
 	return org, userID, true
 }
 
+// requireMemoryWriter is requireMemoryIdentity for a write.
+func (c *ApiController) requireMemoryWriter() (string, string, bool) {
+	if !c.requireSelection() {
+		return "", "", false
+	}
+	return c.requireMemoryIdentity()
+}
+
 // memoryLimit parses a client-supplied limit, falling back to def on empty,
 // non-numeric, or non-positive input. Uses ParseIntWithError because ParseInt
 // panics on bad input — a query param must never crash the handler.
@@ -118,7 +126,7 @@ func memoryLimit(raw string, def int) int {
 // @Success 200 {object} object.Memory The Response object
 // @router /memory/remember [post]
 func (c *ApiController) MemoryRemember() {
-	org, userID, ok := c.requireMemoryIdentity()
+	org, userID, ok := c.requireMemoryWriter()
 	if !ok {
 		return
 	}
@@ -273,7 +281,7 @@ func (c *ApiController) MemoryFacts() {
 // @Success 200 {object} controllers.Response The Response object
 // @router /memory/update [post]
 func (c *ApiController) MemoryUpdate() {
-	org, userID, ok := c.requireMemoryIdentity()
+	org, userID, ok := c.requireMemoryWriter()
 	if !ok {
 		return
 	}
@@ -314,7 +322,7 @@ func (c *ApiController) MemoryUpdate() {
 // @Success 200 {object} controllers.Response The Response object
 // @router /memory/delete [post]
 func (c *ApiController) MemoryDelete() {
-	org, userID, ok := c.requireMemoryIdentity()
+	org, userID, ok := c.requireMemoryWriter()
 	if !ok {
 		return
 	}
