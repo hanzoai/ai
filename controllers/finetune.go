@@ -243,6 +243,12 @@ func (c *ApiController) CreateFinetuneJob() {
 		return
 	}
 	org := c.GetOrg()
+	// A job is billed to its owner, so one asked for an org the caller may not
+	// act in is refused, not run for the caller's own.
+	if named := c.Header("X-Org-Id"); named != "" && named != org {
+		c.ResponseForbidden(c.T("auth:Unauthorized operation"))
+		return
+	}
 
 	var req createFinetuneRequest
 	if err := json.Unmarshal(c.Body(), &req); err != nil {

@@ -185,3 +185,29 @@ func TestZapConnectionWritesAreTheOrgAdmins(t *testing.T) {
 		t.Errorf("add by a plain member of acme: %d, want 403", got)
 	}
 }
+
+// A finetune job is billed to the org it is created for, so naming one the
+// caller may not act in is refused and creates nothing.
+func TestAFinetuneJobForAnOrgOutsideTheSetIsRefused(t *testing.T) {
+	withStore(t)
+	people := withIAM(t)
+	bob := people.signedInOrgs(t, &iam.User{Owner: "hanzo", Name: "bob"}, account.OrgRef{Org: "bob", Role: "owner"}, account.OrgRef{Org: "acme", Role: "member"})
+	create := func(org string) *ApiController {
+		c := as(visit(http.MethodPost, "/v1/ai/finetune/jobs"), bob)
+		// No dataset, so an admitted request stops before it starts a job.
+		c.Fiber().Request().SetBody([]byte(`{"baseModel":"zen"}`))
+		if org != "" {
+			c.Fiber().Request().Header.Set("X-Org-Id", org)
+		}
+		c.CreateFinetuneJob()
+		return c
+	}
+	if c := create("victim"); answered(c) != http.StatusForbidden {
+		t.Errorf("an org outside the set: %d %s, want 403", answered(c), sent(c))
+	}
+	for _, org := range []string{"", "bob", "acme"} {
+		if c := create(org); answered(c) == http.StatusForbidden || !strings.Contains(sent(c), "dataset") {
+			t.Errorf("%q: %d %s, want the dataset asked for", org, answered(c), sent(c))
+		}
+	}
+}
