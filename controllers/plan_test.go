@@ -419,9 +419,10 @@ func TestThePlansSpendIsNeverSentTwice(t *testing.T) {
 }
 
 // A family says which SKUs it opens plan rungs for in its listing, and ai says it
-// reads the cost a committed answer states (TE: trailers) with every spend it sends.
-// A SKU listed without it, as every listing from a family that predates the committed
-// answer is, is sent no spend: a plan opens no paid rung until both sides run it.
+// reads trailers (TE) on every request to a Hanzo family, which state an answer's
+// cost and cache use. A SKU listed without plan rungs, as every listing from a
+// family that predates the committed answer is, is sent no spend: a plan opens no
+// paid rung until both sides run it.
 func TestASpendTravelsOnlyBetweenSidesThatSpeakTheCommittedAnswer(t *testing.T) {
 	var got struct{ spend, te string }
 	for _, tc := range []struct {
@@ -430,7 +431,7 @@ func TestASpendTravelsOnlyBetweenSidesThatSpeakTheCommittedAnswer(t *testing.T) 
 		wantSpend, want string
 	}{
 		{"a SKU listed as plan-capable", true, "1.000000000", "trailers"},
-		{"a SKU listed without it", false, "", ""},
+		{"a SKU listed without it", false, "", "trailers"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			enso(t, func(w http.ResponseWriter, r *http.Request) {
