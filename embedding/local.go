@@ -131,6 +131,9 @@ func (p *LocalEmbeddingProvider) QueryVector(text string, ctx context.Context, l
 		return nil, nil, err
 	}
 
+	if len(resp.Data) == 0 || len(resp.Data[0].Embedding) == 0 {
+		return nil, nil, ErrNoEmbedding
+	}
 	tokenCount := resp.Usage.PromptTokens
 	embeddingResult := &EmbeddingResult{TokenCount: tokenCount}
 

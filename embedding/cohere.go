@@ -75,6 +75,9 @@ func (p *CohereEmbeddingProvider) QueryVector(text string, ctx context.Context, 
 		return nil, nil, err
 	}
 
+	if len(embed) == 0 || len(embed[0]) == 0 {
+		return nil, nil, ErrNoEmbedding
+	}
 	vector := float64ToFloat32(embed[0])
 	return vector, embeddingResult, nil
 }
@@ -89,7 +92,11 @@ func cohereEmbed(ctx context.Context, client *cohereclient.Client, model *string
 		return nil, nil, err
 	}
 
-	tokenCount := int(*resp.EmbeddingsFloats.Meta.BilledUnits.InputTokens)
+	floats := resp.EmbeddingsFloats
+	if floats == nil || floats.Meta == nil || floats.Meta.BilledUnits == nil || floats.Meta.BilledUnits.InputTokens == nil {
+		return nil, nil, ErrNoEmbedding
+	}
+	tokenCount := int(*floats.Meta.BilledUnits.InputTokens)
 	embeddingResult := &EmbeddingResult{TokenCount: tokenCount}
 
 	embeddings := make([][]float64, len(resp.EmbeddingsFloats.Embeddings))

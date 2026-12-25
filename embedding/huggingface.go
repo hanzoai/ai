@@ -63,6 +63,9 @@ func (p *HuggingFaceEmbeddingProvider) QueryVector(text string, ctx context.Cont
 		return nil, nil, err
 	}
 
+	if len(embed) == 0 || len(embed[0]) == 0 {
+		return nil, nil, ErrNoEmbedding
+	}
 	vector := float64ToFloat32(embed[0])
 	return vector, embeddingResult, nil
 }

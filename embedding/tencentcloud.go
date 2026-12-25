@@ -70,8 +70,8 @@ func (p *TencentCloudEmbeddingProvider) QueryVector(text string, ctx context.Con
 		return nil, nil, err
 	}
 
-	if len(response.Response.Data) == 0 {
-		return nil, nil, fmt.Errorf("%s", i18n.Translate(lang, "embedding:no embedding vector found in response"))
+	if r := response.Response; r == nil || len(r.Data) == 0 || len(r.Data[0].Embedding) == 0 || r.Usage == nil || r.Usage.TotalTokens == nil {
+		return nil, nil, ErrNoEmbedding
 	}
 
 	vector := make([]float32, len(response.Response.Data[0].Embedding))

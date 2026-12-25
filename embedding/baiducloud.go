@@ -75,6 +75,9 @@ func (p *BaiduCloudEmbeddingProvider) QueryVector(text string, ctx context.Conte
 	if err != nil {
 		return nil, nil, err
 	}
+	if len(resp.Data) == 0 || len(resp.Data[0].Embedding) == 0 {
+		return nil, nil, ErrNoEmbedding
+	}
 	embeddingResult := &EmbeddingResult{TokenCount: resp.Usage.TotalTokens}
 
 	err = p.calculatePrice(embeddingResult)

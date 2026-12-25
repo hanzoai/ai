@@ -64,6 +64,10 @@ func (p *GeminiEmbeddingProvider) QueryVector(text string, ctx context.Context, 
 		return nil, nil, err
 	}
 
+	if len(vectors) == 0 || len(vectors[0]) == 0 {
+		return nil, nil, ErrNoEmbedding
+	}
+
 	embeddingResult := &EmbeddingResult{TokenCount: 0}
 	err = p.calculatePrice(embeddingResult)
 	if err != nil {

@@ -124,7 +124,7 @@ func (p *MiniMaxEmbeddingProvider) QueryVector(text string, ctx context.Context,
 	}
 
 	if len(embeddingResponse.Vectors) == 0 {
-		return nil, nil, fmt.Errorf("%s", i18n.Translate(lang, "embedding:no embedding vector found in response"))
+		return nil, nil, ErrNoEmbedding
 	}
 
 	embeddingResult := &EmbeddingResult{

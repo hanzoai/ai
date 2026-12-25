@@ -125,8 +125,8 @@ func (p *JinaEmbeddingProvider) QueryVector(text string, ctx context.Context, la
 		return nil, nil, fmt.Errorf("%s", fmt.Sprintf(i18n.Translate(lang, "embedding:failed to unmarshal response: %v"), err))
 	}
 
-	if len(apiResponse.Data) == 0 {
-		return nil, nil, fmt.Errorf("%s", i18n.Translate(lang, "embedding:no embeddings found in the response"))
+	if len(apiResponse.Data) == 0 || len(apiResponse.Data[0].Embedding) == 0 {
+		return nil, nil, ErrNoEmbedding
 	}
 	embedding := apiResponse.Data[0].Embedding
 
