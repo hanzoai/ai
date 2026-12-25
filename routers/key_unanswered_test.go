@@ -137,3 +137,34 @@ func TestASilentIAMIsWaitedForOnce(t *testing.T) {
 		t.Errorf("answered %d after %v, having asked %d time(s)", resp.StatusCode, waited, asked.Load())
 	}
 }
+
+// A key the host already found it could not check is not asked about again, on a
+// paid model or a free one.
+func TestAKeyTheHostCouldNotCheckIsNotAskedAbout(t *testing.T) {
+	var asked atomic.Int32
+	iam := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		asked.Add(1)
+		_, _ = w.Write([]byte(`{"status":"ok","data":{"owner":"acme","name":"alice"}}`))
+	}))
+	t.Cleanup(iam.Close)
+	t.Setenv("IAM_URL", iam.URL)
+	t.Setenv("IAM_CLIENT_ID", "hanzo-ai")
+	t.Setenv("IAM_CLIENT_SECRET", "secret")
+	billing(t)
+	object.SetUnchecked(func(*zip.Ctx) bool { return true })
+	t.Cleanup(func() { object.SetUnchecked(nil) })
+	balanceGate.setUserKeyCache("sk-live-hostheld12345678", "", "acme", "acme", "acme/alice")
+
+	for _, key := range []string{"sk-live-hostsaid12345678", "sk-live-hostheld12345678"} {
+		for _, model := range []string{"anthropic/claude-opus-5.5", "no-such-model"} {
+			p := ask(http.MethodPost, "/v1/chat/completions").body([]byte(`{"model":"`+model+`"}`)).
+				with("Authorization", "Bearer "+key).through(RateLimitFilter, BalanceGateFilter)
+			if p.status() != http.StatusServiceUnavailable || p.replied("Retry-After") == "" {
+				t.Errorf("%s %s: %d %s", key, model, p.status(), p.said())
+			}
+		}
+	}
+	if n := asked.Load(); n != 0 {
+		t.Errorf("IAM was asked %d time(s)", n)
+	}
+}

@@ -185,7 +185,14 @@ func BalanceGateFilter(c *zip.Ctx) error {
 		return c.Continue()
 	}
 
+	// A secret key the host could not check is not asked about again, by this gate
+	// or by the controller behind it.
+	given := extractAPIKey(c)
+	refused := strings.HasPrefix(given, "sk-") && object.Unchecked(c) && !controllers.HeldLocally(given)
 	subject, namespace, userKey, err := resolveBillingKey(c)
+	if refused {
+		return keyUnchecked(c)
+	}
 	if err != nil {
 		// IAM did not answer and nothing is held for this key, so who pays is not
 		// known: a paid request is not served on that. A free model has no one to
@@ -193,10 +200,7 @@ func BalanceGateFilter(c *zip.Ctx) error {
 		if model := requestedModel(c); (model != "" && controllers.ModelCostsNothing(model, "")) || controllers.HeldLocally(extractAPIKey(c)) {
 			return c.Continue()
 		}
-		c.SetHeader("Retry-After", keyRetryAfter)
-		return refuse(c, http.StatusServiceUnavailable, "temporarily_unavailable",
-			[]byte(`{"error":{"message":"Your API key could not be checked; try again in a moment.","type":"server_error","code":"temporarily_unavailable"}}`),
-			"", "", time.Time{})
+		return keyUnchecked(c)
 	}
 	if subject == "" {
 		// Cannot identify the billing subject — let downstream auth filters handle rejection.
@@ -681,6 +685,15 @@ func denied(c *zip.Ctx, deny object.BillingNotice, subject, namespace string, ba
 // raised (object.RaiseHook). Past it the refusal goes out as it would with no hook: a
 // slow host never holds a caller who is already refused.
 const raiseWait = 500 * time.Millisecond
+
+// keyUnchecked refuses a request whose key could not be checked, to be tried
+// again.
+func keyUnchecked(c *zip.Ctx) error {
+	c.SetHeader("Retry-After", keyRetryAfter)
+	return refuse(c, http.StatusServiceUnavailable, "temporarily_unavailable",
+		[]byte(`{"error":{"message":"Your API key could not be checked; try again in a moment.","type":"server_error","code":"temporarily_unavailable"}}`),
+		"", "", time.Time{})
+}
 
 // refuse writes a gate refusal as its site built it: status, the code it refuses with
 // and the body. A refusal a limit lifts — 402 or 429, never the 503 of a gate that could
@@ -1267,6 +1280,9 @@ func resolveBillingKey(c *zip.Ctx) (subject, namespace, userKey string, err erro
 	// buy a fresh IAM round-trip on every request such a caller makes. A miss
 	// resolves no subject, and the controller bills that call against its provider
 	// row.
+	if object.Unchecked(c) && strings.HasPrefix(extractAPIKey(c), "sk-") {
+		return "", "", "", controllers.ErrKeyUnanswered
+	}
 	if err, ok := c.Locals(keyUnansweredLocal).(error); ok {
 		return "", "", "", err
 	}
