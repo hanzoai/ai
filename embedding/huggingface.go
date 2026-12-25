@@ -18,7 +18,10 @@ package embedding
 import (
 	"context"
 
+	"hanzo.ai/ai/model"
+
 	huggingfaceembedder "github.com/henomis/lingoose/embedder/huggingface"
+
 	"hanzo.ai/ai/proxy"
 )
 
@@ -44,7 +47,7 @@ func (p *HuggingFaceEmbeddingProvider) calculatePrice(res *EmbeddingResult) erro
 }
 
 func (p *HuggingFaceEmbeddingProvider) QueryVector(text string, ctx context.Context, lang string) ([]float32, *EmbeddingResult, error) {
-	client := huggingfaceembedder.New().WithToken(p.secretKey).WithModel(p.subType).WithHTTPClient(proxy.ProxyHttpClient)
+	client := huggingfaceembedder.New().WithToken(p.secretKey).WithModel(p.subType).WithHTTPClient(model.Relayed(proxy.ProxyHttpClient, model.Row{}, p.secretKey))
 	embed, err := client.Embed(ctx, []string{text})
 	if err != nil {
 		return nil, nil, err

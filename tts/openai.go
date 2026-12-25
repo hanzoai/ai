@@ -23,6 +23,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"hanzo.ai/ai/model"
 )
 
 // OpenAITextToSpeechProvider forwards to any OpenAI-compatible /v1/audio/speech
@@ -32,6 +34,7 @@ import (
 // appends the path; subType is the upstream model (kokoro family); voice, when
 // set, is the requested voice, carried on the provider row's Flavor.
 type OpenAITextToSpeechProvider struct {
+	model.Row
 	subType string
 	secret  string
 	url     string
@@ -102,7 +105,7 @@ func (p *OpenAITextToSpeechProvider) QueryAudio(text string, ctx context.Context
 		req.Header.Set("Authorization", "Bearer "+p.secret)
 	}
 
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := model.Relayed(http.DefaultClient, p.Row, p.secret).Do(req)
 	if err != nil {
 		return nil, res, err
 	}

@@ -38,6 +38,7 @@ func geminiContents(question string, history []*RawMessage) []*gemini.Content {
 }
 
 type GeminiModelProvider struct {
+	Row
 	subType     string
 	secretKey   string
 	temperature float32
@@ -230,7 +231,7 @@ func (p *GeminiModelProvider) QueryText(question string, writer io.Writer, histo
 		}
 	}
 
-	client := gemini.New(p.secretKey, proxy.ProxyHttpClient)
+	client := gemini.New(p.secretKey, Relayed(proxy.ProxyHttpClient, p.Row, p.secretKey))
 
 	// generateContent does not report the prompt token count, so the price of
 	// the input can only be known by asking countTokens for it.

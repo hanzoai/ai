@@ -534,6 +534,13 @@ func (c *egressClient) active(providerType string, emptySecret bool) bool {
 	return emptySecret || enforce
 }
 
+// relays reports whether u is the relay's address.
+func (c *egressClient) relays(u *url.URL) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.relayURL != nil && u != nil && u.Host == c.relayURL.Host && u.Path == c.relayURL.Path
+}
+
 // rewrite retargets req in-place to <egress>/v1/relay, preserving the original
 // request path and query in X-Egress-Path, stripping any vendor auth headers,
 // and stamping a fresh Hanzo IAM JWT in Authorization.

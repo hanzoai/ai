@@ -17,6 +17,7 @@ package model
 
 import (
 	"github.com/hanzoai/go-openai"
+
 	"hanzo.ai/ai/proxy"
 )
 
@@ -41,10 +42,10 @@ func NewGitHubModelProvider(typ string, subType string, secretKey string, temper
 	return p, nil
 }
 
-func getGitHubClientFromToken(authToken string, providerUrl string) *openai.Client {
+func getGitHubClientFromToken(row Row, authToken string, providerUrl string) *openai.Client {
 	config := openai.DefaultConfig(authToken)
 	config.BaseURL = providerUrl
-	config.HTTPClient = relayed(proxy.ProxyHttpClient, authToken)
+	config.HTTPClient = Relayed(proxy.ProxyHttpClient, row, authToken)
 
 	c := openai.NewClientWithConfig(config)
 	return c

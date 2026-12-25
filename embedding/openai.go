@@ -17,6 +17,8 @@ package embedding
 
 import (
 	"github.com/hanzoai/go-openai"
+
+	"hanzo.ai/ai/model"
 	"hanzo.ai/ai/proxy"
 )
 
@@ -28,9 +30,9 @@ func NewOpenAiEmbeddingProvider(typ string, subType string, secretKey string) (*
 	}, nil
 }
 
-func getProxyClientFromToken(authToken string) *openai.Client {
+func getProxyClientFromToken(row model.Row, authToken string) *openai.Client {
 	config := openai.DefaultConfig(authToken)
-	config.HTTPClient = proxy.ProxyHttpClient
+	config.HTTPClient = model.Relayed(proxy.ProxyHttpClient, row, authToken)
 
 	c := openai.NewClientWithConfig(config)
 	return c

@@ -23,6 +23,7 @@ import (
 )
 
 type DeepSeekProvider struct {
+	Row
 	subType     string
 	apiKey      string
 	temperature float32
@@ -88,6 +89,7 @@ func (p *DeepSeekProvider) QueryText(question string, writer io.Writer, history 
 	if err != nil {
 		return nil, err
 	}
+	localProvider.Row = p.Row
 
 	return answerVia(localProvider, p.calculatePrice, question, writer, history, prompt, knowledgeMessages, agentInfo, lang)
 }

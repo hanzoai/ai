@@ -18,11 +18,15 @@ package embedding
 import (
 	"context"
 
+	"hanzo.ai/ai/model"
+	"hanzo.ai/ai/proxy"
+
 	cohere "github.com/cohere-ai/cohere-go/v2"
 	cohereclient "github.com/cohere-ai/cohere-go/v2/client"
 )
 
 type CohereEmbeddingProvider struct {
+	model.Row
 	subType   string
 	secretKey string
 	inputType string
@@ -58,6 +62,7 @@ func NewCohereEmbeddingProvider(subType string, inputType string, secretKey stri
 func (p *CohereEmbeddingProvider) QueryVector(text string, ctx context.Context, lang string) ([]float32, *EmbeddingResult, error) {
 	client := cohereclient.NewClient(
 		cohereclient.WithToken(p.secretKey),
+		cohereclient.WithHTTPClient(model.Relayed(proxy.ProxyHttpClient, p.Row, p.secretKey)),
 	)
 
 	embeddingResult, embed, err := cohereEmbed(ctx, client, &p.subType, &p.inputType, []string{text})

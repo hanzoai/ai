@@ -328,6 +328,13 @@ func GetDefaultKubernetesProvider(lang string) (*Provider, error) {
 // which is an error rather than a nil to carry off. That is the whole of what the
 // seven differed in nothing but, and each still names its own message because the
 // keys are what the locale files hold.
+// named tells a provider which row it was opened for, where it asks to know.
+func named(made any, p *Provider) {
+	if n, ok := made.(interface{ SetRow(string) }); ok {
+		n.SetRow(p.Name)
+	}
+}
+
 func supported[T any](made T, err error, key string, providerType string, lang string) (T, error) {
 	var none T
 	if err != nil {
@@ -364,6 +371,7 @@ func (p *Provider) GetModelProvider(lang string) (model.ModelProvider, error) {
 		OutputPrice: p.OutputPricePerThousandTokens,
 		Currency:    p.Currency,
 	})
+	named(made, p)
 	return supported(made, err, "object:the model provider type: %s is not supported", p.Type, lang)
 }
 
@@ -379,6 +387,7 @@ func (p *Provider) GetEmbeddingProvider(lang string) (embedding.EmbeddingProvide
 		Currency:   p.Currency,
 		Lang:       lang,
 	})
+	named(made, p)
 	return supported(made, err, "object:the embedding provider type: %s is not supported", p.Type, lang)
 }
 
@@ -389,11 +398,13 @@ func (p *Provider) GetAgentProvider(lang string) (agent.AgentProvider, error) {
 
 func (p *Provider) GetTextToSpeechProvider(lang string, format string) (tts.TextToSpeechProvider, error) {
 	made, err := tts.GetTextToSpeechProvider(p.Type, p.SubType, p.ClientId, p.ClientSecret, p.ProviderUrl, p.ApiVersion, p.InputPricePerThousandTokens, p.Currency, p.Flavor, format, lang)
+	named(made, p)
 	return supported(made, err, "object:the TTS provider type: %s is not supported", p.Type, lang)
 }
 
 func (p *Provider) GetSpeechToTextProvider(lang string) (stt.SpeechToTextProvider, error) {
 	made, err := stt.GetSpeechToTextProvider(p.Type, p.SubType, p.ClientSecret, p.ProviderUrl, p.Flavor)
+	named(made, p)
 	return supported(made, err, "object:the STT provider type: %s is not supported", p.Type, lang)
 }
 

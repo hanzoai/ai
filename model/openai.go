@@ -29,11 +29,13 @@ import (
 	"github.com/openai/openai-go/v2/packages/param"
 	"github.com/openai/openai-go/v2/responses"
 	"github.com/openai/openai-go/v2/shared"
+
 	"hanzo.ai/ai/i18n"
 	"hanzo.ai/ai/proxy"
 )
 
 type OpenAiModelProvider struct {
+	Row
 	subType          string
 	secretKey        string
 	providerUrl      string
@@ -301,8 +303,8 @@ func (p *OpenAiModelProvider) GetPricing() string {
 	return getOpenAIModelPrice()
 }
 
-func GetOpenAiClientFromToken(authToken string, providerUrl string) openai.Client {
-	httpClient := proxy.ProxyHttpClient
+func GetOpenAiClientFromToken(row Row, authToken string, providerUrl string) openai.Client {
+	httpClient := Relayed(proxy.ProxyHttpClient, row, authToken)
 	opts := []option.RequestOption{option.WithHTTPClient(httpClient), option.WithAPIKey(authToken)}
 	if providerUrl != "" {
 		opts = append(opts, option.WithBaseURL(providerUrl))
@@ -315,7 +317,7 @@ func (p *OpenAiModelProvider) QueryText(question string, writer io.Writer, histo
 	// Every piece goes out through flushDataThink, named by its kind. It used to
 	// be held as an `any` and asserted per loop; the completion loop asserted the
 	// answer-only shape it never held, and every completion model panicked there.
-	client := GetOpenAiClientFromToken(p.secretKey, p.providerUrl)
+	client := GetOpenAiClientFromToken(p.Row, p.secretKey, p.providerUrl)
 	flushThink := flushDataThink
 
 	ctx := context.Background()
@@ -664,7 +666,7 @@ func generateImageOpenAI(ctx context.Context, baseURL, apiKey string, req ImageG
 	}
 	n := min(max(req.N, 1), 10)
 
-	client := GetOpenAiClientFromToken(apiKey, baseURL)
+	client := GetOpenAiClientFromToken(Row{}, apiKey, baseURL)
 	params := openai.ImageGenerateParams{
 		Prompt:         req.Prompt,
 		Model:          req.UpstreamModel,

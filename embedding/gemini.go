@@ -18,11 +18,14 @@ package embedding
 import (
 	"context"
 
+	"hanzo.ai/ai/model"
+
 	"hanzo.ai/ai/internal/gemini"
 	"hanzo.ai/ai/proxy"
 )
 
 type GeminiEmbeddingProvider struct {
+	model.Row
 	subType   string
 	secretKey string
 }
@@ -55,7 +58,7 @@ func (p *GeminiEmbeddingProvider) calculatePrice(res *EmbeddingResult) error {
 }
 
 func (p *GeminiEmbeddingProvider) QueryVector(text string, ctx context.Context, lang string) ([]float32, *EmbeddingResult, error) {
-	vectors, err := gemini.New(p.secretKey, proxy.ProxyHttpClient).
+	vectors, err := gemini.New(p.secretKey, model.Relayed(proxy.ProxyHttpClient, p.Row, p.secretKey)).
 		Embed(ctx, p.subType, []*gemini.Content{gemini.Text(text, gemini.RoleUser)})
 	if err != nil {
 		return nil, nil, err

@@ -23,10 +23,13 @@ import (
 	"io"
 	"net/http"
 
+	ai "hanzo.ai/ai/model"
+
 	"hanzo.ai/ai/i18n"
 )
 
 type JinaEmbeddingProvider struct {
+	ai.Row
 	subType string
 	apiKey  string
 }
@@ -91,7 +94,7 @@ func (p *JinaEmbeddingProvider) QueryVector(text string, ctx context.Context, la
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+token)
 
-	client := &http.Client{}
+	client := ai.Relayed(nil, p.Row, token)
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, nil, err

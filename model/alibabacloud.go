@@ -26,6 +26,7 @@ import (
 
 	"github.com/hanzoai/dashscopego"
 	"github.com/hanzoai/dashscopego/qwen"
+
 	"hanzo.ai/ai/i18n"
 )
 
@@ -112,6 +113,10 @@ func (p *AlibabacloudModelProvider) QueryText(question string, writer io.Writer,
 		return nil, fmt.Errorf("%s", i18n.Translate(lang, "model:writer does not implement http.Flusher"))
 	}
 
+	// This SDK takes no transport of ours.
+	if err := Outside("dashscope.aliyuncs.com"); err != nil {
+		return nil, err
+	}
 	cli := dashscopego.NewTongyiClient(p.subType, p.apiKey)
 
 	if strings.HasPrefix(question, "$CloudDryRun$") {

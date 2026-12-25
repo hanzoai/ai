@@ -67,6 +67,8 @@ type wiretap struct {
 	mu   sync.Mutex
 	all  []*http.Request
 	body []string
+	// status, when set, is what every request is refused with.
+	status int
 }
 
 // serve answers every request with an empty list and keeps it.
@@ -77,6 +79,11 @@ func (g *wiretap) serve(t *testing.T) *httptest.Server {
 		g.all, g.body = append(g.all, r.Clone(context.Background())), append(g.body, string(b))
 		g.mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
+		if g.status != 0 {
+			w.WriteHeader(g.status)
+			_, _ = w.Write([]byte(`{"error":{"message":"stand-in"}}`))
+			return
+		}
 		_, _ = w.Write([]byte(`{"data":[]}`))
 	}))
 	t.Cleanup(srv.Close)
@@ -148,6 +155,8 @@ func TestOpenRouterPublicListsGoDirectWithoutACredential(t *testing.T) {
 // egress, and none carries the raw key.
 func TestOpenRouterCredentialedRequestsGoThroughEgress(t *testing.T) {
 	p, vendor, egress := underEgress(t)
+	// Egress relays to OpenRouter itself, so the row names that host.
+	p.ProviderUrl = "https://openrouter.ai/api"
 	post := func() *http.Request {
 		r, err := http.NewRequest(http.MethodPost, p.ProviderUrl+"/v1/chat/completions", strings.NewReader(`{"model":"openai/gpt-4o"}`))
 		if err != nil {

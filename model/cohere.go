@@ -23,13 +23,16 @@ import (
 
 	cohere "github.com/cohere-ai/cohere-go/v2"
 	cohereclient "github.com/cohere-ai/cohere-go/v2/client"
+
 	"hanzo.ai/ai/i18n"
+	"hanzo.ai/ai/proxy"
 )
 
 // https://docs.cohere.com/docs/command-beta#whats-the-context-window-on-the-command-models
 var CohereDefaultTemperature float64 = 0.75
 
 type CohereModelProvider struct {
+	Row
 	secretKey   string
 	subType     string
 	temperature float64
@@ -95,6 +98,7 @@ func (p *CohereModelProvider) calculatePrice(modelResult *ModelResult, lang stri
 func (p *CohereModelProvider) QueryText(message string, writer io.Writer, chat_history []*RawMessage, prompt string, knowledgeMessages []*RawMessage, agentInfo *AgentInfo, lang string) (*ModelResult, error) {
 	client := cohereclient.NewClient(
 		cohereclient.WithToken(p.secretKey),
+		cohereclient.WithHTTPClient(Relayed(proxy.ProxyHttpClient, p.Row, p.secretKey)),
 	)
 	ctx := context.Background()
 

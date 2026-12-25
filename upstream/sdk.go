@@ -1,10 +1,12 @@
 package upstream
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"strings"
 
 	"hanzo.ai/ai/model"
@@ -15,14 +17,15 @@ import (
 // have carried a provider's key past egress. It was not sent.
 var ErrKeyOutside = errors.New("upstream: egress is enforced: a provider key may not be sent outside; the request was not made")
 
-// vendors are the hosts egress speaks to, by the provider type it knows each as.
+// vendors are the hosts egress relays to, by the provider type it knows each
+// as. The host, not the row's type, is what decides that a request goes through
+// egress: egress sends a type to its vendor's host whatever the row named.
 var vendors = map[string]string{
 	"api.openai.com":                    "OpenAI",
 	"openrouter.ai":                     "OpenRouter",
 	"api.anthropic.com":                 "Anthropic",
 	"api.x.ai":                          "Grok",
 	"api.moonshot.cn":                   "Moonshot",
-	"api.moonshot.ai":                   "Moonshot",
 	"api.deepseek.com":                  "DeepSeek",
 	"api.fireworks.ai":                  "Fireworks",
 	"integrate.api.nvidia.com":          "Nvidia",
@@ -30,12 +33,19 @@ var vendors = map[string]string{
 	"generativelanguage.googleapis.com": "Gemini",
 	"api.jina.ai":                       "Jina",
 	"api.cohere.com":                    "Cohere",
+	"api.cohere.ai":                     "Cohere",
 }
 
 // The SDK providers of the model package send by this rule.
 func init() {
-	model.Relay = func(next http.RoundTripper, secret string) http.RoundTripper {
-		return &keyed{next: next, secret: secret}
+	model.Outside = func(host string) error {
+		if EgressEnforced() {
+			return fmt.Errorf("%w (%s)", ErrKeyOutside, host)
+		}
+		return nil
+	}
+	model.Relay = func(next http.RoundTripper, row, secret string) http.RoundTripper {
+		return &keyed{next: next, row: row, secret: secret}
 	}
 }
 
@@ -48,8 +58,8 @@ var relayTransport = EgressTransport(nil)
 // that would still carry a key outside is refused. A request inside the
 // deployment goes as built.
 type keyed struct {
-	next   http.RoundTripper
-	secret string
+	next        http.RoundTripper
+	row, secret string
 }
 
 func (k *keyed) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -59,7 +69,10 @@ func (k *keyed) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 	out := req.Clone(req.Context())
 	if typ := vendors[host]; typ != "" && (EgressEnforced() || strings.TrimSpace(k.secret) == "" || strings.HasPrefix(k.secret, "kms://")) {
-		Authorize(out, &object.Provider{Type: typ, ClientSecret: k.secret})
+		Authorize(out, &object.Provider{Type: typ, Name: k.row, ClientSecret: k.secret})
+		if out.Header.Get(HeaderEgressProvider) != "" {
+			unkey(out)
+		}
 	}
 	if out.Header.Get(HeaderEgressProvider) != "" {
 		return relayTransport.RoundTrip(out)
@@ -71,6 +84,34 @@ func (k *keyed) RoundTrip(req *http.Request) (*http.Response, error) {
 		return nil, fmt.Errorf("%w (%s)", ErrKeyOutside, host)
 	}
 	return k.next.RoundTrip(out)
+}
+
+// unkey takes off a request retargeted to egress the credentials Authorize's
+// rewrite does not: egress applies its own.
+func unkey(req *http.Request) {
+	req.Header.Del("api-key")
+	req.Header.Del("x-goog-api-key")
+	if path := req.Header.Get(HeaderEgressPath); strings.Contains(path, "key=") {
+		if u, err := url.ParseRequestURI(path); err == nil {
+			q := u.Query()
+			q.Del("key")
+			q.Del("api_key")
+			u.RawQuery = q.Encode()
+			req.Header.Set(HeaderEgressPath, u.RequestURI())
+		}
+	}
+}
+
+// refuse makes req one that no client sends: its credential is taken off and
+// its context ends with ErrKeyOutside, which is what sending it answers.
+func refuse(req *http.Request) {
+	host := req.URL.Hostname()
+	req.Header.Del("Authorization")
+	req.Header.Del("x-api-key")
+	req.Header.Del("api-key")
+	ctx, cancel := context.WithCancelCause(req.Context())
+	cancel(fmt.Errorf("%w (%s)", ErrKeyOutside, host))
+	*req = *req.WithContext(ctx)
 }
 
 // ours reports whether host is inside the deployment: this machine, a private

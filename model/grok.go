@@ -24,6 +24,7 @@ import (
 )
 
 type GrokModelProvider struct {
+	Row
 	subType     string
 	secretKey   string
 	temperature float32
@@ -106,6 +107,7 @@ func (p *GrokModelProvider) QueryText(question string, writer io.Writer, history
 	if err != nil {
 		return nil, err
 	}
+	localProvider.Row = p.Row
 
 	modelResult, err := localProvider.QueryText(question, writer, history, prompt, knowledgeMessages, agentInfo, lang)
 	if err != nil {

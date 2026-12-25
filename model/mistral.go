@@ -21,6 +21,7 @@ import (
 	"strings"
 
 	"github.com/gage-technologies/mistral-go"
+
 	"hanzo.ai/ai/i18n"
 )
 
@@ -87,6 +88,10 @@ func (c *MistralModelProvider) calculatePrice(modelResult *ModelResult, lang str
 }
 
 func (c *MistralModelProvider) QueryText(question string, writer io.Writer, history []*RawMessage, prompt string, knowledgeMessages []*RawMessage, agentInfo *AgentInfo, lang string) (*ModelResult, error) {
+	// This SDK takes no transport of ours.
+	if err := Outside("api.mistral.ai"); err != nil {
+		return nil, err
+	}
 	chatRes, err := c.client.Chat(c.modelName, []mistral.ChatMessage{{Content: question, Role: mistral.RoleUser}}, nil)
 	if err != nil {
 		return nil, fmt.Errorf("%s", fmt.Sprintf(i18n.Translate(lang, "model:error getting chat completion: %v"), err))

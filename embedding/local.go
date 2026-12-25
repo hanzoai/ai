@@ -18,14 +18,19 @@ package embedding
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"strings"
 
+	"hanzo.ai/ai/model"
+
 	"github.com/hanzoai/go-openai"
+
 	"hanzo.ai/ai/i18n"
 	"hanzo.ai/ai/proxy"
 )
 
 type LocalEmbeddingProvider struct {
+	model.Row
 	typ                    string
 	subType                string
 	deploymentName         string
@@ -50,13 +55,15 @@ func NewLocalEmbeddingProvider(typ string, subType string, secretKey string, pro
 	return p, nil
 }
 
-func getLocalClientFromUrl(authToken string, url string) *openai.Client {
+func getLocalClientFromUrl(row model.Row, authToken string, url string) *openai.Client {
 	config := openai.DefaultConfig(authToken)
 	config.BaseURL = url
 
-	if hc := proxy.Local(url); hc != nil {
-		config.HTTPClient = hc
+	hc := proxy.Local(url)
+	if hc == nil {
+		hc = http.DefaultClient
 	}
+	config.HTTPClient = model.Relayed(hc, row, authToken)
 
 	c := openai.NewClientWithConfig(config)
 	return c
@@ -101,13 +108,13 @@ func (p *LocalEmbeddingProvider) calculatePrice(res *EmbeddingResult, lang strin
 func (p *LocalEmbeddingProvider) QueryVector(text string, ctx context.Context, lang string) ([]float32, *EmbeddingResult, error) {
 	var client *openai.Client
 	if p.typ == "Local" {
-		client = getLocalClientFromUrl(p.secretKey, p.providerUrl)
+		client = getLocalClientFromUrl(p.Row, p.secretKey, p.providerUrl)
 	} else if p.typ == "Azure" {
-		client = getAzureClientFromToken(p.deploymentName, p.secretKey, p.providerUrl, p.apiVersion)
+		client = getAzureClientFromToken(p.Row, p.deploymentName, p.secretKey, p.providerUrl, p.apiVersion)
 	} else if p.typ == "OpenAI" {
-		client = getProxyClientFromToken(p.secretKey)
+		client = getProxyClientFromToken(p.Row, p.secretKey)
 	} else if p.typ == "Custom" {
-		client = getLocalClientFromUrl(p.secretKey, p.providerUrl)
+		client = getLocalClientFromUrl(p.Row, p.secretKey, p.providerUrl)
 	}
 	model := p.subType
 	if model == "custom-embedding" && p.compatibleProvider != "" {

@@ -141,8 +141,23 @@ func Authorize(req *http.Request, provider *object.Provider) {
 		defaultEgress.rewriteRoute(req, routeID)
 		return
 	}
-	if defaultEgress.active(provider.Type, emptySecret) {
-		defaultEgress.rewrite(req, provider.Type, provider.Name)
+	// Authorized once already, and now addressed to the relay: it is told
+	// again whom to call, and never handed the row's key.
+	if typ := req.Header.Get(HeaderEgressProvider); typ != "" && defaultEgress.relays(req.URL) {
+		defaultEgress.rewrite(req, typ, provider.Name)
+		return
+	}
+	// Egress relays to a vendor's own host, so the host the request names
+	// decides. One inside the deployment keeps its own credential and goes
+	// there; under enforce any other is not sent.
+	host := strings.ToLower(req.URL.Hostname())
+	if typ := vendors[host]; typ != "" {
+		if defaultEgress.active(typ, emptySecret) {
+			defaultEgress.rewrite(req, typ, provider.Name)
+			return
+		}
+	} else if !ours(host) && EgressEnforced() && egressProviders[strings.ToLower(strings.TrimSpace(provider.Type))] {
+		refuse(req)
 		return
 	}
 	switch provider.Type {

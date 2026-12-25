@@ -26,11 +26,13 @@ import (
 	"unicode"
 
 	"github.com/hanzoai/go-openai"
+
 	"hanzo.ai/ai/i18n"
 	"hanzo.ai/ai/proxy"
 )
 
 type LocalModelProvider struct {
+	Row
 	typ                          string
 	subType                      string
 	deploymentName               string
@@ -99,7 +101,7 @@ func NewLocalModelProvider(typ string, subType string, secretKey string, tempera
 //
 // Verification is therefore the default and the exemption is narrowed to
 // loopback, where no attacker can stand between the two ends.
-func getLocalClientFromUrl(authToken string, url string) *openai.Client {
+func getLocalClientFromUrl(row Row, authToken string, url string) *openai.Client {
 	config := openai.DefaultConfig(authToken)
 	config.BaseURL = url
 
@@ -107,7 +109,7 @@ func getLocalClientFromUrl(authToken string, url string) *openai.Client {
 	if hc == nil {
 		hc = proxy.ProxyHttpClient
 	}
-	config.HTTPClient = relayed(hc, authToken)
+	config.HTTPClient = Relayed(hc, row, authToken)
 
 	c := openai.NewClientWithConfig(config)
 	return c
@@ -219,19 +221,19 @@ func flushDataThink(data string, eventType string, writer io.Writer, lang string
 // QueryText now refuses an absent client instead.
 func (p *LocalModelProvider) dialect() (client *openai.Client, flushThink func(string, string, io.Writer, string) error, flushStandard func(string, io.Writer, string) error) {
 	switch p.typ {
-	case "Local", "DigitalOcean", "Custom-think":
-		return getLocalClientFromUrl(p.secretKey, p.providerUrl), flushDataThink, nil
+	case "Local", "DigitalOcean", "Nvidia", "Custom-think":
+		return getLocalClientFromUrl(p.Row, p.secretKey, p.providerUrl), flushDataThink, nil
 	case "Zen", "Enso", "Hanzo":
 		// Hanzo's own upstreams speak the OpenAI dialect and may stream reasoning;
 		// the think flush writes the answer as the same "message" events the
 		// standard one does, and the reasoning as "reason" instead of dropping it.
-		return getLocalClientFromUrl(p.secretKey, p.providerUrl), flushDataThink, nil
+		return getLocalClientFromUrl(p.Row, p.secretKey, p.providerUrl), flushDataThink, nil
 	case "Azure":
-		return getAzureClientFromToken(p.deploymentName, p.secretKey, p.providerUrl, p.apiVersion), nil, flushDataAzure
+		return getAzureClientFromToken(p.Row, p.deploymentName, p.secretKey, p.providerUrl, p.apiVersion), nil, flushDataAzure
 	case "GitHub":
-		return getGitHubClientFromToken(p.secretKey, p.providerUrl), nil, flushDataOpenai
+		return getGitHubClientFromToken(p.Row, p.secretKey, p.providerUrl), nil, flushDataOpenai
 	case "Custom", "OpenRouter":
-		return getLocalClientFromUrl(p.secretKey, p.providerUrl), nil, flushDataOpenai
+		return getLocalClientFromUrl(p.Row, p.secretKey, p.providerUrl), nil, flushDataOpenai
 	}
 	return nil, nil, nil
 }

@@ -23,6 +23,7 @@ import (
 )
 
 type MoonshotModelProvider struct {
+	Row
 	temperature float32
 	subType     string
 	secretKey   string
@@ -110,6 +111,7 @@ func (p *MoonshotModelProvider) QueryText(question string, writer io.Writer, his
 	if err != nil {
 		return nil, err
 	}
+	localProvider.Row = p.Row
 
 	return answerVia(localProvider, p.calculatePrice, question, writer, history, prompt, knowledgeMessages, agentInfo, lang)
 }

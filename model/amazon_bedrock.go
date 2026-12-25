@@ -25,7 +25,9 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/bedrockruntime"
+
 	"hanzo.ai/ai/i18n"
+	"hanzo.ai/ai/proxy"
 )
 
 type AmazonBedrockModelProvider struct {
@@ -110,7 +112,7 @@ func (p *AmazonBedrockModelProvider) calculatePrice(modelResult *ModelResult, la
 }
 
 func (p *AmazonBedrockModelProvider) QueryText(question string, writer io.Writer, history []*RawMessage, prompt string, knowledgeMessages []*RawMessage, agentInfo *AgentInfo, lang string) (*ModelResult, error) {
-	cfg, err := config.LoadDefaultConfig(context.TODO(), config.WithRegion("us-west-2"))
+	cfg, err := config.LoadDefaultConfig(context.TODO(), config.WithRegion("us-west-2"), config.WithHTTPClient(Relayed(proxy.ProxyHttpClient, Row{}, "")))
 	if err != nil {
 		return nil, err
 	}

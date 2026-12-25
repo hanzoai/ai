@@ -25,9 +25,12 @@ import (
 	"sync"
 	"time"
 
+	ai "hanzo.ai/ai/model"
+
 	"github.com/hanzoai/dashscopego"
 
 	"github.com/hanzoai/dashscopego/paraformer"
+
 	"hanzo.ai/ai/i18n"
 )
 
@@ -103,6 +106,10 @@ func (p *AlibabacloudSpeechToTextProvider) ProcessAudio(audioReader io.Reader, c
 	model := paraformer.ParaformerRealTimeV1
 	if p.subType != "" {
 		model = p.subType
+	}
+	// This SDK takes no transport of ours.
+	if err := ai.Outside("dashscope.aliyuncs.com"); err != nil {
+		return nil, nil, err
 	}
 	client := dashscopego.NewTongyiClient(model, p.secretKey)
 

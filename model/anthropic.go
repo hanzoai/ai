@@ -25,11 +25,13 @@ import (
 
 	"github.com/anthropics/anthropic-sdk-go"
 	"github.com/anthropics/anthropic-sdk-go/option"
+
 	"hanzo.ai/ai/i18n"
 	"hanzo.ai/ai/proxy"
 )
 
 type AnthropicModelProvider struct {
+	Row
 	subType        string
 	secretKey      string
 	budgetTokens   int
@@ -95,7 +97,7 @@ func (p *AnthropicModelProvider) calculatePrice(modelResult *ModelResult, lang s
 func (p *AnthropicModelProvider) QueryText(question string, writer io.Writer, history []*RawMessage, prompt string, knowledgeMessages []*RawMessage, agentInfo *AgentInfo, lang string) (*ModelResult, error) {
 	client := anthropic.NewClient(
 		option.WithAPIKey(p.secretKey),
-		option.WithHTTPClient(proxy.ProxyHttpClient),
+		option.WithHTTPClient(Relayed(proxy.ProxyHttpClient, p.Row, p.secretKey)),
 	)
 
 	if strings.HasPrefix(question, "$CloudDryRun$") {

@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/leverly/ChatGLM/client"
+
 	"hanzo.ai/ai/i18n"
 )
 
@@ -66,6 +67,10 @@ func (p *ChatGLMModelProvider) calculatePrice(modelResult *ModelResult, lang str
 }
 
 func (p *ChatGLMModelProvider) QueryText(question string, writer io.Writer, history []*RawMessage, prompt string, knowledgeMessages []*RawMessage, agentInfo *AgentInfo, lang string) (*ModelResult, error) {
+	// This SDK takes no transport of ours.
+	if err := Outside("open.bigmodel.cn"); err != nil {
+		return nil, err
+	}
 	proxy := client.NewChatGLMClient(p.clientSecret, 30*time.Second)
 	messages := []client.Message{{Role: "user", Content: question}}
 	taskId, err := proxy.AsyncInvoke(p.subType, 0.2, messages)

@@ -17,6 +17,7 @@ package model
 
 import (
 	"github.com/hanzoai/go-openai"
+
 	"hanzo.ai/ai/proxy"
 )
 
@@ -36,9 +37,9 @@ func NewAzureModelProvider(typ string, subType string, deploymentName string, se
 	return p, nil
 }
 
-func getAzureClientFromToken(deploymentName string, authToken string, url string, apiVersion string) *openai.Client {
+func getAzureClientFromToken(row Row, deploymentName string, authToken string, url string, apiVersion string) *openai.Client {
 	config := openai.DefaultAzureConfig(authToken, url)
-	config.HTTPClient = relayed(proxy.ProxyHttpClient, authToken)
+	config.HTTPClient = Relayed(proxy.ProxyHttpClient, row, authToken)
 	if apiVersion != "" {
 		config.APIVersion = apiVersion
 	}

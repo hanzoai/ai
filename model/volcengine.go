@@ -24,6 +24,7 @@ import (
 
 	"github.com/volcengine/volcengine-go-sdk/service/arkruntime"
 	"github.com/volcengine/volcengine-go-sdk/service/arkruntime/model"
+
 	"hanzo.ai/ai/i18n"
 	"hanzo.ai/ai/log"
 )
@@ -183,7 +184,9 @@ func (p *VolcengineModelProvider) QueryText(question string, writer io.Writer, h
 	if !ok {
 		return nil, fmt.Errorf("%s", i18n.Translate(lang, "model:writer does not implement http.Flusher"))
 	}
-	client := arkruntime.NewClientWithApiKey(p.apiKey)
+	client := arkruntime.NewClientWithApiKey(p.apiKey, func(c *arkruntime.ClientConfig) {
+		c.HTTPClient = Relayed(c.HTTPClient, Row{}, p.apiKey)
+	})
 
 	// set request params
 	messages := []*model.ChatCompletionMessage{

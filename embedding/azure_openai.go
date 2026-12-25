@@ -17,6 +17,8 @@ package embedding
 
 import (
 	"github.com/hanzoai/go-openai"
+
+	"hanzo.ai/ai/model"
 	"hanzo.ai/ai/proxy"
 )
 
@@ -32,9 +34,9 @@ func NewAzureEmbeddingProvider(typ string, subType string, deploymentName string
 	return p, nil
 }
 
-func getAzureClientFromToken(deploymentName string, authToken string, url string, apiVersion string) *openai.Client {
+func getAzureClientFromToken(row model.Row, deploymentName string, authToken string, url string, apiVersion string) *openai.Client {
 	config := openai.DefaultAzureConfig(authToken, url)
-	config.HTTPClient = proxy.ProxyHttpClient
+	config.HTTPClient = model.Relayed(proxy.ProxyHttpClient, row, authToken)
 	if apiVersion != "" {
 		config.APIVersion = apiVersion
 	}

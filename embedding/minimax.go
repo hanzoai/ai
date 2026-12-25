@@ -23,6 +23,8 @@ import (
 	"io"
 	"net/http"
 
+	"hanzo.ai/ai/model"
+
 	"hanzo.ai/ai/i18n"
 )
 
@@ -98,7 +100,7 @@ func (p *MiniMaxEmbeddingProvider) QueryVector(text string, ctx context.Context,
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+apiKey)
 
-	client := &http.Client{}
+	client := model.Relayed(nil, model.Row{}, apiKey)
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, nil, err

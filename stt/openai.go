@@ -25,6 +25,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"hanzo.ai/ai/model"
 )
 
 // OpenAISpeechToTextProvider forwards to any OpenAI-compatible
@@ -34,6 +36,7 @@ import (
 // the upstream model (whisper family); language, when set, is the audio's
 // ISO-639-1 language hint, forwarded as the `language` form field.
 type OpenAISpeechToTextProvider struct {
+	model.Row
 	subType  string
 	secret   string
 	url      string
@@ -130,7 +133,7 @@ func (p *OpenAISpeechToTextProvider) ProcessAudio(audioData io.Reader, ctx conte
 		req.Header.Set("Authorization", "Bearer "+p.secret)
 	}
 
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := model.Relayed(http.DefaultClient, p.Row, p.secret).Do(req)
 	if err != nil {
 		return nil, nil, err
 	}

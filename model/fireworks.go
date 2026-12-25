@@ -19,6 +19,7 @@ import (
 )
 
 type FireworksModelProvider struct {
+	Row
 	subType          string
 	apiKey           string
 	temperature      float32
@@ -90,6 +91,7 @@ func (p *FireworksModelProvider) QueryText(question string, writer io.Writer, hi
 	if err != nil {
 		return nil, err
 	}
+	localProvider.Row = p.Row
 
 	modelResult, err := localProvider.QueryText(question, writer, history, prompt, knowledgeMessages, agentInfo, lang)
 	if err != nil {

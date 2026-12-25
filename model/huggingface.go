@@ -22,6 +22,7 @@ import (
 	"strings"
 
 	"github.com/hupe1980/go-huggingface"
+
 	"hanzo.ai/ai/i18n"
 	"hanzo.ai/ai/proxy"
 )
@@ -52,7 +53,7 @@ func (p *HuggingFaceModelProvider) calculatePrice(modelResult *ModelResult) erro
 func (p *HuggingFaceModelProvider) QueryText(question string, writer io.Writer, history []*RawMessage, prompt string, knowledgeMessages []*RawMessage, agentInfo *AgentInfo, lang string) (*ModelResult, error) {
 	ctx := context.Background()
 	client := huggingface.NewInferenceClient(p.secretKey, func(o *huggingface.InferenceClientOptions) {
-		o.HTTPClient = proxy.ProxyHttpClient
+		o.HTTPClient = Relayed(proxy.ProxyHttpClient, Row{}, p.secretKey)
 	})
 
 	if strings.HasPrefix(question, "$CloudDryRun$") {
