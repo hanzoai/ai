@@ -89,12 +89,12 @@ var upstreams = map[model.Upstream]func(Spec) (EmbeddingProvider, error){
 	model.Dummy: func(s Spec) (EmbeddingProvider, error) { return NewDummyEmbeddingProvider(s.Model) },
 }
 
-// Open reaches the upstream a spec names, answering (nil, nil) for one this build
-// does not speak to — the same absence the model side gives.
 // ErrNoEmbedding is a vendor answering a request with success and no embedding,
 // or half of one. It is the vendor's failure, and nothing is charged for it.
 var ErrNoEmbedding = errors.New("embedding: the vendor answered with no embedding")
 
+// Open reaches the upstream a spec names, answering (nil, nil) for one this build
+// does not speak to — the same absence the model side gives.
 func Open(s Spec) (EmbeddingProvider, error) {
 	reach, ok := upstreams[s.Upstream]
 	if !ok {

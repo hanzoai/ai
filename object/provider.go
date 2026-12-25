@@ -321,13 +321,6 @@ func GetDefaultKubernetesProvider(lang string) (*Provider, error) {
 	return nil, fmt.Errorf("%s", i18n.Translate(lang, "object:no Kubernetes provider found"))
 }
 
-// supported turns a provider constructor's answer into one answer.
-//
-// Every constructor below reports an unknown Type the same way — no error and no
-// provider — so a nil that arrives without one means we do not speak that type,
-// which is an error rather than a nil to carry off. That is the whole of what the
-// seven differed in nothing but, and each still names its own message because the
-// keys are what the locale files hold.
 // named tells a provider which row it was opened for, where it asks to know.
 func named(made any, p *Provider) {
 	if n, ok := made.(interface{ SetRow(string) }); ok {
@@ -335,6 +328,13 @@ func named(made any, p *Provider) {
 	}
 }
 
+// supported turns a provider constructor's answer into one answer.
+//
+// Every constructor below reports an unknown Type the same way — no error and no
+// provider — so a nil that arrives without one means we do not speak that type,
+// which is an error rather than a nil to carry off. That is the whole of what the
+// seven differed in nothing but, and each still names its own message because the
+// keys are what the locale files hold.
 func supported[T any](made T, err error, key string, providerType string, lang string) (T, error) {
 	var none T
 	if err != nil {
