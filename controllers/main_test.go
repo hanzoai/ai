@@ -19,6 +19,7 @@ import (
 // holds: a real key in the environment is one more account the pool walks, which a
 // test vendor benches on its first refusal.
 func TestMain(m *testing.M) {
+	offline()
 	FreeOnly = func() bool { return false }
 	for _, k := range object.OpenRouterKeys {
 		_ = os.Unsetenv(k)
