@@ -28,7 +28,7 @@ func TestResolveBillingKey_NilGateNoPanic(t *testing.T) {
 	p = p.with("Authorization", "Bearer sk-deadbeefcafe")
 
 	// Must not panic; must resolve no subject (fail-open when billing disabled).
-	subject, namespace, userKey := resolveBillingKey(p.Ctx)
+	subject, namespace, userKey, _ := resolveBillingKey(p.Ctx)
 	if subject != "" || namespace != "" || userKey != "" {
 		t.Fatalf("nil balanceGate must resolve no billing subject, got (%q, %q, %q)", subject, namespace, userKey)
 	}

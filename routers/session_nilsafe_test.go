@@ -54,7 +54,7 @@ func TestNoCredentialIsNobody(t *testing.T) {
 // and rate-limit by what this returns, so a fabricated subject would charge someone.
 func TestNoCredentialBillsNobody(t *testing.T) {
 	q := ask(http.MethodPost, "/v1/chat/completions")
-	subject, namespace, userKey := resolveBillingKey(q.Ctx)
+	subject, namespace, userKey, _ := resolveBillingKey(q.Ctx)
 	if subject != "" || namespace != "" || userKey != "" {
 		t.Fatalf("an anonymous request resolved a billing subject (%q, %q, %q)", subject, namespace, userKey)
 	}

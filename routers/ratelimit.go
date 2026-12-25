@@ -490,7 +490,7 @@ func limitSubject(c *zip.Ctx) []address.Bucket {
 		return lanes
 	}
 
-	if subject, _, _ := resolveBillingKey(c); subject != "" {
+	if subject, _, _, _ := resolveBillingKey(c); subject != "" {
 		return one(subject)
 	}
 	if key := extractAPIKey(c); strings.HasPrefix(key, "pk-") {

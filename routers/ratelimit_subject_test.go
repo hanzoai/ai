@@ -221,7 +221,7 @@ func TestWithBillingUnconfiguredCallersAreStillToldApart(t *testing.T) {
 
 	// What the subject resolves to with no gate: nothing, for everyone.
 	c := ask(http.MethodPost, "/v1/messages").with("x-api-key", "sk-anything").Ctx
-	if s, ns, uk := resolveBillingKey(c); s != "" || ns != "" || uk != "" {
+	if s, ns, uk, _ := resolveBillingKey(c); s != "" || ns != "" || uk != "" {
 		t.Fatalf("with no balance gate resolveBillingKey = (%q, %q, %q), want three empties", s, ns, uk)
 	}
 

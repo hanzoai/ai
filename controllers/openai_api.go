@@ -22,6 +22,7 @@ import (
 	"context"
 	"crypto/subtle"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -594,6 +595,23 @@ func getUserByAccessKey(accessKey string) (*iam.User, error) {
 	return &u, nil
 }
 
+// ErrKeyUnanswered marks the error of a key lookup IAM did not answer: it says
+// nothing about the key.
+var ErrKeyUnanswered = errors.New("IAM did not answer about the key")
+
+// unanswered carries that mark beside an error's own words.
+type unanswered struct{ error }
+
+func (u unanswered) Is(target error) bool { return target == ErrKeyUnanswered }
+
+func (u unanswered) Unwrap() error { return u.error }
+
+// HeldLocally reports whether key is one this process knows without IAM: an
+// upstream provider's, or the platform agent's.
+func HeldLocally(key string) bool {
+	return tryCloudAgentKeyFallback(key) != nil || object.HoldsProviderKey(key)
+}
+
 // askForKey asks IAM which principal a secret key speaks for: the principal's JSON,
 // or IAM's refusal. final says the answer is about the key, so it may be held; a
 // fault in reaching or reading IAM is not.
@@ -641,7 +659,7 @@ func askForKey(iamEndpoint, accessKey string) (json.RawMessage, bool, error) {
 		// The key travels in the query string, so a transport failure carries it:
 		// *url.Error prints the whole URL. Redacted before it becomes an error value,
 		// because from here it is logged and wrapped further.
-		return nil, false, fmt.Errorf("IAM request failed: %s", object.RedactKeys(err.Error()))
+		return nil, false, unanswered{fmt.Errorf("IAM request failed: %s", object.RedactKeys(err.Error()))}
 	}
 	defer resp.Body.Close()
 
@@ -664,13 +682,16 @@ func askForKey(iamEndpoint, accessKey string) (json.RawMessage, bool, error) {
 	// A refusal IAM named is a refusal we can relay, whatever the status line. It is
 	// about the key only when it carries a code.
 	if decodeErr == nil && (result.Code != "" || result.Status != "ok") {
-		return nil, result.Code != "", keyRefusal(result.Code, result.Msg, accessKey)
+		if result.Code == "" {
+			return nil, false, unanswered{keyRefusal(result.Code, result.Msg, accessKey)}
+		}
+		return nil, true, keyRefusal(result.Code, result.Msg, accessKey)
 	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, false, fmt.Errorf("IAM returned status %d and named no reason", resp.StatusCode)
+		return nil, false, unanswered{fmt.Errorf("IAM returned status %d and named no reason", resp.StatusCode)}
 	}
 	if decodeErr != nil {
-		return nil, false, fmt.Errorf("failed to parse IAM response: %w", decodeErr)
+		return nil, false, unanswered{fmt.Errorf("failed to parse IAM response: %w", decodeErr)}
 	}
 
 	// ok-with-nobody. IAM said the request succeeded and named no user, which this
@@ -689,7 +710,7 @@ func askForKey(iamEndpoint, accessKey string) (json.RawMessage, bool, error) {
 	}
 	var u iam.User
 	if err := json.Unmarshal(result.Data, &u); err != nil {
-		return nil, false, fmt.Errorf("failed to parse IAM response: %w", err)
+		return nil, false, unanswered{fmt.Errorf("failed to parse IAM response: %w", err)}
 	}
 	return result.Data, true, nil
 }

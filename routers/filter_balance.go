@@ -17,6 +17,7 @@ package routers
 import (
 	stdcontext "context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -57,6 +58,10 @@ const (
 	// cached. IAM key lookups are expensive (HTTP call); JWTs are cheap to
 	// parse but we cache them too for consistency.
 	userKeyCacheTTL = 5 * time.Minute
+
+	// keyRetryAfter is how many seconds a key that could not be checked asks its
+	// caller to wait.
+	keyRetryAfter = "5"
 )
 
 // ── Balance cache ───────────────────────────────────────────────────────────
@@ -177,7 +182,19 @@ func BalanceGateFilter(c *zip.Ctx) error {
 		return c.Continue()
 	}
 
-	subject, namespace, userKey := resolveBillingKey(c)
+	subject, namespace, userKey, err := resolveBillingKey(c)
+	if err != nil {
+		// IAM did not answer and nothing is held for this key, so who pays is not
+		// known: a paid request is not served on that. A free model has no one to
+		// ask for, and a key this process knows without IAM is the controller's.
+		if model := requestedModel(c); (model != "" && controllers.ModelCostsNothing(model, "")) || controllers.HeldLocally(extractAPIKey(c)) {
+			return c.Continue()
+		}
+		c.SetHeader("Retry-After", keyRetryAfter)
+		return refuse(c, http.StatusServiceUnavailable, "temporarily_unavailable",
+			[]byte(`{"error":{"message":"Your API key could not be checked; try again in a moment.","type":"server_error","code":"temporarily_unavailable"}}`),
+			"", "", time.Time{})
+	}
 	if subject == "" {
 		// Cannot identify the billing subject — let downstream auth filters handle rejection.
 		return c.Continue()
@@ -1218,8 +1235,10 @@ func isBalanceExempt(path, method string) bool {
 // Sources 2 and 3 read the credential through extractAPIKey, so a key names the
 // same payer on every transport this estate accepts it on.
 //
-// Returns ("", "", "") if the subject cannot be identified (fail-open: filter
-// skips). The userKey is the exact "owner/name" identity used for per-user
+// Returns ("", "", "") if the subject cannot be identified, and the filter then
+// passes the request on: the controller authenticates the credential itself and
+// holds it to the wallet, though not to the usage policy. An error is IAM not
+// answering about a key nothing is held for, which the filter refuses instead. The userKey is the exact "owner/name" identity used for per-user
 // exemption matching (mirrors the controller backstop), independent of whether
 // the billing subject collapses to the org slug for a pooled org.
 //
@@ -1228,25 +1247,28 @@ func isBalanceExempt(path, method string) bool {
 // asked about can be told apart from one already known — and the ceiling that
 // decides whether this request may spend a round trip is reachable without
 // spending one.
-func resolveBillingKey(c *zip.Ctx) (subject, namespace, userKey string) {
+func resolveBillingKey(c *zip.Ctx) (subject, namespace, userKey string, err error) {
 	subject, namespace, userKey, held := billingKey(c)
 	if held {
-		return subject, namespace, userKey
+		return subject, namespace, userKey, nil
 	}
 
 	// IAM API key (sk- prefix): resolve via IAM. An API key carries no signed
 	// membership set, so it never switches — it bills the org that owns it.
 	//
-	// The MISS is cached too, and deliberately: an upstream vendor key wears the
+	// A lookup IAM did not answer is not cached. The MISS is, and deliberately: an upstream vendor key wears the
 	// same sk- spelling and IAM will never own it, so caching only the hit would
 	// buy a fresh IAM round-trip on every request such a caller makes. A miss
-	// resolves no subject, which is the fail-open this gate already takes — the
-	// controller still bills that call against its provider row.
+	// resolves no subject, and the controller bills that call against its provider
+	// row.
 	token := extractAPIKey(c)
 	requested := strings.TrimSpace(c.Header("X-Org-Id"))
-	subject, namespace, userKey = balanceGate.resolveIAMKeySubject(token)
+	subject, namespace, userKey, err = balanceGate.resolveIAMKeySubject(token)
+	if err != nil {
+		return "", "", "", err
+	}
 	balanceGate.setUserKeyCache(token, requested, subject, namespace, userKey)
-	return subject, namespace, userKey
+	return subject, namespace, userKey, nil
 }
 
 // billingKey is resolveBillingKey without the round trip: it answers from a
@@ -1523,7 +1545,8 @@ func (bg *BalanceGate) getUserKeyCached(token, org string) (subject, namespace, 
 }
 
 // recheckUserKey resolves token afresh in the background and holds IAM's answer,
-// whatever it is — a revoked key comes back a miss. One re-check per (token, org) at
+// whatever it is — a revoked key comes back a miss. With no answer the held entry
+// stays, to its own limit. One re-check per (token, org) at
 // a time; inflight dedupes it beside the balance refreshes, under a key no subject
 // can spell.
 func (bg *BalanceGate) recheckUserKey(token, org string) {
@@ -1542,8 +1565,9 @@ func (bg *BalanceGate) recheckUserKey(token, org string) {
 			delete(bg.inflight, id)
 			bg.inflightMu.Unlock()
 		}()
-		subject, namespace, userKey := bg.resolveIAMKeySubject(token)
-		bg.setUserKeyCache(token, org, subject, namespace, userKey)
+		if subject, namespace, userKey, err := bg.resolveIAMKeySubject(token); err == nil {
+			bg.setUserKeyCache(token, org, subject, namespace, userKey)
+		}
 	}()
 }
 
@@ -1560,7 +1584,8 @@ func (bg *BalanceGate) setUserKeyCache(token, org, subject, namespace, userKey s
 // (subject, namespace, userKey). The namespace is the org `owner`; the subject
 // is account.Payer(account.Credential{Owner: owner, Name: name}).Subject() — so a
 // personal-org key bills per-user; the userKey is the exact "owner/name" for
-// exemption matching. Returns ("", "", "") on any error (fail-open).
+// exemption matching. An answer that the key is nobody's is ("", "", ""); the
+// error is only IAM not answering (controllers.ErrKeyUnanswered).
 //
 // The lookup itself is controllers.GetUserByAccessKey — the ONE key resolver, so
 // the billing subject and the authz principal are by construction the same
@@ -1568,16 +1593,19 @@ func (bg *BalanceGate) setUserKeyCache(token, org, subject, namespace, userKey s
 // carry a second copy that passed clientId/clientSecret as QUERY PARAMS; IAM
 // derives no principal from those, so it 401'd and this gate silently fail-opened
 // on every key. One resolver means that cannot drift again.
-func (bg *BalanceGate) resolveIAMKeySubject(apiKey string) (subject, namespace, userKey string) {
+func (bg *BalanceGate) resolveIAMKeySubject(apiKey string) (subject, namespace, userKey string, err error) {
 	u, err := controllers.GetUserByAccessKey(apiKey)
 	if err != nil {
 		log.Warning("balance_gate: IAM key resolve failed for key=%s: %v", maskKey(apiKey), err)
-		return "", "", ""
+		if errors.Is(err, controllers.ErrKeyUnanswered) {
+			return "", "", "", err
+		}
+		return "", "", "", nil
 	}
 	if u == nil || u.Owner == "" {
-		return "", "", ""
+		return "", "", "", nil
 	}
-	return u.PayerSubject(""), u.Owner, u.Owner + "/" + u.Name
+	return u.PayerSubject(""), u.Owner, u.Owner + "/" + u.Name, nil
 }
 
 // ── Cleanup ─────────────────────────────────────────────────────────────────

@@ -70,7 +70,7 @@ func TestResolveBillingKeyIgnoresAnUnbackedOrgHeader(t *testing.T) {
 	// The home answer, as the gate would have cached it on a first request.
 	bg.setUserKeyCache("sk-abc", "", "acme", "acme", "acme/user")
 
-	subject, namespace, _ := resolveBillingKey(billingCtx("Bearer sk-abc", "").Ctx)
+	subject, namespace, _, _ := resolveBillingKey(billingCtx("Bearer sk-abc", "").Ctx)
 	if subject != "acme" || namespace != "acme" {
 		t.Fatalf("home request = (%q, %q), want (acme, acme)", subject, namespace)
 	}
@@ -79,7 +79,7 @@ func TestResolveBillingKeyIgnoresAnUnbackedOrgHeader(t *testing.T) {
 	// if it were the switched org's, and it must not be served the switched org's
 	// wallet either — an sk- key has no membership proof, so it can only ever
 	// resolve its own owner.
-	subject, namespace, _ = resolveBillingKey(billingCtx("Bearer sk-abc", "zoo").Ctx)
+	subject, namespace, _, _ = resolveBillingKey(billingCtx("Bearer sk-abc", "zoo").Ctx)
 	if namespace == "zoo" {
 		t.Fatalf("an unbacked X-Org-Id moved the ledger to %q", namespace)
 	}
