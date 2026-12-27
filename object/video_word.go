@@ -15,15 +15,8 @@
 package object
 
 import (
-	"fmt"
 	"unicode"
-
-	"github.com/wangbin/jiebago"
-	"hanzo.ai/ai/i18n"
-	"hanzo.ai/ai/util"
 )
-
-var seg *jiebago.Segmenter = nil
 
 func isPunctuation(r rune) bool {
 	return !unicode.IsLetter(r) && !unicode.IsNumber(r)
@@ -38,25 +31,60 @@ func isNumber(s string) bool {
 	return true
 }
 
+func isCJKRune(r rune) bool {
+	return unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana)
+}
+
+// segmentWords splits text into Unicode words without requiring an external
+// dictionary. Non-CJK letter/number runs become single tokens; CJK runs emit
+// overlapping bigrams (matching len(word) > 3 filtering used by word clouds).
+func segmentWords(text string) []string {
+	var words []string
+	var buf []rune
+	var cjk []rune
+
+	flushWord := func() {
+		if len(buf) > 0 {
+			words = append(words, string(buf))
+			buf = buf[:0]
+		}
+	}
+	flushCJK := func() {
+		if len(cjk) >= 2 {
+			for i := 0; i+1 < len(cjk); i++ {
+				words = append(words, string(cjk[i:i+2]))
+			}
+		} else if len(cjk) == 1 {
+			words = append(words, string(cjk))
+		}
+		cjk = cjk[:0]
+	}
+
+	for _, r := range text {
+		switch {
+		case isCJKRune(r):
+			flushWord()
+			cjk = append(cjk, r)
+		case isPunctuation(r):
+			flushWord()
+			flushCJK()
+		default:
+			flushCJK()
+			buf = append(buf, r)
+		}
+	}
+	flushWord()
+	flushCJK()
+	return words
+}
+
 func (v *Video) PopulateWordCountMap(lang string) error {
 	if len(v.Segments) == 0 {
 		return nil
 	}
-	dictPath := "data/dict.txt"
-	if !util.FileExist(dictPath) {
-		return fmt.Errorf("%s", fmt.Sprintf(i18n.Translate(lang, "object:Cannot generate word cloud, the dict file: [%s] does not exist"), dictPath))
-	}
-	if seg == nil {
-		seg = &jiebago.Segmenter{}
-		err := seg.LoadDictionary(dictPath)
-		if err != nil {
-			return err
-		}
-	}
 	v.WordCountMap = map[string]int{}
 	for _, segment := range v.Segments {
-		words := seg.Cut(segment.Text, true)
-		for word := range words {
+		for _, word := range segmentWords(segment.Text) {
 			if len(word) > 3 && !isPunctuation([]rune(word)[0]) && !isNumber(word) {
 				v.WordCountMap[word]++
 			}

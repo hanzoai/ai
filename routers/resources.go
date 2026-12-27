@@ -244,10 +244,6 @@ var resources = []resource{
 	// ── ops ── the operational record.
 	{ns: "ai", path: "records", one: "Record", shape: object.Record{}, actions: []action{
 		{name: "batch", method: "AddRecords", collection: true},
-		{name: "commit", method: "CommitRecord", collection: true},
-		{name: "commit-second", method: "CommitRecordSecond", collection: true},
-		{name: "query", method: "QueryRecord", verb: "GET", collection: true},
-		{name: "query-second", method: "QueryRecordSecond", verb: "GET", collection: true},
 	}},
 	// NOT "connections": /v1/ai/connections is the AI Login Manager (org-scoped
 	// logins to third-party AI accounts, router.go). These are the remote-access

@@ -63,7 +63,6 @@ var demoModeAllowed = map[string]struct{}{
 	"search-docs": {}, "chat-docs": {},
 	// Session plumbing a live demo needs.
 	"add-node-tunnel": {}, "start-connection": {}, "stop-connection": {},
-	"commit-record": {}, "commit-record-second": {},
 }
 
 // isAllowedInDemoMode reports whether a demo visitor may make this request.

@@ -351,14 +351,6 @@ func AddRecord(record *Record, lang string) (bool, any, error) {
 		return false, nil, err
 	}
 	data := map[string]any{"name": record.Name}
-	if record.NeedCommit {
-		_, commitResult, err := CommitRecord(record, lang)
-		if err != nil {
-			data["error_text"] = err.Error()
-		} else {
-			data = commitResult
-		}
-	}
 	return true, data, nil
 }
 
@@ -366,7 +358,7 @@ func AddRecords(records []*Record, syncEnabled bool, lang string) (bool, any, er
 	if len(records) == 0 {
 		return false, nil, nil
 	}
-	validRecords, needCommitRecordsIdx, data, err := getValidAndNeedCommitRecords(records)
+	validRecords, _, data, err := getValidAndNeedCommitRecords(records)
 	if err != nil {
 		return false, nil, err
 	}
@@ -390,21 +382,6 @@ func AddRecords(records []*Record, syncEnabled bool, lang string) (bool, any, er
 	})
 	if err != nil {
 		return false, nil, err
-	}
-	// Send commit event for records that need to be committed
-	if len(needCommitRecordsIdx) > 0 {
-		if syncEnabled {
-			var needCommitRecords []*Record
-			for _, idx := range needCommitRecordsIdx {
-				needCommitRecords = append(needCommitRecords, validRecords[idx])
-			}
-			_, commitResults := CommitRecords(needCommitRecords, lang)
-			for i, idx := range needCommitRecordsIdx {
-				data[idx] = commitResults[i]
-			}
-		} else {
-			go ScanNeedCommitRecords()
-		}
 	}
 	return totalAffected != 0, data, nil
 }

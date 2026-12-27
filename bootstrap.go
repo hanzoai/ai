@@ -166,7 +166,6 @@ func doBootstrap() (err error) {
 	util.InitIpDb()
 	object.InitCleanupChats()
 	object.InitStoreCount()
-	object.InitCommitRecordsTask()
 	object.InitScanJobProcessor()
 	object.InitMessageTransactionRetry()
 

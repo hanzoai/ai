@@ -192,7 +192,6 @@ func TestPolicyKeyRoundTrip(t *testing.T) {
 		{"/v1/ai/stores/acme/thing/vectors", "POST", "refresh-store-vectors"},
 		{"/v1/ai/nodes/acme/thing/tunnel", "POST", "add-node-tunnel"},
 		{"/v1/ai/files/upload", "POST", "upload-file"},
-		{"/v1/ai/records/commit", "POST", "commit-record"},
 		// Not a table route — the caller must fall back to its own rule.
 		{"/v1/chat/completions", "POST", ""},
 		{"/v1/models", "GET", ""},
