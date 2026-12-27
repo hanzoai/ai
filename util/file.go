@@ -57,7 +57,9 @@ func downloadMaxmindFiles(cityExists, asnExists bool) {
 		filePath := filepath.Join(frontendBaseDir, "data", filename+".mmdb")
 		fileUrl := filepath.Join(repoURL, "raw", "master", filename+".mmdb")
 
-		EnsureFileFolderExists(filePath)
+		if err := os.MkdirAll(filepath.Dir(filePath), os.ModePerm); err != nil {
+			return err
+		}
 
 		log.Info("Downloading %s database from %s", filename, fileUrl)
 		buffer, err := DownloadFile(fileUrl)
@@ -83,14 +85,14 @@ func downloadMaxmindFiles(cityExists, asnExists bool) {
 	if !cityExists {
 		cityErr := downloadAndSave("GeoLite2-City")
 		if cityErr != nil {
-			slog.Warn("geolite2 city database not downloaded")
+			slog.Warn("geolite2 city database not downloaded", "err", cityErr)
 		}
 	}
 
 	if !asnExists {
 		asnErr := downloadAndSave("GeoLite2-ASN")
 		if asnErr != nil {
-			slog.Warn("geolite2 asn database not downloaded")
+			slog.Warn("geolite2 asn database not downloaded", "err", asnErr)
 		}
 	}
 	// Update status in util package
