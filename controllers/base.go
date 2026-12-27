@@ -19,7 +19,6 @@ import (
 	"context"
 	"encoding/gob"
 	"strings"
-	"time"
 
 	iam "hanzo.ai/ai/internal/iam"
 	"hanzo.ai/ai/log"
@@ -288,6 +287,19 @@ func reaches(user *iam.User, owner string) bool {
 	return r == "" || r == owner
 }
 
+// holds reports whether a row filed under owner is the caller's to open or change:
+// their own by name, their organization's when they administer it, any row when they
+// are the SuperAdmin. Nobody holds a row anonymously.
+func holds(user *iam.User, owner string) bool {
+	switch {
+	case user == nil || owner == "":
+		return false
+	case util.IsSuperAdmin(user), owner == user.Name:
+		return true
+	}
+	return util.IsAdmin(user) && owner == user.Owner
+}
+
 // Whether the caller reaches the row just read, for the reads that name one by
 // id. A row they do not reach answers the way a row that is not there answers, so
 // an id says nothing about what exists outside their own organization. The filter
@@ -412,13 +424,6 @@ func wrapActionResponse2(affected bool, data any, e ...error) *Response {
 }
 
 func (c *ApiController) Finish() {
-	if strings.HasPrefix(c.Path(), "/api") {
-		startTime := c.Locals("startTime")
-		if startTime != nil {
-			latency := time.Since(startTime.(time.Time)).Milliseconds()
-			object.ApiLatency.WithLabelValues(c.Path(), c.Method()).Observe(float64(latency))
-		}
-	}
 	c.errorLogFilter()
 }
 

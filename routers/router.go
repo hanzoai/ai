@@ -91,7 +91,6 @@ func registerAPI(app *zip.App) {
 	// every mounted plane with degradation detail. A second declaration in
 	// this table panics the mount — it took the AI instance down at
 	// v1.801.565, discovered only when the first lazy /v1 call arrived.
-	route(app, "/v1/metrics", "GET:GetMetrics")
 
 	// Unified chat — OpenAI-compatible completions with optional RAG.
 	// /v1/chat is the new canonical route; /v1/chat/completions is kept as an

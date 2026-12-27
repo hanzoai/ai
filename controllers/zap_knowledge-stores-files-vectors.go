@@ -62,7 +62,6 @@ import (
 
 	iam "hanzo.ai/ai/internal/iam"
 
-	"hanzo.ai/ai/conf"
 	"hanzo.ai/ai/object"
 	"hanzo.ai/ai/util"
 )
@@ -137,13 +136,10 @@ func zapKSFVScopedOwner(ctx context.Context, auth string, bodyOwner string) (str
 	return util.ScopeOwner(user, bodyOwner), user, nil
 }
 
-// zapRequireAdmin mirrors ApiController.RequireAdmin (preview passes; else an
-// org-level admin principal is required).
+// zapRequireAdmin mirrors ApiController.RequireAdmin: an org-level admin principal is
+// required.
 func zapRequireAdmin(ctx context.Context, auth string) (*iam.User, *zap.Message) {
 	user := zapPrincipal(ctx, auth)
-	if conf.IsPreviewMode() {
-		return user, nil
-	}
 	if !util.IsAdmin(user) {
 		msg, _ := zapError(http.StatusForbidden, "auth:this operation requires admin privilege")
 		return nil, msg
@@ -506,6 +502,9 @@ func zapGetStorageProvidersHandler(ctx context.Context, auth string, _ []byte) (
 // ── files ────────────────────────────────────────────────────────────────
 
 func zapGetGlobalFilesHandler(ctx context.Context, auth string, body []byte) (*zap.Message, error) {
+	if _, refuse := zapRequireSuperAdmin(ctx, auth); refuse != nil {
+		return refuse, nil
+	}
 	p := zapDecodeParams(body)
 	paged, offset, limit := zapPaginated(p)
 	if !paged {
@@ -516,9 +515,6 @@ func zapGetGlobalFilesHandler(ctx context.Context, auth string, body []byte) (*z
 		return zapOk(files)
 	}
 
-	if _, deny := zapRequireAdmin(ctx, auth); deny != nil {
-		return deny, nil
-	}
 	count, err := object.GetFileCount("", p.Field, p.Value)
 	if err != nil {
 		return zapError(http.StatusOK, err.Error())

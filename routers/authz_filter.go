@@ -135,6 +135,11 @@ var superAdminEndpoints = map[string]struct{}{
 	// Cluster topology / infrastructure.
 	"get-nodes": {}, "get-node": {}, "add-node": {}, "update-node": {}, "delete-node": {},
 	"get-k8s-status": {},
+	// The machine this process runs on: cores, memory, disk and network counters.
+	"get-system-info": {},
+	// Listings that read every tenant's rows with no owner in the query.
+	"get-global-files": {}, "get-global-videos": {}, "get-global-scales": {},
+	"get-activities": {},
 }
 
 func requiresSuperAdmin(controllerName string) bool {
@@ -147,7 +152,7 @@ func requiresSuperAdmin(controllerName string) bool {
 // anonymous request. permissionFilter fails closed (401) when NO credential is
 // present; the controller does the authoritative validation. Kept as an
 // explicit set — plus the ai/rag/ prefix below — so the many benign self-authing
-// or intentionally-anonymous paths (chat, models, health, metrics) are
+// or intentionally-anonymous paths (chat, models, health) are
 // unaffected. Names are the path minus "/v1/".
 // anonymousEndpoints are reachable with no credential, on purpose. Each is a
 // surface whose whole job is to answer a stranger: the model catalogue a client
@@ -169,7 +174,6 @@ var anonymousEndpoints = map[string]struct{}{
 	// credential is the one-use ticket POST /v1/voice/session minted from a
 	// bearer, and the voice handler refuses any upgrade without a live one.
 	"voice":            {},
-	"metrics":          {}, // scrape target
 	"ai/traffic/globe": {}, // public view
 	"chat/public":      {},
 	// The visitor's mic, bounded per visitor in its handler like chat/public.
@@ -367,7 +371,7 @@ func permissionFilter(c *zip.Ctx) error {
 	// get- nor update-" branch below with NO central gate. A present credential
 	// (Bearer OR session) is required here; the controller performs the
 	// authoritative validation. This is an explicit set, NOT a blanket default,
-	// so health and metrics stay reachable without a Bearer.
+	// so health stays reachable without a Bearer.
 	if requiresPresentCredential(controllerName) && !hasPresentCredential(c) {
 		return denyUnauthorized(c, unauthenticated(c))
 	}
@@ -397,7 +401,7 @@ func permissionFilter(c *zip.Ctx) error {
 	}
 
 	exemptedPaths := []string{
-		"get-account", "get-chats", "get-forms", "get-global-videos", "get-videos", "get-video", "get-messages",
+		"get-account", "get-chats", "get-forms", "get-videos", "get-video", "get-messages",
 		"delete-welcome-message", "get-message-answer", "get-answer",
 		"get-store", "get-global-stores",
 		"update-chat", "add-chat", "delete-chat", "update-message", "add-message",

@@ -318,9 +318,6 @@ var singletons = []singleton{
 	{ns: "ai", path: "version",
 		verbs: map[string]string{"GET": "GetVersionInfo"},
 		keys:  map[string]string{"GET": "get-version-info"}},
-	{ns: "ai", path: "prometheus",
-		verbs: map[string]string{"GET": "GetPrometheusInfo"},
-		keys:  map[string]string{"GET": "get-prometheus-info"}},
 
 	{ns: "ai", path: "k8s-status",
 		verbs: map[string]string{"GET": "GetK8sStatus"},

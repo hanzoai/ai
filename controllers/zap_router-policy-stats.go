@@ -141,14 +141,14 @@ func zapRPSScope(ctx context.Context, auth string) (user *iam.User, org string, 
 
 // zapRPSRequireOrgAdmin is zapRPSScope for a handler that changes or discloses an
 // org's router settings: a selection the claim refuses answers 403, and so does a
-// caller who does not administer the org (preview mode passes, as zapRequireAdmin).
+// caller who does not administer the org.
 func zapRPSRequireOrgAdmin(ctx context.Context, auth string) (*iam.User, string, *zap.Message) {
 	user, org, admin, err := zapRPSScope(ctx, auth)
 	if err != nil {
 		msg, _ := zapError(http.StatusForbidden, "auth:this organization is not available to this principal")
 		return nil, "", msg
 	}
-	if !admin && !conf.IsPreviewMode() {
+	if !admin {
 		msg, _ := zapError(http.StatusForbidden, "auth:this operation requires admin privilege")
 		return nil, "", msg
 	}

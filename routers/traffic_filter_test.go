@@ -70,7 +70,6 @@ func TestTrafficTapFilter_SkipsNonProductTraffic(t *testing.T) {
 	skip := []struct{ method, path string }{
 		{"OPTIONS", "/v1/chat/completions"},
 		{"GET", "/v1/health"},
-		{"GET", "/v1/metrics"},
 		{"GET", "/v1/ai/traffic/globe"},
 	}
 	for _, c := range skip {

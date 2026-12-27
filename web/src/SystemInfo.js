@@ -18,7 +18,6 @@ import {Loader2} from "lucide-react";
 import * as SystemBackend from "./backend/SystemInfo";
 import * as Setting from "./Setting";
 import i18next from "i18next";
-import PrometheusInfoTable from "./table/PrometheusInfoTable";
 
 function ProgressBar({percent}) {
   const color = percent > 80 ? "bg-red-500" : percent > 60 ? "bg-yellow-500" : "bg-green-500";
@@ -67,7 +66,6 @@ function SystemInfo() {
     networkSent: 0, networkRecv: 0, networkTotal: 0,
   });
   const [versionInfo, setVersionInfo] = useState({});
-  const [prometheusInfo, setPrometheusInfo] = useState({apiThroughput: [], apiLatency: [], totalThroughput: 0});
   const [loading, setLoading] = useState(true);
   const intervalRef = useRef(null);
 
@@ -100,9 +98,6 @@ function SystemInfo() {
         }).catch(error => {
           Setting.showMessage("error", `${i18next.t("general:Failed to get")}: ${error}`);
           stopTimer();
-        });
-        SystemBackend.getPrometheusInfo().then(res => {
-          setPrometheusInfo(res.data);
         });
       }, 2000);
 
@@ -185,14 +180,6 @@ function SystemInfo() {
       </div>
     );
 
-  const latencyUi = !prometheusInfo?.apiLatency || prometheusInfo.apiLatency.length <= 0
-    ? <Loader2 className="w-8 h-8 text-zinc-500 animate-spin mx-auto" />
-    : <PrometheusInfoTable prometheusInfo={prometheusInfo} table={"latency"} />;
-
-  const throughputUi = !prometheusInfo?.apiThroughput || prometheusInfo.apiThroughput.length <= 0
-    ? <Loader2 className="w-8 h-8 text-zinc-500 animate-spin mx-auto" />
-    : <PrometheusInfoTable prometheusInfo={prometheusInfo} table={"throughput"} />;
-
   const link = versionInfo?.version !== ""
     ? `https://github.com/hanzoai/cloud/releases/tag/${versionInfo?.version}`
     : "";
@@ -217,15 +204,6 @@ function SystemInfo() {
         </InfoCard>
         <InfoCard id="disk-card" title={i18next.t("system:Disk Usage")} loading={loading}>
           {diskUi}
-        </InfoCard>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <InfoCard id="latency-card" title={i18next.t("system:API Latency")} loading={loading}>
-          {latencyUi}
-        </InfoCard>
-        <InfoCard id="throughput-card" title={i18next.t("system:API Throughput")} loading={loading}>
-          {throughputUi}
         </InfoCard>
       </div>
 

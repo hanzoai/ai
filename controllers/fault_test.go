@@ -27,6 +27,7 @@ import (
 	openai "github.com/hanzoai/go-openai"
 
 	"hanzo.ai/ai/object"
+	metric "lux.network/metric"
 )
 
 // apiErr builds the typed error a provider HTTP failure arrives as, so these
@@ -603,13 +604,13 @@ func TestAFrontedBillingNoticeStillReachesTheCaller(t *testing.T) {
 	}
 }
 
-// scrape reads the text exposition through the SAME handler GET /v1/metrics
-// serves, so what this asserts is what a collector would actually pull — not
-// merely that a package variable moved.
+// scrape renders metric.DefaultRegistry, the registry the host pushes to o11y, so
+// what this asserts is what leaves the process — not merely that a package
+// variable moved.
 func scrape(t *testing.T) string {
 	t.Helper()
 	exposition := httptest.NewRecorder()
-	object.MetricsHandler().ServeHTTP(exposition, httptest.NewRequest(http.MethodGet, "/v1/metrics", nil))
+	metric.HandlerFor(metric.DefaultRegistry).ServeHTTP(exposition, httptest.NewRequest(http.MethodGet, "/", nil))
 	if exposition.Code != http.StatusOK {
 		t.Fatalf("metrics scrape = %d, want 200", exposition.Code)
 	}

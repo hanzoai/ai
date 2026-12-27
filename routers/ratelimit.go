@@ -519,8 +519,6 @@ func isRateLimitExempt(path string) bool {
 	switch {
 	case path == "/v1/health" || path == "/health":
 		return true
-	case path == "/v1/metrics" || path == "/metrics":
-		return true
 	case strings.HasPrefix(path, "/v1/ai/version"):
 		return true
 	case strings.HasPrefix(path, "/v1/ai/system"):

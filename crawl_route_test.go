@@ -71,7 +71,6 @@ func TestSearchRouteStillRegistered(t *testing.T) {
 
 func TestRegisterExcludingSkipsYieldedRoutes(t *testing.T) {
 	yielded := map[string]bool{
-		"/v1/metrics":      true,
 		"/v1/search":       true,
 		"/v1/search/stats": true,
 		"/v1/index":        true,

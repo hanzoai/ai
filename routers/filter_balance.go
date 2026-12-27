@@ -1160,8 +1160,6 @@ func isBalanceExempt(path, method string) bool {
 		return true
 	case path == "/v1/health" || path == "/health":
 		return true
-	case path == "/v1/metrics" || path == "/metrics":
-		return true
 	// Public marketing aggregate — the world.hanzo.ai live-traffic globe. It exposes
 	// only country/region counts + throughput rates (no IPs, no org/user), needs no
 	// auth and no balance. Same class as /v1/ai/router/stats?scope=platform.

@@ -401,7 +401,7 @@ func TrafficShouldRecord(path, method string) bool {
 		return false
 	}
 	switch {
-	case path == "/v1/health", path == "/v1/metrics":
+	case path == "/v1/health":
 		return false
 	case strings.HasPrefix(path, "/v1/ai/traffic/"):
 		return false

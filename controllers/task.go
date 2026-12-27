@@ -123,13 +123,10 @@ func (c *ApiController) GetTask() {
 		return
 	}
 
-	// Check ownership for non-admins
-	if !c.IsAdmin() && !c.IsPreviewMode() {
-		username := c.GetSessionUsername()
-		if task.Owner != username {
-			c.ResponseError(c.T("auth:Unauthorized operation"))
-			return
-		}
+	// The row is asked whose it is
+	if !holds(c.GetSessionUser(), task.Owner) {
+		c.ResponseError(c.T("auth:Unauthorized operation"))
+		return
 	}
 
 	c.ResponseOk(task)
@@ -170,13 +167,10 @@ func (c *ApiController) UpdateTask() {
 		return
 	}
 
-	// Check ownership for non-admins
-	if !c.IsAdmin() && !c.IsPreviewMode() {
-		username := c.GetSessionUsername()
-		if existingTask.Owner != username {
-			c.ResponseError(c.T("auth:Unauthorized operation"))
-			return
-		}
+	// The row is asked whose it is
+	if !holds(c.GetSessionUser(), existingTask.Owner) {
+		c.ResponseError(c.T("auth:Unauthorized operation"))
+		return
 	}
 
 	success, err := object.UpdateTask(id, &task)
@@ -279,13 +273,10 @@ func (c *ApiController) AnalyzeTask() {
 		return
 	}
 
-	if !c.IsAdmin() && !c.IsPreviewMode() {
-		username := c.GetSessionUsername()
-		if task.Owner != username {
-			log.Warn("[analyze-task] forbidden id=%s taskOwner=%s user=%s", id, task.Owner, username)
-			c.ResponseError(c.T("auth:Unauthorized operation"))
-			return
-		}
+	if !holds(c.GetSessionUser(), task.Owner) {
+		log.Warn("[analyze-task] forbidden id=%s taskOwner=%s user=%s", id, task.Owner, c.GetSessionUsername())
+		c.ResponseError(c.T("auth:Unauthorized operation"))
+		return
 	}
 
 	result, err := object.AnalyzeTask(task, c.GetAcceptLanguage())

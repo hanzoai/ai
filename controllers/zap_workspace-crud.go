@@ -95,7 +95,6 @@ func zapWorkspaceGate(user *iam.User, name string) *zap.Message {
 // group serves — these routes self-scope / self-authenticate in their controller,
 // so they skip the coarse org-admin gate.
 var zapWorkspaceExempt = map[string]bool{
-	"get-global-videos":    true,
 	"get-videos":           true,
 	"get-video":            true,
 	"get-tasks":            true,

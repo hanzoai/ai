@@ -32,7 +32,6 @@ func (c *ApiController) GetGlobalScales() {
 // @Tag Scale API
 // @router /get-scales [get]
 func (c *ApiController) GetScales() {
-	owner := c.Input().Get("owner")
 	limit := c.Input().Get("pageSize")
 	page := c.Input().Get("p")
 	field := c.Input().Get("field")
@@ -40,14 +39,12 @@ func (c *ApiController) GetScales() {
 	sortField := c.Input().Get("sortField")
 	sortOrder := c.Input().Get("sortOrder")
 
-	if c.IsAdmin() {
-		owner = ""
+	owner, ok := c.RequireSignedIn()
+	if !ok {
+		return
 	}
-	if !c.IsAdmin() {
-		username := c.GetSessionUsername()
-		if username != "" {
-			owner = username
-		}
+	if util.IsSuperAdmin(c.GetSessionUser()) {
+		owner = ""
 	}
 
 	if limit == "" || page == "" {
@@ -87,12 +84,9 @@ func (c *ApiController) GetScale() {
 		c.ResponseOk(nil)
 		return
 	}
-	if !c.IsAdmin() && !c.IsPreviewMode() {
-		username := c.GetSessionUsername()
-		if s.Owner != username {
-			c.ResponseForbidden(c.T("auth:Unauthorized operation"))
-			return
-		}
+	if !holds(c.GetSessionUser(), s.Owner) {
+		c.ResponseForbidden(c.T("auth:Unauthorized operation"))
+		return
 	}
 	c.ResponseOk(object.GetMaskedScale(s, true))
 }
@@ -148,12 +142,9 @@ func (c *ApiController) UpdateScale() {
 	} else {
 		s.State = object.ScaleStatePublic
 	}
-	if !c.IsAdmin() && !c.IsPreviewMode() {
-		username := c.GetSessionUsername()
-		if existing.Owner != username {
-			c.ResponseForbidden(c.T("auth:Unauthorized operation"))
-			return
-		}
+	if !holds(c.GetSessionUser(), existing.Owner) {
+		c.ResponseForbidden(c.T("auth:Unauthorized operation"))
+		return
 	}
 	success, err := object.UpdateScale(id, &s)
 	if err != nil {

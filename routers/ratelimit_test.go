@@ -191,8 +191,6 @@ func TestIsRateLimitExempt(t *testing.T) {
 	exemptPaths := []string{
 		"/v1/health",
 		"/health",
-		"/v1/metrics",
-		"/metrics",
 		"/v1/ai/version",
 		"/v1/ai/system",
 	}

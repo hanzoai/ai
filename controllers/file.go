@@ -45,10 +45,6 @@ func (c *ApiController) GetGlobalFiles() {
 
 		c.ResponseOk(files)
 	} else {
-		if !c.RequireAdmin() {
-			return
-		}
-
 		limit := util.ParseInt(limit)
 		count, err := object.GetFileCount("", field, value)
 		if err != nil {

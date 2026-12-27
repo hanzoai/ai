@@ -330,7 +330,7 @@ func zapGetChatHandler(ctx context.Context, auth string, body []byte) (*zap.Mess
 		return zapError(200, "Chat not found")
 	}
 
-	if !util.IsAdmin(user) && !conf.IsPreviewMode() {
+	if !util.IsAdmin(user) {
 		username := ""
 		if user != nil {
 			username = user.Name
@@ -549,11 +549,11 @@ func zapGetMessageHandler(ctx context.Context, auth string, body []byte) (*zap.M
 	if err != nil {
 		return zapError(200, err.Error())
 	}
-	if message == nil {
+	if message == nil || !reaches(user, message.Organization) {
 		return zapError(200, "Message not found")
 	}
 
-	if !util.IsAdmin(user) && !conf.IsPreviewMode() {
+	if !util.IsAdmin(user) {
 		username := ""
 		if user != nil {
 			username = user.Name

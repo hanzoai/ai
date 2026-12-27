@@ -58,7 +58,6 @@ func TestTrafficShouldRecord(t *testing.T) {
 	no := []struct{ path, method string }{
 		{"/v1/chat/completions", "OPTIONS"}, // preflight
 		{"/v1/health", "GET"},               // probe
-		{"/v1/metrics", "GET"},              // probe
 		{"/v1/ai/traffic/globe", "GET"},     // the poll itself must not self-count
 		{"/healthz", "GET"},                 // non-/v1
 		{"/", "GET"},                        // non-/v1

@@ -326,14 +326,10 @@ func (c *ApiController) CheckSignedIn() (string, bool) {
 	return userId, true
 }
 
+// RequireAdmin refuses a caller who does not administer their own org. Preview mode
+// opens reads; it never makes anyone an administrator.
 func (c *ApiController) RequireAdmin() bool {
-	// conf.IsPreviewMode() is env-first (DISABLE_PREVIEW_MODE), so flipping the
-	// lever on the deployed CR makes this enforce real admin with no rebuild.
-	if conf.IsPreviewMode() {
-		return true
-	}
-
-	if !c.IsAdmin() {
+	if !util.IsAdmin(c.principalUser()) {
 		c.ResponseForbidden(c.T("auth:this operation requires admin privilege"))
 		return false
 	}
@@ -347,9 +343,9 @@ func (c *ApiController) RequireAdmin() bool {
 // Bearer JWT via c.principalUser) and same policy (util.IsSuperAdmin) — so it is
 // belt-AND-suspenders: even if the filter is ever bypassed (e.g. a path-normalization
 // disagreement), the controller still refuses. Fail-closed: no principal → 401,
-// authenticated non-super-admin → 403. Unlike RequireAdmin it is NOT relaxed by
-// preview mode and checks the SuperAdmin, not org admin — these routes
-// govern the primary provider that backs the whole model catalog.
+// authenticated non-super-admin → 403. Unlike RequireAdmin it
+// checks the SuperAdmin, not org admin — these routes govern the primary
+// provider that backs the whole model catalog.
 func (c *ApiController) RequireSuperAdmin() bool {
 	user := c.principalUser()
 	if user == nil {
@@ -361,10 +357,6 @@ func (c *ApiController) RequireSuperAdmin() bool {
 		return false
 	}
 	return true
-}
-
-func (c *ApiController) IsPreviewMode() bool {
-	return conf.IsPreviewMode()
 }
 
 func (c *ApiController) IsAdmin() bool {

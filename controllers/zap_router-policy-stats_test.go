@@ -23,7 +23,6 @@ import (
 
 	"lux.network/zap"
 
-	"hanzo.ai/ai/conf"
 	"hanzo.ai/ai/object"
 )
 
@@ -90,16 +89,14 @@ func TestZapRPSOldCompoundPathsGone(t *testing.T) {
 }
 
 // TestZapRouterPolicyMethodAware proves the one /v1/ai/router/policy noun dispatches by
-// method: GET → the read (admin-gated, so 403 for a non-admin under non-preview),
+// method: GET → the read (admin-gated, so 403 for a non-admin),
 // and any unsupported verb → 405.
 func TestZapRouterPolicyMethodAware(t *testing.T) {
 	if st, _ := decodeCloudRPS(t, okMsg(zapRouterPolicyHandler(context.Background(), http.MethodPatch, "/v1/ai/router/policy", "", "", nil))); st != http.StatusMethodNotAllowed {
 		t.Errorf("PATCH /v1/ai/router/policy: status = %d, want 405", st)
 	}
-	if !conf.IsPreviewMode() {
-		if st, _ := decodeCloudRPS(t, okMsg(zapRouterPolicyHandler(context.Background(), http.MethodGet, "/v1/ai/router/policy", "", "", nil))); st != http.StatusForbidden {
-			t.Errorf("GET /v1/ai/router/policy non-admin: status = %d, want 403", st)
-		}
+	if st, _ := decodeCloudRPS(t, okMsg(zapRouterPolicyHandler(context.Background(), http.MethodGet, "/v1/ai/router/policy", "", "", nil))); st != http.StatusForbidden {
+		t.Errorf("GET /v1/ai/router/policy non-admin: status = %d, want 403", st)
 	}
 }
 
@@ -119,12 +116,9 @@ func TestZapRPSAuthRejection(t *testing.T) {
 	if st, _ := decodeCloudRPS(t, okMsg(zapPublishRouterArtifactMetaHandler(context.Background(), "", []byte(`{}`)))); st != 401 {
 		t.Errorf("publish-artifact-meta empty auth: status = %d, want 401", st)
 	}
-	// get-router-policy: org admin-gated → 403 for a non-admin (skipped under
-	// preview mode, which intentionally opens the admin CRUD).
-	if !conf.IsPreviewMode() {
-		if st, _ := decodeCloudRPS(t, okMsg(zapGetRouterPolicyHandler(context.Background(), "", nil))); st != 403 {
-			t.Errorf("get-router-policy non-admin: status = %d, want 403", st)
-		}
+	// get-router-policy: org admin-gated → 403 for a non-admin, in preview mode too.
+	if st, _ := decodeCloudRPS(t, okMsg(zapGetRouterPolicyHandler(context.Background(), "", nil))); st != 403 {
+		t.Errorf("get-router-policy non-admin: status = %d, want 403", st)
 	}
 }
 

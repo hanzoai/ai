@@ -133,8 +133,6 @@ func main() {
 	// untouched. Gated by ZAP_ENABLED via object.GetZapNode() returning nil.
 	controllers.InitForwardBridge(ai.Handler())
 
-	go object.ClearThroughputPerSecond()
-
 	// The Enso router flywheel (probe + trainer) is launched inside ai.Bootstrap (run
 	// above), the SINGLE shared boot sequence — so it is the ONE launch site and boots
 	// identically in this standalone and the embedded unified binary. Both self-gate on

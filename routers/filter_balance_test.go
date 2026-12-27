@@ -251,7 +251,6 @@ func TestCheckBalanceCachesWithinTTL(t *testing.T) {
 func TestBalanceExemptPaths(t *testing.T) {
 	exempt := []string{
 		"/v1/health", "/health",
-		"/v1/metrics", "/metrics",
 		"/v1/ai/version", "/v1/ai/system",
 		"/v1/ai/signin", "/v1/ai/signout", "/v1/ai/account",
 		// The model catalog is metadata, not metered inference: reading the

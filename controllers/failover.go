@@ -256,9 +256,8 @@ const (
 // cannot say which one is running. Both label sets are bounded — the providers are
 // the route table's, the reasons are the four above.
 //
-// It registers into the same DefaultRegistry that GET /v1/metrics serves
-// (object.MetricsHandler), which is the seam vmagent already scrapes. Alert on
-// rate(cloud_supply_refused[5m]) > 0.
+// It registers into metric.DefaultRegistry, which the host pushes to o11y. Alert on
+// a rise in cloud_supply_refused.
 var supplyRefused = metric.NewCounterVec(metric.CounterOpts{
 	Name: "cloud_supply_refused",
 	Help: "Requests refused because our own supply could not serve them, by provider and reason",

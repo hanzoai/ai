@@ -14,7 +14,7 @@
 
 // Native ZAP handlers for the "verticals + misc" route group (strangler migration
 // of form.go / form_data.go / article.go / scale.go / system_info.go /
-// prometheus.go / activity.go / org_settings.go / agent.go). Each re-implements its the controller layer
+// activity.go / org_settings.go / agent.go). Each re-implements its the controller layer
 // controller's logic against object/ + iam directly — it NEVER wraps the the controller layer
 // controller — mirroring controllers/zap_native.go:zapChatHandler and the CRUD
 // template in controllers/zap_chat-graph-crud.go.
@@ -30,7 +30,7 @@
 // route (super-admin endpoints first, then preview-mode read bypass, the benign-read
 // exempt list, and the org-admin gate for the non-exempt reads/writes), then each
 // handler re-runs its OWN in-controller check (scoped-owner sign-in, per-row
-// ownership via username match, RequireAdmin for the prometheus surface). This
+// ownership via username match). This
 // mirrors the exact belt-and-suspenders the HTTP path applies.
 //
 // Envelope parity: success/error use the SAME {status,msg,data,data2} Response the
@@ -56,7 +56,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"os"
 	"strings"
@@ -105,8 +104,6 @@ func registerZapVerticalsAndMisc() {
 	registerCloud("system.info", zapGetSystemInfoHandler)
 	registerCloud("system.version", zapGetVersionInfoHandler)
 	registerCloud("system.health", zapHealthHandler)
-	registerCloud("prometheus.info", zapGetPrometheusInfoHandler)
-	registerCloud("prometheus.metrics", zapGetMetricsHandler)
 	registerCloud("activities.list", zapGetActivitiesHandler)
 
 	// Per-org settings is now the method-aware HTTP-shaped route registered below
@@ -121,7 +118,6 @@ func registerZapVerticalsAndMisc() {
 	// registers as its own distinct exact prefix.
 
 	registerGatewayPath("/v1/health", zapHealthHandler)
-	registerGatewayPath("/v1/metrics", zapGetMetricsHandler)
 
 	// Per-org settings (super-admin) — ONE RESTful noun, method-aware: GET/PUT/DELETE
 	// /v1/ai/org/settings + GET /v1/ai/org/settings/list. HTTP-shaped (registerGatewayRoute)
@@ -146,6 +142,10 @@ func zapMiscDeny(status uint32, msg string) *zap.Message {
 var zapMiscSuperAdmin = map[string]struct{}{
 	"org/settings": {}, // the RESTful per-org settings noun (GET/PUT/DELETE + /list)
 	"routing":      {}, // the Zen and Enso routing catalogs (routing.go)
+
+	"get-system-info":   {}, // the machine this process runs on
+	"get-global-scales": {}, // every tenant's rows
+	"get-activities":    {}, // every tenant's rows
 }
 
 // zapMiscExempt is the group's slice of permissionFilter's benign-read/self-scoped
@@ -183,20 +183,6 @@ func zapMiscAuthz(name string, user *iam.User) *zap.Message {
 		return nil
 	}
 	if _, ok := zapMiscExempt[name]; ok {
-		return nil
-	}
-	if !util.IsAdmin(user) {
-		return zapMiscDeny(403, "this operation requires admin privilege")
-	}
-	return nil
-}
-
-// zapMiscRequireAdmin mirrors ApiController.RequireAdmin: preview mode is open,
-// otherwise an org admin is required (403). Used by the prometheus surface, whose
-// controllers self-guard with RequireAdmin (the filter leaves get-prometheus-info /
-// metrics preview-open).
-func zapMiscRequireAdmin(user *iam.User) *zap.Message {
-	if conf.IsPreviewMode() {
 		return nil
 	}
 	if !util.IsAdmin(user) {
@@ -557,18 +543,15 @@ func zapGetScalesHandler(ctx context.Context, auth string, body []byte) (*zap.Me
 		return deny, nil
 	}
 
-	owner := req.Owner
-	isAdmin := util.IsAdmin(user)
-	if isAdmin {
+	if user == nil {
+		return zapMiscDeny(401, "Please sign in first"), nil
+	}
+	owner := user.Name
+	switch {
+	case util.IsSuperAdmin(user):
 		owner = ""
-	} else {
-		username := ""
-		if user != nil {
-			username = user.Name
-		}
-		if username != "" {
-			owner = username
-		}
+	case util.IsAdmin(user):
+		owner = theirOrg(user) // where an admin's writes here are filed
 	}
 
 	if req.PageSize == "" || req.Page == "" {
@@ -607,14 +590,8 @@ func zapGetScaleHandler(ctx context.Context, auth string, body []byte) (*zap.Mes
 	if s == nil {
 		return zapOk(nil)
 	}
-	if !util.IsAdmin(user) && !conf.IsPreviewMode() {
-		username := ""
-		if user != nil {
-			username = user.Name
-		}
-		if s.Owner != username {
-			return zapError(403, "Unauthorized operation")
-		}
+	if !holds(user, s.Owner) {
+		return zapError(403, "Unauthorized operation")
 	}
 	return zapOk(object.GetMaskedScale(s, true))
 }
@@ -663,14 +640,8 @@ func zapUpdateScaleHandler(ctx context.Context, auth string, body []byte) (*zap.
 	} else {
 		s.State = object.ScaleStatePublic
 	}
-	if !isAdmin && !conf.IsPreviewMode() {
-		username := ""
-		if user != nil {
-			username = user.Name
-		}
-		if existing.Owner != username {
-			return zapError(403, "Unauthorized operation")
-		}
+	if !holds(user, existing.Owner) {
+		return zapError(403, "Unauthorized operation")
 	}
 	success, err := object.UpdateScale(id, &s)
 	if err != nil {
@@ -775,33 +746,6 @@ func zapGetVersionInfoHandler(ctx context.Context, auth string, _ []byte) (*zap.
 
 func zapHealthHandler(_ context.Context, _ string, _ []byte) (*zap.Message, error) {
 	return zapOk()
-}
-
-// ── prometheus.go parity (self-guards with RequireAdmin) ────────────────────────
-
-func zapGetPrometheusInfoHandler(ctx context.Context, auth string, _ []byte) (*zap.Message, error) {
-	if deny := zapMiscRequireAdmin(zapPrincipal(ctx, auth)); deny != nil {
-		return deny, nil
-	}
-	prometheusInfo, err := object.GetPrometheusInfo()
-	if err != nil {
-		return zapError(200, err.Error())
-	}
-	return zapOk(prometheusInfo)
-}
-
-// zapGetMetricsHandler mirrors ApiController.GetMetrics: the Prometheus text
-// exposition. It drives object.MetricsHandler() through an in-memory recorder (no
-// http.ResponseWriter held) and returns the raw exposition body — the console/
-// scraper reads it verbatim, exactly like the the router ServeHTTP path.
-func zapGetMetricsHandler(ctx context.Context, auth string, _ []byte) (*zap.Message, error) {
-	if deny := zapMiscRequireAdmin(zapPrincipal(ctx, auth)); deny != nil {
-		return deny, nil
-	}
-	rec := httptest.NewRecorder()
-	req, _ := http.NewRequest(http.MethodGet, "/v1/metrics", nil)
-	object.MetricsHandler().ServeHTTP(rec, req)
-	return object.BuildCloudResponse(200, rec.Body.Bytes(), "")
 }
 
 // ── activity.go parity ─────────────────────────────────────────────────────────

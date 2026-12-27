@@ -178,7 +178,7 @@ func TestWriteEndpointWithCredentialPassesFilter(t *testing.T) {
 }
 
 // TestBenignPathsNotCredentialGated — intentionally-anonymous paths (health,
-// metrics) must NOT be caught by the write-endpoint gate. The gate is an
+// the vendor catalogue) must NOT be caught by the write-endpoint gate. The gate is an
 // explicit set, not a blanket default.
 //
 // Memory is deliberately absent: it is per-person, so there is no anonymous
@@ -186,7 +186,6 @@ func TestWriteEndpointWithCredentialPassesFilter(t *testing.T) {
 func TestBenignPathsNotCredentialGated(t *testing.T) {
 	for _, p := range []struct{ method, path string }{
 		{"GET", "/v1/health"},
-		{"GET", "/v1/metrics"},
 		{"GET", "/v1/models/vendors/openrouter"},
 		{"GET", "/v1/models/vendors/openrouter/events"},
 	} {
@@ -216,7 +215,7 @@ func TestRequiresPresentCredentialClassification(t *testing.T) {
 	}
 	ungated := []string{
 		"chat/completions", "completions", "models", "messages",
-		"health", "metrics",
+		"health",
 		"get-account", "query-record", "query-record-second",
 		// "ai/memory" alone is not the memory family; only the "ai/memory/" prefix
 		// is, so an unrelated endpoint spelled with that word is unaffected.

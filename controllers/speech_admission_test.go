@@ -35,7 +35,7 @@ import (
 	"time"
 
 	iam "hanzo.ai/ai/internal/iam"
-	"hanzo.ai/ai/object"
+	metric "lux.network/metric"
 )
 
 // speechIdle starts a test from an empty ceiling and leaves one behind. The state
@@ -511,7 +511,7 @@ func TestNamingAnotherOrgSpendsYourOwn(t *testing.T) {
 // ceiling, and why" from the metrics endpoint alone, without asking a tenant and
 // without reading a log.
 //
-// It scrapes the SAME handler GET /v1/metrics serves, so this fails if the
+// It reads the registry the host pushes to o11y, so this fails if the
 // counters are recorded into a registry nobody exposes — the way a metric most
 // often turns out not to exist at the moment it is needed.
 func TestWhoIsAtTheirCeilingIsVisible(t *testing.T) {
@@ -525,7 +525,7 @@ func TestWhoIsAtTheirCeilingIsVisible(t *testing.T) {
 	refuse(t, "quietorg") // shut out by a full service
 
 	rr := httptest.NewRecorder()
-	object.MetricsHandler().ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/v1/metrics", nil))
+	metric.HandlerFor(metric.DefaultRegistry).ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/", nil))
 	scrape := rr.Body.String()
 
 	for _, want := range []string{
@@ -544,7 +544,7 @@ func TestWhoIsAtTheirCeilingIsVisible(t *testing.T) {
 		r()
 	}
 	rr = httptest.NewRecorder()
-	object.MetricsHandler().ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/v1/metrics", nil))
+	metric.HandlerFor(metric.DefaultRegistry).ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/", nil))
 	if strings.Contains(rr.Body.String(), `cloud_speech_slots{org="loudorg"}`) {
 		t.Errorf("an idle org still reports a slots series:\n%s", speechLines(rr.Body.String()))
 	}
