@@ -36,19 +36,19 @@ var (
 	cacheMu sync.RWMutex
 )
 
-// cachedPath answers where a prefix's file was put, if it has been.
-func cachedPath(prefix string) (string, bool) {
+// cachedPath answers where an organization's file for a prefix was put, if it has been.
+func cachedPath(org, prefix string) (string, bool) {
 	cacheMu.RLock()
 	defer cacheMu.RUnlock()
-	v, ok := cacheMap[prefix]
+	v, ok := cacheMap[org+"/"+prefix]
 	return v, ok
 }
 
-// rememberPath records where a prefix's file was put.
-func rememberPath(prefix, path string) {
+// rememberPath records where an organization's file for a prefix was put.
+func rememberPath(org, prefix, path string) {
 	cacheMu.Lock()
 	defer cacheMu.Unlock()
-	cacheMap[prefix] = path
+	cacheMap[org+"/"+prefix] = path
 }
 
 func init() {
@@ -91,7 +91,7 @@ func addFileToCache(key string, filename string, bs []byte) error {
 // @Success 200 {object} controllers.Response The Response object
 // @router /activate-file [post]
 func (c *ApiController) ActivateFile() {
-	_, ok := c.RequireSignedIn()
+	caller, ok := c.RequireSignedInUser()
 	if !ok {
 		return
 	}
@@ -106,7 +106,7 @@ func (c *ApiController) ActivateFile() {
 	}
 
 	path := fmt.Sprintf("%s/%s", cacheDir, key)
-	rememberPath(prefix, path)
+	rememberPath(caller.Owner, prefix, path)
 
 	if !util.FileExist(getAppPath(filename)) {
 		util.CopyFile(getAppPath(filename), getAppPath(prefix))
@@ -123,10 +123,14 @@ func (c *ApiController) ActivateFile() {
 // @Success 200 {string} string "get active file"
 // @router /get-active-file [get]
 func (c *ApiController) GetActiveFile() {
+	caller, ok := c.RequireSignedInUser()
+	if !ok {
+		return
+	}
 	prefix := c.Input().Get("prefix")
 
 	res := ""
-	if v, ok := cachedPath(prefix); ok {
+	if v, ok := cachedPath(caller.Owner, prefix); ok {
 		res = v
 	}
 

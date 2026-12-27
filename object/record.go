@@ -417,7 +417,7 @@ func DeleteRecord(record *Record) (bool, error) {
 	return affected != 0, nil
 }
 
-func (record *Record) getUniqueId() string {
+func (record *Record) UniqueId() string {
 	return fmt.Sprintf("%s/%d", record.Owner, record.Id)
 }
 
@@ -434,7 +434,7 @@ func (r *Record) updateErrorText(errText string, lang string) (bool, error) {
 	if r.Id != 0 {
 		affected, err := updateCols(adapter.db, "record", pkID(r.Id), dbx.Params{"error_text": r.ErrorText})
 		if err != nil {
-			return affected > 0, fmt.Errorf("%s", fmt.Sprintf(i18n.Translate(lang, "object:failed to update error text for record %s: %s"), r.getUniqueId(), err))
+			return affected > 0, fmt.Errorf("%s", fmt.Sprintf(i18n.Translate(lang, "object:failed to update error text for record %s: %s"), r.UniqueId(), err))
 		}
 		return affected > 0, nil
 	} else {

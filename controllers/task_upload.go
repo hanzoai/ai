@@ -38,7 +38,7 @@ import (
 // @Success 200 {object} controllers.Response The Response object
 // @router /upload-task-document [post]
 func (c *ApiController) UploadTaskDocument() {
-	userName, ok := c.RequireSignedIn()
+	caller, ok := c.RequireSignedInUser()
 	if !ok {
 		return
 	}
@@ -64,12 +64,9 @@ func (c *ApiController) UploadTaskDocument() {
 		return
 	}
 
-	// Check ownership for non-admins
-	if !c.IsAdmin() {
-		if task.Owner != userName {
-			c.ResponseError(c.T("auth:Unauthorized operation"))
-			return
-		}
+	if !holds(caller, task.Owner) {
+		c.ResponseError(c.T("auth:Unauthorized operation"))
+		return
 	}
 
 	// Validate file extension - only .docx and .pdf allowed
@@ -95,8 +92,8 @@ func (c *ApiController) UploadTaskDocument() {
 	}
 
 	// Upload file to storage
-	filePath := fmt.Sprintf("cloud/task-documents/%s/%s", userName, fileName)
-	fileUrl, err := object.UploadFileToStorageSafe(userName, "file", "UploadTaskDocument", filePath, fileBytes)
+	filePath := fmt.Sprintf("cloud/task-documents/%s/%s/%s", caller.Owner, caller.Name, fileName)
+	fileUrl, err := object.UploadFileToStorageSafe(caller.Name, "file", "UploadTaskDocument", filePath, fileBytes)
 	if err != nil {
 		c.ResponseError(err.Error())
 		return

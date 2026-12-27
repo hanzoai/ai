@@ -110,7 +110,7 @@ func (record *Record) toParam() string {
 
 func CommitRecord(record *Record, lang string) (bool, map[string]any, error) {
 	if record.Block != "" {
-		return false, nil, fmt.Errorf("%s", fmt.Sprintf(i18n.Translate(lang, "object:the record: %s has already been committed, blockId = %s"), record.getUniqueId(), record.Block))
+		return false, nil, fmt.Errorf("%s", fmt.Sprintf(i18n.Translate(lang, "object:the record: %s has already been committed, blockId = %s"), record.UniqueId(), record.Block))
 	}
 	client, provider, err := record.getRecordChainClient(record.Provider, lang)
 	if err != nil {
@@ -144,7 +144,7 @@ func CommitRecord(record *Record, lang string) (bool, map[string]any, error) {
 		// If the record ID is 0, it means batch insert, so using getId()
 		affected, err = UpdateRecordFields(record.getId(), data, lang)
 	} else {
-		affected, err = UpdateRecordFields(record.getUniqueId(), data, lang)
+		affected, err = UpdateRecordFields(record.UniqueId(), data, lang)
 	}
 	delete(data, "error_text")
 	// attach the name to the data for consistency
@@ -154,7 +154,7 @@ func CommitRecord(record *Record, lang string) (bool, map[string]any, error) {
 
 func CommitRecordSecond(record *Record, lang string) (bool, error) {
 	if record.Block2 != "" {
-		return false, fmt.Errorf("%s", fmt.Sprintf(i18n.Translate(lang, "object:the record: %s has already been committed, blockId = %s"), record.getUniqueId(), record.Block2))
+		return false, fmt.Errorf("%s", fmt.Sprintf(i18n.Translate(lang, "object:the record: %s has already been committed, blockId = %s"), record.UniqueId(), record.Block2))
 	}
 	client, provider, err := record.getRecordChainClient(record.Provider2, lang)
 	if err != nil {
@@ -172,7 +172,7 @@ func CommitRecordSecond(record *Record, lang string) (bool, error) {
 		"block_hash2":  blockHash,
 	}
 	// Update the record fields to avoid concurrent update race conditions
-	affected, err := UpdateRecordFields(record.getUniqueId(), data, lang)
+	affected, err := UpdateRecordFields(record.UniqueId(), data, lang)
 	return affected, err
 }
 

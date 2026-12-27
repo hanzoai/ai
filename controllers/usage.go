@@ -100,7 +100,7 @@ func (c *ApiController) GetRangeUsages() {
 // @Success 200 {array} string The Response object
 // @router /get-users [get]
 func (c *ApiController) GetUsers() {
-	_, ok := c.RequireSignedIn()
+	caller, ok := c.RequireSignedInUser()
 	if !ok {
 		return
 	}
@@ -109,10 +109,8 @@ func (c *ApiController) GetUsers() {
 		return
 	}
 
-	user := c.Input().Get("user")
 	storeName := c.Input().Get("store")
-	user = ""
-	users, err := object.GetUsers(storeName, user)
+	users, err := object.GetUsers(reach(caller), storeName)
 	if err != nil {
 		c.ResponseError(err.Error())
 		return
@@ -128,7 +126,7 @@ func (c *ApiController) GetUsers() {
 // @Success 200 {array} object.Usage The Response object
 // @router /get-usages [get]
 func (c *ApiController) GetUserTableInfos() {
-	_, ok := c.RequireSignedIn()
+	caller, ok := c.RequireSignedInUser()
 	if !ok {
 		return
 	}
@@ -137,10 +135,8 @@ func (c *ApiController) GetUserTableInfos() {
 		return
 	}
 
-	user := c.Input().Get("user")
 	storeName := c.Input().Get("store")
-	user = ""
-	userInfos, err := object.GetUserTableInfos(storeName, user)
+	userInfos, err := object.GetUserTableInfos(reach(caller), storeName)
 	if err != nil {
 		c.ResponseError(err.Error())
 		return

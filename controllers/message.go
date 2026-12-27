@@ -204,7 +204,12 @@ func (c *ApiController) AddMessage() {
 	// if originMessage not nil, means edit message, delete all later messages
 	if originMessage != nil {
 		// An edit rewrites a STORED turn and drops every turn after it, so the row's
-		// own user authorizes it — not the user this request carries.
+		// own user authorizes it — not the user this request carries. A name is unique
+		// only inside its organization, so the row's organization is asked first.
+		if originMessage.Organization != org {
+			c.ResponseError(fmt.Sprintf("The message: %s is not found", id))
+			return
+		}
 		if ok = c.IsCurrentUser(originMessage.User); !ok {
 			return
 		}

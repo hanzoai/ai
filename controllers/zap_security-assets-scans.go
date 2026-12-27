@@ -218,8 +218,8 @@ type zapScanAssetRequest struct {
 // HTTP path passes has no analogue on the ZAP wire, so language defaults to "en"
 // (parity with zapChatHandler).
 func zapScanAssetHandler(ctx context.Context, auth string, body []byte) (*zap.Message, error) {
-	if zapPrincipal(ctx, auth) == nil {
-		return zapError(http.StatusUnauthorized, "auth:Please sign in first")
+	if _, deny := zapRequireSuperAdmin(ctx, auth); deny != nil {
+		return deny, nil
 	}
 	var req zapScanAssetRequest
 	if err := json.Unmarshal(body, &req); err != nil {

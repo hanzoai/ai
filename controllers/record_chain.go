@@ -36,8 +36,12 @@ func (c *ApiController) CommitRecord() {
 		c.ResponseError(err.Error())
 		return
 	}
+	filed, ok := c.recordFor(record.UniqueId())
+	if !ok {
+		return
+	}
 
-	c.JSON(http.StatusOK, wrapActionResponse2(object.CommitRecord(&record, c.GetAcceptLanguage())))
+	c.JSON(http.StatusOK, wrapActionResponse2(object.CommitRecord(filed, c.GetAcceptLanguage())))
 }
 
 // CommitRecordSecond
@@ -54,8 +58,12 @@ func (c *ApiController) CommitRecordSecond() {
 		c.ResponseError(err.Error())
 		return
 	}
+	filed, ok := c.recordFor(record.UniqueId())
+	if !ok {
+		return
+	}
 
-	c.JSON(http.StatusOK, wrapActionResponse(object.CommitRecordSecond(&record, c.GetAcceptLanguage())))
+	c.JSON(http.StatusOK, wrapActionResponse(object.CommitRecordSecond(filed, c.GetAcceptLanguage())))
 }
 
 // QueryRecord
@@ -67,6 +75,9 @@ func (c *ApiController) CommitRecordSecond() {
 // @router /query-record [get]
 func (c *ApiController) QueryRecord() {
 	id := c.Input().Get("id")
+	if _, ok := c.recordFor(id); !ok {
+		return
+	}
 
 	res, err := object.QueryRecord(id, c.GetAcceptLanguage())
 	if err != nil {
@@ -86,6 +97,9 @@ func (c *ApiController) QueryRecord() {
 // @router /query-record-second [get]
 func (c *ApiController) QueryRecordSecond() {
 	id := c.Input().Get("id")
+	if _, ok := c.recordFor(id); !ok {
+		return
+	}
 
 	res, err := object.QueryRecordSecond(id, c.GetAcceptLanguage())
 	if err != nil {

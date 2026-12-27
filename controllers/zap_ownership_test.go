@@ -119,7 +119,7 @@ func TestEveryHttpWriteSaysWhoseRowItIs(t *testing.T) {
 		`reaches\(|storeFor\(|applicationFor\(|whose\(|RequireSuperAdmin\(|` +
 		`stored\(c, |replaced\(c, |listed\(c, |ownedBy\(|connectionFor\(|` +
 		`IsCurrentUser\(|requireMemoryIdentity\(|requireMemoryWriter\(|GetSessionUser\(|GetOrg\(|` +
-		`requireIndexAuth\(|RequirePrincipal\(|requireConnectionOrg\(|requireConnectionAdmin\(`)
+		`requireIndexAuth\(|recordFor\(|holds\(|RequirePrincipal\(|requireConnectionOrg\(|requireConnectionAdmin\(`)
 	writes := regexp.MustCompile(`object\.(Add|Update|Delete)\w+\(`)
 
 	// NOT YET ANSWERED.

@@ -202,10 +202,10 @@ func GetUsageMetadata(lang string, orgName ...string) (*UsageMetadata, error) {
 	return res, nil
 }
 
-func GetUsers(storeName, user string) ([]string, error) {
+func GetUsers(org, storeName string) ([]string, error) {
 	users := []string{}
 	userMap := map[string]bool{}
-	messages, err := GetMessages("admin", "", user, storeName)
+	messages, err := GetMessages("admin", org, "", storeName)
 	if err != nil {
 		return nil, err
 	}
@@ -218,8 +218,8 @@ func GetUsers(storeName, user string) ([]string, error) {
 	return users, nil
 }
 
-func GetUserTableInfos(storeName, user string) ([]*UserUsage, error) {
-	messages, err := GetMessages("admin", "", user, storeName)
+func GetUserTableInfos(org, storeName string) ([]*UserUsage, error) {
+	messages, err := GetMessages("admin", org, "", storeName)
 	if err != nil {
 		return nil, err
 	}

@@ -254,6 +254,9 @@ func zapAddRecordForFile(user *iam.User, action, sessionId, key, filename string
 // ── stores ───────────────────────────────────────────────────────────────
 
 func zapGetGlobalStoresHandler(ctx context.Context, auth string, body []byte) (*zap.Message, error) {
+	if _, deny := zapRequireSuperAdmin(ctx, auth); deny != nil {
+		return deny, nil
+	}
 	p := zapDecodeParams(body)
 	paged, offset, limit := zapPaginated(p)
 	if !paged {
@@ -264,9 +267,6 @@ func zapGetGlobalStoresHandler(ctx context.Context, auth string, body []byte) (*
 		return zapOk(stores)
 	}
 
-	if _, deny := zapRequireAdmin(ctx, auth); deny != nil {
-		return deny, nil
-	}
 	count, err := object.GetStoreCount(p.Name, p.Field, p.Value)
 	if err != nil {
 		return zapError(http.StatusOK, err.Error())
@@ -298,7 +298,7 @@ func zapGetStoresHandler(ctx context.Context, auth string, body []byte) (*zap.Me
 	return zapOk(stores)
 }
 
-func zapGetStoreHandler(_ context.Context, auth string, body []byte) (*zap.Message, error) {
+func zapGetStoreHandler(ctx context.Context, auth string, body []byte) (*zap.Message, error) {
 	p := zapDecodeParams(body)
 
 	var store *object.Store
@@ -310,6 +310,10 @@ func zapGetStoreHandler(_ context.Context, auth string, body []byte) (*zap.Messa
 	}
 	if err != nil {
 		return zapError(http.StatusOK, err.Error())
+	}
+
+	if store != nil && !store.IsDefault && !reaches(zapPrincipal(ctx, auth), store.Owner) {
+		return zapOk(nil)
 	}
 
 	// Populate builds absolute URLs from the request origin. ZAP has no Host, so
@@ -457,7 +461,8 @@ func zapDeleteStoreHandler(ctx context.Context, auth string, body []byte) (*zap.
 }
 
 func zapRefreshStoreVectorsHandler(ctx context.Context, auth string, body []byte) (*zap.Message, error) {
-	if _, deny := zapRequireSignedIn(ctx, auth); deny != nil {
+	user, deny := zapRequireSignedIn(ctx, auth)
+	if deny != nil {
 		return deny, nil
 	}
 	var store object.Store
@@ -465,7 +470,11 @@ func zapRefreshStoreVectorsHandler(ctx context.Context, auth string, body []byte
 		return zapError(http.StatusOK, err.Error())
 	}
 	p := zapDecodeParams(body)
-	ok, err := object.RefreshStoreVectors(&store, zapKSFVLang(p.Language))
+	filed, err := storeFor(user, store.GetId())
+	if err != nil {
+		return zapError(http.StatusOK, err.Error())
+	}
+	ok, err := object.RefreshStoreVectors(filed, zapKSFVLang(p.Language))
 	if err != nil {
 		return zapError(http.StatusOK, err.Error())
 	}
@@ -545,8 +554,11 @@ func zapGetFilesHandler(ctx context.Context, auth string, body []byte) (*zap.Mes
 	return zapOk(files)
 }
 
-func zapGetFileHandler(_ context.Context, _ string, body []byte) (*zap.Message, error) {
+func zapGetFileHandler(ctx context.Context, auth string, body []byte) (*zap.Message, error) {
 	p := zapDecodeParams(body)
+	if deny := zapReachable(ctx, auth, p.Id, reach); deny != nil {
+		return deny, nil
+	}
 	file, err := object.GetFile(p.Id)
 	if err != nil {
 		return zapError(http.StatusOK, err.Error())
@@ -619,13 +631,17 @@ func zapDeleteFileHandler(ctx context.Context, auth string, body []byte) (*zap.M
 }
 
 func zapRefreshFileVectorsHandler(ctx context.Context, auth string, body []byte) (*zap.Message, error) {
-	if _, deny := zapRequireSignedIn(ctx, auth); deny != nil {
+	user, deny := zapRequireSignedIn(ctx, auth)
+	if deny != nil {
 		return deny, nil
 	}
 	p := zapDecodeParams(body)
 	var file object.File
 	if err := json.Unmarshal(body, &file); err != nil {
 		return zapError(http.StatusOK, err.Error())
+	}
+	if !reaches(user, file.Owner) {
+		return zapError(http.StatusOK, "general:The file does not exist")
 	}
 	ok, err := object.RefreshFileVectors(&file, zapKSFVLang(p.Language))
 	if err != nil {
@@ -664,7 +680,8 @@ func zapUploadFileHandler(ctx context.Context, auth string, body []byte) (*zap.M
 // ── file activation cache ────────────────────────────────────────────────
 
 func zapActivateFileHandler(ctx context.Context, auth string, body []byte) (*zap.Message, error) {
-	if _, deny := zapRequireSignedIn(ctx, auth); deny != nil {
+	user, deny := zapRequireSignedIn(ctx, auth)
+	if deny != nil {
 		return deny, nil
 	}
 	p := zapDecodeParams(body)
@@ -674,7 +691,7 @@ func zapActivateFileHandler(ctx context.Context, auth string, body []byte) (*zap
 		return zapOk(false)
 	}
 	path := fmt.Sprintf("%s/%s", cacheDir, p.Key)
-	rememberPath(prefix, path)
+	rememberPath(user.Owner, prefix, path)
 
 	if !util.FileExist(getAppPath(p.Filename)) {
 		util.CopyFile(getAppPath(p.Filename), getAppPath(prefix))
@@ -682,10 +699,14 @@ func zapActivateFileHandler(ctx context.Context, auth string, body []byte) (*zap
 	return zapOk(true)
 }
 
-func zapGetActiveFileHandler(_ context.Context, _ string, body []byte) (*zap.Message, error) {
+func zapGetActiveFileHandler(ctx context.Context, auth string, body []byte) (*zap.Message, error) {
+	user, deny := zapRequireSignedIn(ctx, auth)
+	if deny != nil {
+		return deny, nil
+	}
 	p := zapDecodeParams(body)
 	res := ""
-	if v, ok := cachedPath(p.Prefix); ok {
+	if v, ok := cachedPath(user.Owner, p.Prefix); ok {
 		res = v
 	}
 	return zapOk(res)
@@ -774,7 +795,10 @@ func zapDeleteTreeFileHandler(ctx context.Context, auth string, body []byte) (*z
 
 // ── vectors ──────────────────────────────────────────────────────────────
 
-func zapGetGlobalVectorsHandler(_ context.Context, _ string, _ []byte) (*zap.Message, error) {
+func zapGetGlobalVectorsHandler(ctx context.Context, auth string, _ []byte) (*zap.Message, error) {
+	if _, deny := zapRequireSuperAdmin(ctx, auth); deny != nil {
+		return deny, nil
+	}
 	vectors, err := object.GetGlobalVectors()
 	if err != nil {
 		return zapError(http.StatusOK, err.Error())
@@ -814,8 +838,11 @@ func zapGetVectorsHandler(ctx context.Context, auth string, body []byte) (*zap.M
 	return zapOk(vectors, count)
 }
 
-func zapGetVectorHandler(_ context.Context, _ string, body []byte) (*zap.Message, error) {
+func zapGetVectorHandler(ctx context.Context, auth string, body []byte) (*zap.Message, error) {
 	p := zapDecodeParams(body)
+	if deny := zapReachable(ctx, auth, p.Id, reach); deny != nil {
+		return deny, nil
+	}
 	vector, err := object.GetVector(p.Id)
 	if err != nil {
 		return zapError(http.StatusOK, err.Error())

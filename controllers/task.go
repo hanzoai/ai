@@ -30,12 +30,11 @@ import (
 // @Success 200 {array} object.Task The Response object
 // @router /get-global-tasks [get]
 func (c *ApiController) GetGlobalTasks() {
-	owner := c.GetSessionUsername()
-	if c.IsAdmin() {
-		owner = ""
+	if !c.RequireSuperAdmin() {
+		return
 	}
 
-	tasks, err := object.GetGlobalTasks(owner)
+	tasks, err := object.GetGlobalTasks()
 	if err != nil {
 		c.ResponseError(err.Error())
 		return
@@ -52,9 +51,15 @@ func (c *ApiController) GetGlobalTasks() {
 // @Success 200 {array} object.Task The Response object
 // @router /get-tasks [get]
 func (c *ApiController) GetTasks() {
-	owner, allowed := c.GetScopedOwner()
-	if !allowed {
+	caller, ok := c.RequireSignedInUser()
+	if !ok {
 		return
+	}
+	// A task is filed under the person who added it, and only the SuperAdmin reads
+	// across people.
+	owner := caller.Name
+	if util.IsSuperAdmin(caller) {
+		owner = ""
 	}
 	limit := c.Input().Get("pageSize")
 	page := c.Input().Get("p")
@@ -62,18 +67,6 @@ func (c *ApiController) GetTasks() {
 	value := c.Input().Get("value")
 	sortField := c.Input().Get("sortField")
 	sortOrder := c.Input().Get("sortOrder")
-
-	if c.IsAdmin() {
-		owner = ""
-	}
-
-	// For non-admins, filter by their username
-	if !c.IsAdmin() {
-		username := c.GetSessionUsername()
-		if username != "" {
-			owner = username
-		}
-	}
 
 	if limit == "" || page == "" {
 		tasks, err := object.GetTasks(owner)

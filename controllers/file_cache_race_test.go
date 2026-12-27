@@ -18,8 +18,8 @@ func TestTheFileCacheIsReachedFromBothDoorsAtOnce(t *testing.T) {
 		go func(i int) {
 			defer wg.Done()
 			prefix := fmt.Sprintf("prefix-%d", i%8)
-			rememberPath(prefix, fmt.Sprintf("/cache/%d", i))
-			if _, ok := cachedPath(prefix); !ok {
+			rememberPath("acme", prefix, fmt.Sprintf("/cache/%d", i))
+			if _, ok := cachedPath("acme", prefix); !ok {
 				t.Errorf("%s was remembered and then not found", prefix)
 			}
 		}(i)
@@ -27,7 +27,7 @@ func TestTheFileCacheIsReachedFromBothDoorsAtOnce(t *testing.T) {
 	wg.Wait()
 
 	for i := range 8 {
-		if _, ok := cachedPath(fmt.Sprintf("prefix-%d", i)); !ok {
+		if _, ok := cachedPath("acme", fmt.Sprintf("prefix-%d", i)); !ok {
 			t.Errorf("prefix-%d is missing after the writes settled", i)
 		}
 	}

@@ -600,7 +600,7 @@ func zapUpdateMessageHandler(ctx context.Context, auth string, body []byte) (*za
 	if err != nil {
 		return zapError(200, err.Error())
 	}
-	if storedMessage == nil {
+	if storedMessage == nil || !reaches(user, storedMessage.Organization) {
 		return zapError(200, "The message: "+id+" is not found")
 	}
 	if deny := zapIsCurrentUser(user, storedMessage.User); deny != nil {
@@ -653,6 +653,9 @@ func zapAddMessageHandler(ctx context.Context, auth string, body []byte) (*zap.M
 	// If originMessage is non-nil this is an edit — drop all later messages. It
 	// rewrites a STORED turn, so that row's own user authorizes it.
 	if originMessage != nil {
+		if !reaches(user, originMessage.Organization) {
+			return zapError(200, "The message: "+id+" is not found")
+		}
 		if deny := zapIsCurrentUser(user, originMessage.User); deny != nil {
 			return deny, nil
 		}
@@ -663,7 +666,7 @@ func zapAddMessageHandler(ctx context.Context, auth string, body []byte) (*zap.M
 
 	addMessageAfterSuccess := true
 	if message.IsRegenerated {
-		messages, err := object.GetChatMessages(message.Chat, message.Organization)
+		messages, err := object.GetChatMessages(message.Chat, user.Owner)
 		if err != nil {
 			return zapError(200, err.Error())
 		}
@@ -888,8 +891,7 @@ type zapListGraphsRequest struct {
 
 // zapGetGlobalGraphsHandler mirrors ApiController.GetGlobalGraphs.
 func zapGetGlobalGraphsHandler(ctx context.Context, auth string, _ []byte) (*zap.Message, error) {
-	user := zapPrincipal(ctx, auth)
-	if deny := zapChatGraphAuthz("get-global-graphs", user); deny != nil {
+	if _, deny := zapRequireSuperAdmin(ctx, auth); deny != nil {
 		return deny, nil
 	}
 	graphs, err := object.GetGlobalGraphs()

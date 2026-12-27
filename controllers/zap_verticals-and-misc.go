@@ -232,7 +232,7 @@ func zapMiscDecodeList(body []byte) (zapMiscListRequest, *zap.Message) {
 // ── form.go parity ─────────────────────────────────────────────────────────────
 
 func zapGetGlobalFormsHandler(ctx context.Context, auth string, _ []byte) (*zap.Message, error) {
-	if deny := zapMiscAuthz("get-global-forms", zapPrincipal(ctx, auth)); deny != nil {
+	if _, deny := zapRequireSuperAdmin(ctx, auth); deny != nil {
 		return deny, nil
 	}
 	forms, err := object.GetGlobalForms()
@@ -282,6 +282,9 @@ func zapGetFormHandler(ctx context.Context, auth string, body []byte) (*zap.Mess
 	}
 	req, deny := zapMiscDecodeList(body)
 	if deny != nil {
+		return deny, nil
+	}
+	if deny := zapReachable(ctx, auth, req.ID, reach); deny != nil {
 		return deny, nil
 	}
 	form, err := object.GetForm(req.ID)
@@ -406,7 +409,7 @@ func zapGetFormDataHandler(ctx context.Context, auth string, body []byte) (*zap.
 // ── article.go parity ──────────────────────────────────────────────────────────
 
 func zapGetGlobalArticlesHandler(ctx context.Context, auth string, _ []byte) (*zap.Message, error) {
-	if deny := zapMiscAuthz("get-global-articles", zapPrincipal(ctx, auth)); deny != nil {
+	if _, deny := zapRequireSuperAdmin(ctx, auth); deny != nil {
 		return deny, nil
 	}
 	articles, err := object.GetGlobalArticles()
@@ -456,6 +459,9 @@ func zapGetArticleHandler(ctx context.Context, auth string, body []byte) (*zap.M
 	}
 	req, deny := zapMiscDecodeList(body)
 	if deny != nil {
+		return deny, nil
+	}
+	if deny := zapReachable(ctx, auth, req.ID, reach); deny != nil {
 		return deny, nil
 	}
 	article, err := object.GetArticle(req.ID)
@@ -523,7 +529,7 @@ func zapDeleteArticleHandler(ctx context.Context, auth string, body []byte) (*za
 // ── scale.go parity (its own admin/preview/username ownership logic) ────────────
 
 func zapGetGlobalScalesHandler(ctx context.Context, auth string, _ []byte) (*zap.Message, error) {
-	if deny := zapMiscAuthz("get-global-scales", zapPrincipal(ctx, auth)); deny != nil {
+	if _, deny := zapRequireSuperAdmin(ctx, auth); deny != nil {
 		return deny, nil
 	}
 	scales, err := object.GetGlobalScales()
@@ -751,7 +757,7 @@ func zapHealthHandler(_ context.Context, _ string, _ []byte) (*zap.Message, erro
 // ── activity.go parity ─────────────────────────────────────────────────────────
 
 func zapGetActivitiesHandler(ctx context.Context, auth string, body []byte) (*zap.Message, error) {
-	if deny := zapMiscAuthz("get-activities", zapPrincipal(ctx, auth)); deny != nil {
+	if _, deny := zapRequireSuperAdmin(ctx, auth); deny != nil {
 		return deny, nil
 	}
 	req, deny := zapMiscDecodeList(body)

@@ -249,7 +249,15 @@ func (c *ApiController) StartConnection() {
 // @Success 200 {object} Response
 // @router /stop-connection [post]
 func (c *ApiController) StopConnection() {
+	caller, ok := c.RequireSignedInUser()
+	if !ok {
+		return
+	}
 	connectionId := c.Input().Get("id")
+	if _, err := connectionFor(caller, connectionId); err != nil {
+		c.ResponseError(err.Error())
+		return
+	}
 
 	err := object.CloseConnection(connectionId, ForcedDisconnect, "The administrator forcibly closes the session")
 	if err != nil {

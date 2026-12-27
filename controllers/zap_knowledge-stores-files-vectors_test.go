@@ -20,6 +20,8 @@ import (
 	"strings"
 	"testing"
 
+	"hanzo.ai/ai/internal/authtest"
+	iam "hanzo.ai/ai/internal/iam"
 	"hanzo.ai/ai/object"
 )
 
@@ -28,8 +30,8 @@ import (
 // BEFORE touching the DB — the native-path re-enforcement of the the controller layer
 // RequireSignedIn / RequireAdmin gates. No DB adapter is initialized in this
 // unit test, so a handler that reached the store would panic; reaching the auth
-// assertion proves the gate ran first. The public read methods (get-global-*,
-// get-one, get-active) are intentionally excluded — they serve without a gate.
+// assertion proves the gate ran first. stores.get-one is not here: it reads the row
+// to learn whether it is the default store, which every tenant chats with.
 var gatedKnowledgeMethods = []string{
 	"stores.get", "stores.get-names", "stores.update", "stores.add",
 	"stores.delete", "stores.refresh-vectors", "storage.get-providers",
@@ -37,7 +39,8 @@ var gatedKnowledgeMethods = []string{
 	"files.refresh-vectors", "files.upload", "files.activate",
 	"treefiles.update", "treefiles.add", "treefiles.delete",
 	"vectors.get", "vectors.update", "vectors.add", "vectors.delete",
-	"vectors.delete-all",
+	"vectors.delete-all", "vectors.get-global", "vectors.get-one",
+	"stores.get-global", "files.get-global", "files.get-one", "files.get-active",
 }
 
 // TestZapKnowledgeAuthRejection asserts every gated handler fails closed on an
@@ -119,10 +122,11 @@ func TestZapKnowledgeOkEnvelopeParity(t *testing.T) {
 // activation cache lookup returns the mapped path in a 200 ok envelope, proving
 // the handler's decode + encode parity without a DB.
 func TestZapGetActiveFileHappyPath(t *testing.T) {
-	cacheMap["ECG"] = "/cache/session-1"
-	defer delete(cacheMap, "ECG")
+	rememberPath("acme", "ECG", "/cache/session-1")
+	defer delete(cacheMap, "acme/ECG")
+	mine := authtest.Bearer(t, iam.User{Owner: "acme", Name: "alice"})
 
-	msg, err := zapGetActiveFileHandler(context.Background(), "", []byte(`{"prefix":"ECG"}`))
+	msg, err := zapGetActiveFileHandler(context.Background(), mine, []byte(`{"prefix":"ECG"}`))
 	if err != nil {
 		t.Fatalf("unexpected err: %v", err)
 	}
@@ -139,7 +143,7 @@ func TestZapGetActiveFileHappyPath(t *testing.T) {
 	}
 
 	// Unknown prefix → empty string, still a 200 ok (mirrors GetActiveFile).
-	miss, _ := zapGetActiveFileHandler(context.Background(), "", []byte(`{"prefix":"nope"}`))
+	miss, _ := zapGetActiveFileHandler(context.Background(), mine, []byte(`{"prefix":"nope"}`))
 	mb := miss.Root().Bytes(object.CloudRespBody)
 	if !strings.Contains(string(mb), `"data":""`) {
 		t.Errorf("miss body = %s, want empty data", mb)

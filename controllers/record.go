@@ -84,27 +84,34 @@ func (c *ApiController) GetRecords() {
 // @Success 200 {object} object.Record The Response object
 // @router /get-record [get]
 func (c *ApiController) GetRecord() {
-	// Scoped like the list beside it. The id names an owner, but the lookup keys
-	// on a global row number and discards that half, so an id from one tenant
-	// reaches another tenant's row — and every row holds a request body. The
-	// caller's own owner is the one that decides, exactly as GetRecords does.
-	owner, allowed := c.GetScopedOwner()
-	if !allowed {
-		return
-	}
-	id := c.Input().Get("id")
-
-	record, err := object.GetRecord(id, c.GetAcceptLanguage())
-	if err != nil {
-		c.ResponseError(err.Error())
-		return
-	}
-	if record == nil || (owner != "" && record.Owner != owner) {
-		c.ResponseError("the record does not exist")
+	record, ok := c.recordFor(c.Input().Get("id"))
+	if !ok {
 		return
 	}
 
 	c.ResponseOk(record)
+}
+
+// recordFor is the stored record an id names, when the caller reaches it.
+//
+// The id names an owner, but a numeric one is looked up by row number and that half
+// is discarded, so an id written by one tenant finds another tenant's row. The row
+// is asked whose it is. The refusal is written here when ok is false.
+func (c *ApiController) recordFor(id string) (*object.Record, bool) {
+	caller, ok := c.RequireSignedInUser()
+	if !ok {
+		return nil, false
+	}
+	record, err := object.GetRecord(id, c.GetAcceptLanguage())
+	if err != nil {
+		c.ResponseError(err.Error())
+		return nil, false
+	}
+	if record == nil || !reaches(caller, record.Owner) {
+		c.ResponseError("the record does not exist")
+		return nil, false
+	}
+	return record, true
 }
 
 // UpdateRecord
@@ -116,11 +123,11 @@ func (c *ApiController) GetRecord() {
 // @Success 200 {object} controllers.Response The Response object
 // @router /update-record [post]
 func (c *ApiController) UpdateRecord() {
-	owner, allowed := c.GetScopedOwner()
-	if !allowed {
+	id := c.Input().Get("id")
+	filed, ok := c.recordFor(id)
+	if !ok {
 		return
 	}
-	id := c.Input().Get("id")
 
 	var record object.Record
 	err := json.Unmarshal(c.Body(), &record)
@@ -130,7 +137,7 @@ func (c *ApiController) UpdateRecord() {
 	}
 	// An audit row belongs to the organization that filed it, the one GetRecords
 	// reads back — not to whichever the body names.
-	record.Owner = owner
+	record.Owner, record.Organization = filed.Owner, filed.Organization
 
 	c.JSON(http.StatusOK, wrapActionResponse(object.UpdateRecord(id, &record, c.GetAcceptLanguage())))
 }
@@ -155,7 +162,7 @@ func (c *ApiController) AddRecord() {
 	}
 	// An audit row belongs to the organization that filed it, the one GetRecords
 	// reads back — not to whichever the body names.
-	record.Owner = owner
+	record.Owner, record.Organization = owner, owner
 
 	if record.ClientIp == "" {
 		record.ClientIp = c.getClientIp()
@@ -201,7 +208,7 @@ func (c *ApiController) AddRecords() {
 	// one filed on its own.
 	for _, record := range records {
 		if record != nil {
-			record.Owner = owner
+			record.Owner, record.Organization = owner, owner
 		}
 	}
 
@@ -236,19 +243,16 @@ func (c *ApiController) AddRecords() {
 // @Success 200 {object} controllers.Response The Response object
 // @router /delete-record [post]
 func (c *ApiController) DeleteRecord() {
-	owner, allowed := c.GetScopedOwner()
-	if !allowed {
-		return
-	}
 	var record object.Record
 	err := json.Unmarshal(c.Body(), &record)
 	if err != nil {
 		c.ResponseError(err.Error())
 		return
 	}
-	// An audit row belongs to the organization that filed it, the one GetRecords
-	// reads back — not to whichever the body names.
-	record.Owner = owner
+	filed, ok := c.recordFor(record.UniqueId())
+	if !ok {
+		return
+	}
 
-	c.JSON(http.StatusOK, wrapActionResponse(object.DeleteRecord(&record)))
+	c.JSON(http.StatusOK, wrapActionResponse(object.DeleteRecord(filed)))
 }

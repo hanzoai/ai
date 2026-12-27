@@ -139,7 +139,9 @@ var superAdminEndpoints = map[string]struct{}{
 	"get-system-info": {},
 	// Listings that read every tenant's rows with no owner in the query.
 	"get-global-files": {}, "get-global-videos": {}, "get-global-scales": {},
-	"get-activities": {},
+	"get-global-tasks": {}, "get-activities": {},
+	// Runs a scanner on this host against a target and a command the caller names.
+	"scan-asset": {},
 }
 
 func requiresSuperAdmin(controllerName string) bool {
@@ -178,6 +180,24 @@ var anonymousEndpoints = map[string]struct{}{
 	"chat/public":      {},
 	// The visitor's mic, bounded per visitor in its handler like chat/public.
 	"audio/transcriptions/public": {},
+}
+
+// openEntries are the resource-table entries a stranger may use: signing in and out,
+// the account read that answers who the visitor is, the build's version, and one
+// video by id, whose row says whether it is public.
+var openEntries = map[string]struct{}{
+	"signin": {}, "signout": {}, "get-account": {}, "get-version-info": {}, "get-video": {},
+}
+
+// isOpen reports whether a resource-table entry answers a stranger.
+func isOpen(controllerName string) bool {
+	_, ok := openEntries[controllerName]
+	return ok
+}
+
+// inTable reports whether a request addresses the resource table (resources.go).
+func inTable(rawPath, method string) bool {
+	return policyKey(strings.ToLower(path.Clean(rawPath)), method) != ""
 }
 
 // isAnonymous reports whether an endpoint is reachable with no credential.
@@ -373,6 +393,13 @@ func permissionFilter(c *zip.Ctx) error {
 	// authoritative validation. This is an explicit set, NOT a blanket default,
 	// so health stays reachable without a Bearer.
 	if requiresPresentCredential(controllerName) && !hasPresentCredential(c) {
+		return denyUnauthorized(c, unauthenticated(c))
+	}
+
+	// Everything in the resource table is somebody's row or an action on one, so its
+	// caller is VERIFIED here: a credential that is merely present proves nothing.
+	// The entries a stranger may use are named, and each answers for itself.
+	if inTable(c.Path(), c.Method()) && !isOpen(controllerName) && sessionOrBearerUser(c) == nil {
 		return denyUnauthorized(c, unauthenticated(c))
 	}
 

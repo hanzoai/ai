@@ -89,13 +89,9 @@ func GetMaskedTasks(tasks []*Task, isMaskEnabled bool) []*Task {
 	return tasks
 }
 
-func GetGlobalTasks(owner string) ([]*Task, error) {
+func GetGlobalTasks() ([]*Task, error) {
 	tasks := []*Task{}
-	q := adapter.db.Select().From("task").OrderBy("owner ASC", "created_time DESC")
-	if owner != "" {
-		q = q.AndWhere(dbx.HashExp{"owner": owner})
-	}
-	err := q.All(&tasks)
+	err := adapter.db.Select().From("task").OrderBy("owner ASC", "created_time DESC").All(&tasks)
 	if err != nil {
 		return tasks, err
 	}

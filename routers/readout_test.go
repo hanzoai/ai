@@ -2,6 +2,7 @@ package routers
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 
 	iam "hanzo.ai/ai/internal/iam"
@@ -19,6 +20,7 @@ func TestReadsAcrossTenantsAreSuperAdminOnly(t *testing.T) {
 		"/v1/ai/files/global",
 		"/v1/ai/videos/global",
 		"/v1/ai/scales/global",
+		"/v1/ai/tasks/global",
 		"/v1/ai/activities",
 	} {
 		if got := asUser(t, "GET", path, nil).through(permissionFilter).status(); got != http.StatusUnauthorized {
@@ -43,5 +45,48 @@ func TestNoPrometheusReadout(t *testing.T) {
 		if _, ok := table[path]; ok {
 			t.Errorf("%s is registered", path)
 		}
+	}
+}
+
+// TestTheTableAsksForAVerifiedCaller sweeps every route of the resource table with no
+// credential and with one that proves nothing. Both are strangers: only the entries
+// openEntries names answer them, with preview mode on.
+func TestTheTableAsksForAVerifiedCaller(t *testing.T) {
+	t.Setenv("DISABLE_PREVIEW_MODE", "false")
+	member := &iam.User{Owner: "maxpower", Name: "carol"}
+	app := zip.New(zip.Config{DisableStartupMessage: true, ReadBufferSize: 32 << 10})
+	Register(app)
+	swept := 0
+	for pattern := range Patterns(app) {
+		path := strings.NewReplacer(":owner", "acme", ":name", "thing").Replace(pattern)
+		for _, method := range []string{"GET", "POST", "PATCH", "PUT", "DELETE"} {
+			key := policyKey(path, method)
+			if key == "" {
+				continue
+			}
+			swept++
+			for who, q := range map[string]probe{
+				"no credential":  ask(method, path),
+				"a junk bearer":  withKey(method, path, "not-a-real-token"),
+				"a forged token": withKey(method, path, "eyJhbGciOiJub25lIn0.eyJvd25lciI6ImFkbWluIn0.c2lnbmF0dXJl"),
+			} {
+				got := q.through(permissionFilter).status()
+				if isOpen(key) {
+					if got == http.StatusUnauthorized && strings.HasPrefix(key, "get-") {
+						t.Errorf("%s %s (%s) refuses %s, and it is open", method, path, key, who)
+					}
+					continue
+				}
+				if got != http.StatusUnauthorized {
+					t.Errorf("%s %s (%s) with %s = %d, want 401", method, path, key, who, got)
+				}
+			}
+		}
+	}
+	if swept < 100 {
+		t.Fatalf("swept %d entries; the table is larger than that, so the sweep is not reading it", swept)
+	}
+	if got := asUser(t, "GET", "/v1/ai/tasks", member).through(permissionFilter).status(); got != http.StatusOK {
+		t.Errorf("a member's own tasks = %d, want through", got)
 	}
 }

@@ -180,6 +180,11 @@ func (c *ApiController) RefreshFileVectors() {
 		return
 	}
 
+	if !reaches(c.GetSessionUser(), file.Owner) {
+		c.ResponseError(c.T("general:The file does not exist"))
+		return
+	}
+
 	ok, err := object.RefreshFileVectors(&file, c.GetAcceptLanguage())
 	if err != nil {
 		c.ResponseError(err.Error())

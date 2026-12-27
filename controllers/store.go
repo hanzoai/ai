@@ -153,6 +153,11 @@ func (c *ApiController) GetStore() {
 		return
 	}
 
+	// The default store is the one every tenant chats with; any other is its owner's.
+	if store != nil && !store.IsDefault && !reachable(c, store.Owner) {
+		return
+	}
+
 	if store != nil {
 		host := c.Host()
 		origin := getOriginFromHost(host)
@@ -347,7 +352,13 @@ func (c *ApiController) RefreshStoreVectors() {
 		return
 	}
 
-	ok, err := object.RefreshStoreVectors(&store, c.GetAcceptLanguage())
+	filed, err := storeFor(c.GetSessionUser(), store.GetId())
+	if err != nil {
+		c.ResponseError(err.Error())
+		return
+	}
+
+	ok, err := object.RefreshStoreVectors(filed, c.GetAcceptLanguage())
 	if err != nil {
 		c.ResponseError(err.Error())
 		return

@@ -334,7 +334,8 @@ func zapDeployApplicationHandler(ctx context.Context, auth string, body []byte) 
 // ── undeploy-application (synchronous undeploy) ──────────────────────────
 
 func zapUndeployApplicationHandler(ctx context.Context, auth string, body []byte) (*zap.Message, error) {
-	if zapPrincipal(ctx, auth) == nil {
+	user := zapPrincipal(ctx, auth)
+	if user == nil {
 		return zapError(http.StatusUnauthorized, "auth:Please sign in first")
 	}
 	var p struct {
@@ -344,12 +345,9 @@ func zapUndeployApplicationHandler(ctx context.Context, auth string, body []byte
 		_ = json.Unmarshal(body, &p)
 	}
 
-	application, err := object.GetApplication(p.Id)
+	application, err := applicationFor(user, p.Id)
 	if err != nil {
 		return zapError(http.StatusOK, err.Error())
-	}
-	if application == nil {
-		return zapError(http.StatusOK, fmt.Sprintf("The application: %s is not found", p.Id))
 	}
 
 	owner, name, err := util.GetOwnerAndNameFromIdWithError(p.Id)
