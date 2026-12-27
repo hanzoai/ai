@@ -74,7 +74,13 @@ func syncModel(db *dbx.DB, model any) error {
 		if name == "" {
 			name = dbx.DefaultFieldMapFunc(f.Name)
 		}
-		cols = append(cols, column{name, pgType(f.Type), pk, isInt(f.Type)})
+		typ := pgType(f.Type)
+		// A default fills the rows a table already holds when the column is added, and the
+		// ones an older binary goes on inserting: a plain Go field cannot read NULL.
+		if value := f.Tag.Get("default"); value != "" {
+			typ += " DEFAULT " + value
+		}
+		cols = append(cols, column{name, typ, pk, isInt(f.Type)})
 	}
 	// A lone integer key is the row's number, which dbx.Insert leaves unset for the
 	// database to give (SQLite's rowid does; PostgreSQL needs an identity). BY DEFAULT,

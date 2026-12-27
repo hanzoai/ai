@@ -62,7 +62,7 @@ func TestOnlyAPublicVideoAnswersAReaderWithNoName(t *testing.T) {
 
 	for _, v := range []*object.Video{
 		{Owner: "alice", Name: "open", DisplayName: "the-open-one", IsPublic: true},
-		{Owner: "alice", Name: "shut", DisplayName: "the-shut-one"},
+		{Owner: "alice", Organization: "acme", Name: "shut", DisplayName: "the-shut-one"},
 	} {
 		if _, err := object.AddVideo(v); err != nil {
 			t.Fatal(err)
@@ -104,7 +104,7 @@ func TestAVideoIsWrittenOnlyByWhoseUploadItIs(t *testing.T) {
 	people := withIAM(t)
 
 	if _, err := object.AddVideo(&object.Video{
-		Owner: "alice", Name: "hers", DisplayName: "hers", State: "Draft",
+		Owner: "alice", Organization: "acme", Name: "hers", DisplayName: "hers", State: "Draft",
 	}); err != nil {
 		t.Fatal(err)
 	}

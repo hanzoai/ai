@@ -552,28 +552,25 @@ func zapGetScalesHandler(ctx context.Context, auth string, body []byte) (*zap.Me
 	if user == nil {
 		return zapMiscDeny(401, "Please sign in first"), nil
 	}
-	owner := user.Name
-	switch {
-	case util.IsSuperAdmin(user):
-		owner = ""
-	case util.IsAdmin(user):
-		owner = theirOrg(user) // where an admin's writes here are filed
+	org, owner := user.Owner, user.Name
+	if util.IsSuperAdmin(user) {
+		org, owner = "", ""
 	}
 
 	if req.PageSize == "" || req.Page == "" {
-		scales, err := object.GetScales(owner)
+		scales, err := object.GetScales(org, owner)
 		if err != nil {
 			return zapError(200, err.Error())
 		}
 		return zapOk(object.GetMaskedScales(scales, true))
 	}
 	limit := util.ParseInt(req.PageSize)
-	count, err := object.GetScaleCount(owner, req.Field, req.Value)
+	count, err := object.GetScaleCount(org, owner, req.Field, req.Value)
 	if err != nil {
 		return zapError(200, err.Error())
 	}
 	offset := paginationOffset(util.ParseInt(req.Page), limit)
-	scales, err := object.GetPaginationScales(owner, offset, limit, req.Field, req.Value, req.SortField, req.SortOrder)
+	scales, err := object.GetPaginationScales(org, owner, offset, limit, req.Field, req.Value, req.SortField, req.SortOrder)
 	if err != nil {
 		return zapError(200, err.Error())
 	}
@@ -596,7 +593,7 @@ func zapGetScaleHandler(ctx context.Context, auth string, body []byte) (*zap.Mes
 	if s == nil {
 		return zapOk(nil)
 	}
-	if !holds(user, s.Owner) {
+	if !filed(user, s.Organization, s.Owner) {
 		return zapError(403, "Unauthorized operation")
 	}
 	return zapOk(object.GetMaskedScale(s, true))
@@ -611,7 +608,7 @@ func zapGetPublicScalesHandler(ctx context.Context, auth string, _ []byte) (*zap
 	if user == nil || user.Name == "" {
 		return zapError(401, "Please sign in first")
 	}
-	scales, err := object.GetPublicScales("admin")
+	scales, err := object.GetPublicScales()
 	if err != nil {
 		return zapError(200, err.Error())
 	}
@@ -629,7 +626,10 @@ func zapUpdateScaleHandler(ctx context.Context, auth string, body []byte) (*zap.
 	}
 	// Whose row this is, not what the body said — the same answer this table's
 	// listing uses.
-	s.Owner = theirOrg(zapPrincipal(ctx, auth))
+	if user == nil {
+		return zapError(401, "Please sign in first")
+	}
+	s.Owner, s.Organization = user.Name, user.Owner
 	id := util.GetId(s.Owner, s.Name)
 	existing, err := object.GetScale(id)
 	if err != nil {
@@ -646,9 +646,10 @@ func zapUpdateScaleHandler(ctx context.Context, auth string, body []byte) (*zap.
 	} else {
 		s.State = object.ScaleStatePublic
 	}
-	if !holds(user, existing.Owner) {
+	if !filed(user, existing.Organization, existing.Owner) {
 		return zapError(403, "Unauthorized operation")
 	}
+	s.Organization = existing.Organization
 	success, err := object.UpdateScale(id, &s)
 	if err != nil {
 		return zapError(200, err.Error())
@@ -667,7 +668,10 @@ func zapAddScaleHandler(ctx context.Context, auth string, body []byte) (*zap.Mes
 	}
 	// Whose row this is, not what the body said — the same answer this table's
 	// listing uses.
-	s.Owner = theirOrg(zapPrincipal(ctx, auth))
+	if user == nil {
+		return zapError(401, "Please sign in first")
+	}
+	s.Owner, s.Organization = user.Name, user.Owner
 	if !util.IsAdmin(user) {
 		s.State = object.ScaleStatePublic
 	} else if s.State == object.ScaleStateHidden {
@@ -693,22 +697,16 @@ func zapDeleteScaleHandler(ctx context.Context, auth string, body []byte) (*zap.
 	}
 	// Whose row this is, not what the body said — the same answer this table's
 	// listing uses.
-	s.Owner = theirOrg(zapPrincipal(ctx, auth))
-	if !util.IsAdmin(user) {
-		username := ""
-		if user != nil {
-			username = user.Name
-		}
-		existing, err := object.GetScale(s.GetId())
-		if err != nil {
-			return zapError(200, err.Error())
-		}
-		if existing == nil {
-			return zapError(200, "The task does not exist")
-		}
-		if existing.Owner != username {
-			return zapError(403, "Unauthorized operation")
-		}
+	if user == nil {
+		return zapError(401, "Please sign in first")
+	}
+	s.Owner, s.Organization = user.Name, user.Owner
+	existing, err := object.GetScale(s.GetId())
+	if err != nil {
+		return zapError(200, err.Error())
+	}
+	if existing == nil || !filed(user, existing.Organization, existing.Owner) {
+		return zapError(200, "The task does not exist")
 	}
 	success, err := object.DeleteScale(&s)
 	if err != nil {

@@ -46,6 +46,7 @@ type Remark struct {
 type Video struct {
 	Owner          string         `db:"pk" json:"owner"`
 	Name           string         `db:"pk" json:"name"`
+	Organization   string         `json:"organization" default:"''"`
 	CreatedTime    string         `json:"createdTime"`
 	DisplayName    string         `json:"displayName"`
 	Description    string         `json:"description"`
@@ -96,9 +97,8 @@ func GetGlobalVideos() ([]*Video, error) {
 	return rowsWhere[Video]("video", dbx.HashExp{"is_public": true})
 }
 
-func GetVideos(owner string, lang string) ([]*Video, error) {
-	videos := []*Video{}
-	err := findAll(adapter.db, "video", &videos, dbx.HashExp{"owner": owner}, "created_time DESC")
+func GetVideos(org, owner, lang string) ([]*Video, error) {
+	videos, err := filedRows[Video]("video", org, owner)
 	if err != nil {
 		return videos, err
 	}
@@ -230,13 +230,13 @@ func (v *Video) refineVideoAndCoverUrl(lang string) error {
 	return nil
 }
 
-func GetVideoCount(owner string, field string, value string) (int64, error) {
-	return rowCount("video", owner, field, value)
+func GetVideoCount(org, owner, field, value string) (int64, error) {
+	return queryCount(filedQuery(org, owner, -1, -1, field, value, "", ""), "video")
 }
 
-func GetPaginationVideos(owner string, offset int, limit int, field string, value string, sortField string, sortOrder string, lang string) ([]*Video, error) {
+func GetPaginationVideos(org, owner string, offset int, limit int, field string, value string, sortField string, sortOrder string, lang string) ([]*Video, error) {
 	videos := []*Video{}
-	session := GetDbQuery(owner, offset, limit, field, value, sortField, sortOrder)
+	session := filedQuery(org, owner, offset, limit, field, value, sortField, sortOrder)
 	err := queryFind(session, "video", &videos)
 	if err != nil {
 		return videos, err

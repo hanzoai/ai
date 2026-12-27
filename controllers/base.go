@@ -300,6 +300,16 @@ func holds(user *iam.User, owner string) bool {
 	return util.IsAdmin(user) && owner == user.Owner
 }
 
+// filed reports whether a row a person filed is the caller's: theirs by name within
+// their own organization, any row when they are the SuperAdmin. A row that names no
+// organization is the SuperAdmin's alone, since a name repeats across organizations.
+func filed(user *iam.User, org, owner string) bool {
+	if user == nil || util.IsSuperAdmin(user) {
+		return user != nil
+	}
+	return org != "" && org == user.Owner && owner == user.Name
+}
+
 // Whether the caller reaches the row just read, for the reads that name one by
 // id. A row they do not reach answers the way a row that is not there answers, so
 // an id says nothing about what exists outside their own organization. The filter

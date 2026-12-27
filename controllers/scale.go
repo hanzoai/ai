@@ -39,16 +39,17 @@ func (c *ApiController) GetScales() {
 	sortField := c.Input().Get("sortField")
 	sortOrder := c.Input().Get("sortOrder")
 
-	owner, ok := c.RequireSignedIn()
+	caller, ok := c.RequireSignedInUser()
 	if !ok {
 		return
 	}
-	if util.IsSuperAdmin(c.GetSessionUser()) {
-		owner = ""
+	org, owner := caller.Owner, caller.Name
+	if util.IsSuperAdmin(caller) {
+		org, owner = "", ""
 	}
 
 	if limit == "" || page == "" {
-		scales, err := object.GetScales(owner)
+		scales, err := object.GetScales(org, owner)
 		if err != nil {
 			c.ResponseError(err.Error())
 			return
@@ -56,13 +57,13 @@ func (c *ApiController) GetScales() {
 		c.ResponseOk(object.GetMaskedScales(scales, true))
 	} else {
 		limit := util.ParseInt(limit)
-		count, err := object.GetScaleCount(owner, field, value)
+		count, err := object.GetScaleCount(org, owner, field, value)
 		if err != nil {
 			c.ResponseError(err.Error())
 			return
 		}
 		paginator := util.NewPaginator(c.PageAsked(), limit, count)
-		scales, err := object.GetPaginationScales(owner, paginator.Offset(), limit, field, value, sortField, sortOrder)
+		scales, err := object.GetPaginationScales(org, owner, paginator.Offset(), limit, field, value, sortField, sortOrder)
 		if err != nil {
 			c.ResponseError(err.Error())
 			return
@@ -84,7 +85,7 @@ func (c *ApiController) GetScale() {
 		c.ResponseOk(nil)
 		return
 	}
-	if !holds(c.GetSessionUser(), s.Owner) {
+	if !filed(c.GetSessionUser(), s.Organization, s.Owner) {
 		c.ResponseForbidden(c.T("auth:Unauthorized operation"))
 		return
 	}
@@ -101,7 +102,7 @@ func (c *ApiController) GetPublicScales() {
 		c.ResponseUnauthorized(c.T("auth:Please sign in first"))
 		return
 	}
-	scales, err := object.GetPublicScales("admin")
+	scales, err := object.GetPublicScales()
 	if err != nil {
 		c.ResponseError(err.Error())
 		return
@@ -142,10 +143,11 @@ func (c *ApiController) UpdateScale() {
 	} else {
 		s.State = object.ScaleStatePublic
 	}
-	if !holds(c.GetSessionUser(), existing.Owner) {
+	if !filed(c.GetSessionUser(), existing.Organization, existing.Owner) {
 		c.ResponseForbidden(c.T("auth:Unauthorized operation"))
 		return
 	}
+	s.Organization = existing.Organization
 	success, err := object.UpdateScale(id, &s)
 	if err != nil {
 		c.ResponseError(err.Error())
@@ -177,6 +179,7 @@ func (c *ApiController) AddScale() {
 	} else {
 		s.State = object.ScaleStatePublic
 	}
+	s.Organization = c.GetSessionUser().Owner
 	success, err := object.AddScale(&s)
 	if err != nil {
 		c.ResponseError(err.Error())
@@ -201,22 +204,14 @@ func (c *ApiController) DeleteScale() {
 	// Whose row this is, not what the body said — the same answer this table's
 	// listing uses.
 	s.Owner = owner
-	if !c.IsAdmin() {
-		username := c.GetSessionUsername()
-		id := s.GetId()
-		existing, err := object.GetScale(id)
-		if err != nil {
-			c.ResponseError(err.Error())
-			return
-		}
-		if existing == nil {
-			c.ResponseError(c.T("general:The task does not exist"))
-			return
-		}
-		if existing.Owner != username {
-			c.ResponseForbidden(c.T("auth:Unauthorized operation"))
-			return
-		}
+	existing, err := object.GetScale(s.GetId())
+	if err != nil {
+		c.ResponseError(err.Error())
+		return
+	}
+	if existing == nil || !filed(c.GetSessionUser(), existing.Organization, existing.Owner) {
+		c.ResponseError(c.T("general:The task does not exist"))
+		return
 	}
 	success, err := object.DeleteScale(&s)
 	if err != nil {

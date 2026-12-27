@@ -18,25 +18,25 @@ import (
 // to empty is what makes a delete a delete.
 func TestTheVerticalRowsLiveAndDieThroughTheirHandlers(t *testing.T) {
 	for _, tc := range []struct {
-		what                        string
+		what, owner                 string
 		list, get, add, update, del string
 		row, renamed                string
 	}{
 		{
-			what: "a form",
-			list: "forms.list", get: "form.get", add: "form.add", update: "form.update", del: "form.delete",
+			what:  "a form",
+			owner: "acme", list: "forms.list", get: "form.get", add: "form.add", update: "form.update", del: "form.delete",
 			row:     `{"owner":"acme","name":"f1","displayName":"First form"}`,
 			renamed: `{"owner":"acme","name":"f1","displayName":"Renamed form"}`,
 		},
 		{
-			what: "an article",
-			list: "articles.list", get: "article.get", add: "article.add", update: "article.update", del: "article.delete",
+			what:  "an article",
+			owner: "acme", list: "articles.list", get: "article.get", add: "article.add", update: "article.update", del: "article.delete",
 			row:     `{"owner":"acme","name":"a1","displayName":"First article"}`,
 			renamed: `{"owner":"acme","name":"a1","displayName":"Renamed article"}`,
 		},
 		{
-			what: "a scale",
-			list: "scales.list", get: "scale.get", add: "scale.add", update: "scale.update", del: "scale.delete",
+			what:  "a scale",
+			owner: "boss", list: "scales.list", get: "scale.get", add: "scale.add", update: "scale.update", del: "scale.delete",
 			row:     `{"owner":"acme","name":"sc1","displayName":"First scale"}`,
 			renamed: `{"owner":"acme","name":"sc1","displayName":"Renamed scale"}`,
 		},
@@ -65,9 +65,10 @@ func TestTheVerticalRowsLiveAndDieThroughTheirHandlers(t *testing.T) {
 			if len(rows) != 1 {
 				t.Fatalf("list returned %d rows (%s), want the one just added", len(rows), env.Data)
 			}
-			// It was filed into the caller's own org, which is the org the listing reads.
-			if rows[0]["owner"] != "acme" {
-				t.Errorf("owner = %v, want the caller's own org", rows[0]["owner"])
+			// It was filed where the listing reads: a form and an article under the
+			// caller's org, a scale under the caller.
+			if rows[0]["owner"] != tc.owner {
+				t.Errorf("owner = %v, want %s", rows[0]["owner"], tc.owner)
 			}
 
 			_, env = call(t, tc.update, auth, tc.renamed)

@@ -23,7 +23,7 @@ func tenants(t *testing.T) {
 	t.Cleanup(restore)
 	for _, org := range []string{"acme", "globex"} {
 		for what, err := range map[string]error{
-			"task":    second(object.AddTask(&object.Task{Owner: org + "-user", Name: "task"})),
+			"task":    second(object.AddTask(&object.Task{Owner: org + "-user", Organization: org, Name: "task"})),
 			"store":   second(object.AddStore(&object.Store{Owner: org, Name: "store", Prompt: org + " prompt"})),
 			"message": second(object.AddMessage(&object.Message{Owner: chatOwner, Name: org + "-message", User: org + "-user", Chat: org + "-chat", Organization: org, Text: org + " text"})),
 			"record":  third(object.AddRecord(&object.Record{Organization: org, Method: "POST", RequestUri: "/" + org}, "en")),

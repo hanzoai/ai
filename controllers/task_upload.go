@@ -64,7 +64,7 @@ func (c *ApiController) UploadTaskDocument() {
 		return
 	}
 
-	if !holds(caller, task.Owner) {
+	if !filed(caller, task.Organization, task.Owner) {
 		c.ResponseError(c.T("auth:Unauthorized operation"))
 		return
 	}

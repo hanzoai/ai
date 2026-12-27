@@ -63,13 +63,11 @@ func (c *ApiController) GetVideos() {
 		return
 	}
 
-	// UploadVideo stores the uploader's user name in Owner, so a listing scopes on
-	// the USER, not the organization — which is why GetScopedOwner's answer never
-	// matched a row here. The reserved org lists whoever it names, or everyone;
-	// every other caller gets their own uploads.
-	owner := user.Name
+	// A video is filed under its uploader's name and organization. The reserved org
+	// lists whoever it names, or everyone; every other caller gets their own uploads.
+	org, owner := user.Owner, user.Name
 	if util.IsSuperAdmin(user) {
-		owner = c.Input().Get("owner")
+		org, owner = "", c.Input().Get("owner")
 	}
 
 	limit := c.Input().Get("pageSize")
@@ -80,7 +78,7 @@ func (c *ApiController) GetVideos() {
 	sortOrder := c.Input().Get("sortOrder")
 
 	if limit == "" || page == "" {
-		videos, err := object.GetVideos(owner, c.GetAcceptLanguage())
+		videos, err := object.GetVideos(org, owner, c.GetAcceptLanguage())
 		if err != nil {
 			c.ResponseError(err.Error())
 			return
@@ -89,14 +87,14 @@ func (c *ApiController) GetVideos() {
 		c.ResponseOk(videos)
 	} else {
 		limit := util.ParseInt(limit)
-		count, err := object.GetVideoCount(owner, field, value)
+		count, err := object.GetVideoCount(org, owner, field, value)
 		if err != nil {
 			c.ResponseError(err.Error())
 			return
 		}
 
 		paginator := util.NewPaginator(c.PageAsked(), limit, count)
-		videos, err := object.GetPaginationVideos(owner, paginator.Offset(), limit, field, value, sortField, sortOrder, c.GetAcceptLanguage())
+		videos, err := object.GetPaginationVideos(org, owner, paginator.Offset(), limit, field, value, sortField, sortOrder, c.GetAcceptLanguage())
 		if err != nil {
 			c.ResponseError(err.Error())
 			return
@@ -131,12 +129,9 @@ func (c *ApiController) GetVideo() {
 	// whose uploads it is among — the name this table's listing scopes on — or a
 	// platform admin. A caller who is allowed neither gets the same answer as one
 	// asking for a video that is not there, which is all they are owed.
-	if !v.IsPublic {
-		user := c.GetSessionUser()
-		if user == nil || (user.Name != v.Owner && !util.IsSuperAdmin(user)) {
-			c.ResponseOk(nil)
-			return
-		}
+	if !v.IsPublic && !filed(c.GetSessionUser(), v.Organization, v.Owner) {
+		c.ResponseOk(nil)
+		return
 	}
 
 	if err = v.Play(c.GetAcceptLanguage()); err != nil {
@@ -160,25 +155,25 @@ func (c *ApiController) GetVideo() {
 // @Success 200 {object} controllers.Response The Response object
 // @router /update-video [post]
 func (c *ApiController) UpdateVideo() {
-	owner, signedIn := c.RequireSignedIn()
-	if !signedIn {
-		return
-	}
 	user, ok := c.RequireSignedInUser()
 	if !ok {
 		return
 	}
 
 	id := c.Input().Get("id")
-	// The id names the row that gets written, so the id is what has to belong to
-	// the caller. Stamping the body's Owner reads like the check and is not one:
-	// UpdateVideo takes the row's owner from the id and overwrites the stamp.
-	if !writable(c, owner, id) {
+	// The id names the row that gets written, so the stored row is asked whose it is.
+	existing, err := object.GetVideo(id)
+	if err != nil {
+		c.ResponseError(err.Error())
+		return
+	}
+	if existing == nil || !filed(user, existing.Organization, existing.Owner) {
+		c.ResponseError(fmt.Sprintf("the record: %s does not exist", id))
 		return
 	}
 
 	var video object.Video
-	err := json.Unmarshal(c.Body(), &video)
+	err = json.Unmarshal(c.Body(), &video)
 	if err != nil {
 		c.ResponseError(err.Error())
 		return
@@ -191,6 +186,7 @@ func (c *ApiController) UpdateVideo() {
 		}
 	}
 
+	video.Organization = existing.Organization
 	success, err := object.UpdateVideo(id, &video)
 	if err != nil {
 		c.ResponseError(err.Error())
@@ -207,7 +203,12 @@ func (c *ApiController) UpdateVideo() {
 // @Param body body object.Video true "The details of the video"
 // @Success 200 {object} controllers.Response The Response object
 // @router /add-video [post]
-func (c *ApiController) AddVideo() { stored(c, c.RequireSignedIn, object.AddVideo) }
+func (c *ApiController) AddVideo() {
+	stored(c, c.RequireSignedIn, func(video *object.Video) (bool, error) {
+		video.Organization = c.GetSessionUser().Owner
+		return object.AddVideo(video)
+	})
+}
 
 // DeleteVideo
 // @Title DeleteVideo
@@ -216,7 +217,15 @@ func (c *ApiController) AddVideo() { stored(c, c.RequireSignedIn, object.AddVide
 // @Param body body object.Video true "The details of the video"
 // @Success 200 {object} controllers.Response The Response object
 // @router /delete-video [post]
-func (c *ApiController) DeleteVideo() { stored(c, c.RequireSignedIn, object.DeleteVideo) }
+func (c *ApiController) DeleteVideo() {
+	stored(c, c.RequireSignedIn, func(video *object.Video) (bool, error) {
+		existing, err := object.GetVideo(video.GetId())
+		if err != nil || existing == nil || !filed(c.GetSessionUser(), existing.Organization, existing.Owner) {
+			return false, err
+		}
+		return object.DeleteVideo(existing)
+	})
+}
 
 func updateVideoCoverUrl(id string, videoId string) error {
 	for range 30 {
@@ -388,24 +397,25 @@ func (c *ApiController) UploadVideo() {
 	}
 
 	v := &object.Video{
-		Owner:       userName,
-		Name:        fileId,
-		CreatedTime: util.GetCurrentTime(),
-		DisplayName: fileId,
-		Tag:         "",
-		Type:        ext,
-		VideoId:     videoId,
-		CoverUrl:    "",
-		AudioUrl:    audioUrl,
-		Labels:      []*object.Label{},
-		Segments:    segments,
-		DataUrls:    []string{},
-		DataUrl:     "",
-		TagOnPause:  false,
-		Remarks:     []*object.Remark{},
-		Remarks2:    []*object.Remark{},
-		State:       "Draft",
-		Keywords:    []string{},
+		Owner:        userName,
+		Name:         fileId,
+		Organization: c.GetSessionUser().Owner,
+		CreatedTime:  util.GetCurrentTime(),
+		DisplayName:  fileId,
+		Tag:          "",
+		Type:         ext,
+		VideoId:      videoId,
+		CoverUrl:     "",
+		AudioUrl:     audioUrl,
+		Labels:       []*object.Label{},
+		Segments:     segments,
+		DataUrls:     []string{},
+		DataUrl:      "",
+		TagOnPause:   false,
+		Remarks:      []*object.Remark{},
+		Remarks2:     []*object.Remark{},
+		State:        "Draft",
+		Keywords:     []string{},
 	}
 	_, err = object.AddVideo(v)
 	if err != nil {

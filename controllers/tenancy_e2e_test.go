@@ -156,8 +156,8 @@ func TestListingVideosSeesYourOwn(t *testing.T) {
 	withStore(t)
 	people := withIAM(t)
 	for _, v := range []*object.Video{
-		{Owner: "alice", Name: "v-alice", DisplayName: "alice's"},
-		{Owner: "bob", Name: "v-bob", DisplayName: "bob's"},
+		{Owner: "alice", Organization: "acme", Name: "v-alice", DisplayName: "alice's"},
+		{Owner: "bob", Organization: "acme", Name: "v-bob", DisplayName: "bob's"},
 	} {
 		if _, err := object.AddVideo(v); err != nil {
 			t.Fatal(err)

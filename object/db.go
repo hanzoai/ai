@@ -162,6 +162,35 @@ func rowsOf[T any](table, owner string) ([]*T, error) {
 	return rows, nil
 }
 
+// A task, a scale and a video belong to a person: owner is that person's name and
+// organization says whose person they are, since a name alone repeats from one
+// organization to the next. Either left empty is not asked about, which only the
+// SuperAdmin's listing does; a row with no organization is in nobody else's.
+func filedQuery(org, owner string, offset, limit int, field, value, sortField, sortOrder string) *dbx.SelectQuery {
+	q := GetDbQuery(owner, offset, limit, field, value, sortField, sortOrder)
+	if org != "" {
+		q = q.AndWhere(dbx.HashExp{"organization": org})
+	}
+	return q
+}
+
+// filedRows lists what one person filed, newest first.
+func filedRows[T any](table, org, owner string) ([]*T, error) {
+	if adapter == nil || adapter.db == nil {
+		return nil, fmt.Errorf("%s store is not initialised", table)
+	}
+	rows := []*T{}
+	where := dbx.HashExp{}
+	if org != "" {
+		where["organization"] = org
+	}
+	if owner != "" {
+		where["owner"] = owner
+	}
+	err := findAll(adapter.db, table, &rows, where, "created_time DESC")
+	return rows, err
+}
+
 // rowAt reads the row an id names — the same read as getRow, reached by the
 // joined form the API speaks in rather than by the pair.
 func rowAt[T any](table, id string) (*T, error) {

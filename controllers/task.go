@@ -57,9 +57,9 @@ func (c *ApiController) GetTasks() {
 	}
 	// A task is filed under the person who added it, and only the SuperAdmin reads
 	// across people.
-	owner := caller.Name
+	org, owner := caller.Owner, caller.Name
 	if util.IsSuperAdmin(caller) {
-		owner = ""
+		org, owner = "", ""
 	}
 	limit := c.Input().Get("pageSize")
 	page := c.Input().Get("p")
@@ -69,7 +69,7 @@ func (c *ApiController) GetTasks() {
 	sortOrder := c.Input().Get("sortOrder")
 
 	if limit == "" || page == "" {
-		tasks, err := object.GetTasks(owner)
+		tasks, err := object.GetTasks(org, owner)
 		if err != nil {
 			c.ResponseError(err.Error())
 			return
@@ -78,14 +78,14 @@ func (c *ApiController) GetTasks() {
 		c.ResponseOk(object.GetMaskedTasks(tasks, true))
 	} else {
 		limit := util.ParseInt(limit)
-		count, err := object.GetTaskCount(owner, field, value)
+		count, err := object.GetTaskCount(org, owner, field, value)
 		if err != nil {
 			c.ResponseError(err.Error())
 			return
 		}
 
 		paginator := util.NewPaginator(c.PageAsked(), limit, count)
-		tasks, err := object.GetPaginationTasks(owner, paginator.Offset(), limit, field, value, sortField, sortOrder)
+		tasks, err := object.GetPaginationTasks(org, owner, paginator.Offset(), limit, field, value, sortField, sortOrder)
 		if err != nil {
 			c.ResponseError(err.Error())
 			return
@@ -117,7 +117,7 @@ func (c *ApiController) GetTask() {
 	}
 
 	// The row is asked whose it is
-	if !holds(c.GetSessionUser(), task.Owner) {
+	if !filed(c.GetSessionUser(), task.Organization, task.Owner) {
 		c.ResponseError(c.T("auth:Unauthorized operation"))
 		return
 	}
@@ -134,8 +134,7 @@ func (c *ApiController) GetTask() {
 // @Success 200 {object} controllers.Response The Response object
 // @router /update-task [post]
 func (c *ApiController) UpdateTask() {
-	owner, signedIn := c.RequireSignedIn()
-	if !signedIn {
+	if _, signedIn := c.RequireSignedIn(); !signedIn {
 		return
 	}
 	id := c.Input().Get("id")
@@ -146,10 +145,6 @@ func (c *ApiController) UpdateTask() {
 		c.ResponseError(err.Error())
 		return
 	}
-	// Whose row this is, not what the body said — the same answer this table's
-	// listing uses.
-	task.Owner = owner
-
 	existingTask, err := object.GetTask(id)
 	if err != nil {
 		c.ResponseError(err.Error())
@@ -161,11 +156,12 @@ func (c *ApiController) UpdateTask() {
 	}
 
 	// The row is asked whose it is
-	if !holds(c.GetSessionUser(), existingTask.Owner) {
+	if !filed(c.GetSessionUser(), existingTask.Organization, existingTask.Owner) {
 		c.ResponseError(c.T("auth:Unauthorized operation"))
 		return
 	}
 
+	task.Organization = existingTask.Organization
 	success, err := object.UpdateTask(id, &task)
 	if err != nil {
 		c.ResponseError(err.Error())
@@ -182,7 +178,12 @@ func (c *ApiController) UpdateTask() {
 // @Param body body object.Task true "The details of the task"
 // @Success 200 {object} controllers.Response The Response object
 // @router /add-task [post]
-func (c *ApiController) AddTask() { stored(c, c.RequireSignedIn, object.AddTask) }
+func (c *ApiController) AddTask() {
+	stored(c, c.RequireSignedIn, func(task *object.Task) (bool, error) {
+		task.Organization = c.GetSessionUser().Owner
+		return object.AddTask(task)
+	})
+}
 
 // DeleteTask
 // @Title DeleteTask
@@ -206,24 +207,14 @@ func (c *ApiController) DeleteTask() {
 	// listing uses.
 	task.Owner = owner
 
-	// Check ownership for non-admins
-	if !c.IsAdmin() {
-		username := c.GetSessionUsername()
-		// Fetch task from database to verify ownership
-		id := task.GetId()
-		existingTask, err := object.GetTask(id)
-		if err != nil {
-			c.ResponseError(err.Error())
-			return
-		}
-		if existingTask == nil {
-			c.ResponseError(c.T("general:The task does not exist"))
-			return
-		}
-		if existingTask.Owner != username {
-			c.ResponseError(c.T("auth:Unauthorized operation"))
-			return
-		}
+	existingTask, err := object.GetTask(task.GetId())
+	if err != nil {
+		c.ResponseError(err.Error())
+		return
+	}
+	if existingTask == nil || !filed(c.GetSessionUser(), existingTask.Organization, existingTask.Owner) {
+		c.ResponseError(c.T("general:The task does not exist"))
+		return
 	}
 
 	success, err := object.DeleteTask(&task)
@@ -246,8 +237,7 @@ func (c *ApiController) AnalyzeTask() {
 	id := c.Input().Get("id")
 	log.Info("[analyze-task] HTTP request id=%s user=%s", id, c.GetSessionUsername())
 
-	owner, signedIn := c.RequireSignedIn()
-	if !signedIn {
+	if _, signedIn := c.RequireSignedIn(); !signedIn {
 		return
 	}
 	task, err := object.GetTask(id)
@@ -256,17 +246,12 @@ func (c *ApiController) AnalyzeTask() {
 		c.ResponseError(err.Error())
 		return
 	}
-	// A task belongs to the person who filed it, which is what GetTasks reads back.
-	if task != nil && task.Owner != owner && !util.IsSuperAdmin(c.GetSessionUser()) {
-		c.ResponseError(c.T("general:The task does not exist"))
-		return
-	}
 	if task == nil {
 		c.ResponseError(c.T("general:The task does not exist"))
 		return
 	}
 
-	if !holds(c.GetSessionUser(), task.Owner) {
+	if !filed(c.GetSessionUser(), task.Organization, task.Owner) {
 		log.Warn("[analyze-task] forbidden id=%s taskOwner=%s user=%s", id, task.Owner, c.GetSessionUsername())
 		c.ResponseError(c.T("auth:Unauthorized operation"))
 		return

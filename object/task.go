@@ -18,7 +18,6 @@ import (
 	"fmt"
 
 	"hanzo.ai/ai/util"
-	"hanzo.ai/dbx"
 )
 
 type TaskResultItem struct {
@@ -50,6 +49,7 @@ type TaskResult struct {
 type Task struct {
 	Owner        string     `db:"pk" json:"owner"`
 	Name         string     `db:"pk" json:"name"`
+	Organization string     `json:"organization" default:"''"`
 	CreatedTime  string     `json:"createdTime"`
 	DisplayName  string     `json:"displayName"`
 	Provider     string     `json:"provider"`
@@ -98,17 +98,8 @@ func GetGlobalTasks() ([]*Task, error) {
 	return tasks, nil
 }
 
-func GetTasks(owner string) ([]*Task, error) {
-	tasks := []*Task{}
-	q := adapter.db.Select().From("task").OrderBy("created_time DESC")
-	if owner != "" {
-		q = q.AndWhere(dbx.HashExp{"owner": owner})
-	}
-	err := q.All(&tasks)
-	if err != nil {
-		return tasks, err
-	}
-	return tasks, nil
+func GetTasks(org, owner string) ([]*Task, error) {
+	return filedRows[Task]("task", org, owner)
 }
 
 func getTask(owner, name string) (*Task, error) {
@@ -131,7 +122,7 @@ func GetTaskEffectiveScale(task *Task) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if s == nil {
+	if s == nil || !s.serves(task) {
 		return "", nil
 	}
 	return s.Text, nil
@@ -161,15 +152,14 @@ func (task *Task) GetId() string {
 	return fmt.Sprintf("%s/%s", task.Owner, task.Name)
 }
 
-func GetTaskCount(owner string, field, value string) (int64, error) {
-	q := GetDbQuery(owner, -1, -1, field, value, "", "")
-	return queryCount(q, "task")
+func GetTaskCount(org, owner, field, value string) (int64, error) {
+	return queryCount(filedQuery(org, owner, -1, -1, field, value, "", ""), "task")
 }
 
-func GetPaginationTasks(owner string, offset, limit int, field, value, sortField, sortOrder string) ([]*Task, error) {
+func GetPaginationTasks(org, owner string, offset, limit int, field, value, sortField, sortOrder string) ([]*Task, error) {
 	tasks := []*Task{}
-	q := GetDbQuery(owner, offset, limit, field, value, sortField, sortOrder)
-	err := q.All(&tasks)
+	q := filedQuery(org, owner, offset, limit, field, value, sortField, sortOrder)
+	err := queryFind(q, "task", &tasks)
 	if err != nil {
 		return tasks, err
 	}
