@@ -242,9 +242,7 @@ func UpdateProvider(id string, provider *Provider) (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		if owner == "admin" {
-			invalidateFamilyRowCache(name)
-		}
+		invalidateProviderRow(owner, name)
 		return true, nil
 	}
 	provider.Owner = owner
@@ -253,9 +251,7 @@ func UpdateProvider(id string, provider *Provider) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if owner == "admin" {
-		invalidateFamilyRowCache(name)
-	}
+	invalidateProviderRow(owner, name)
 	return true, nil
 }
 
@@ -268,18 +264,14 @@ func AddProvider(provider *Provider) (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		if provider.Owner == "admin" {
-			invalidateFamilyRowCache(provider.Name)
-		}
+		invalidateProviderRow(provider.Owner, provider.Name)
 		return true, nil
 	}
 	err := insertRow(adapter.db, provider)
 	if err != nil {
 		return false, err
 	}
-	if provider.Owner == "admin" {
-		invalidateFamilyRowCache(provider.Name)
-	}
+	invalidateProviderRow(provider.Owner, provider.Name)
 	return true, nil
 }
 
@@ -289,8 +281,8 @@ func DeleteProvider(provider *Provider) (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		if affected != 0 && provider.Owner == "admin" {
-			invalidateFamilyRowCache(provider.Name)
+		if affected != 0 {
+			invalidateProviderRow(provider.Owner, provider.Name)
 		}
 		return affected != 0, nil
 	}
@@ -298,8 +290,8 @@ func DeleteProvider(provider *Provider) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if affected != 0 && provider.Owner == "admin" {
-		invalidateFamilyRowCache(provider.Name)
+	if affected != 0 {
+		invalidateProviderRow(provider.Owner, provider.Name)
 	}
 	return affected != 0, nil
 }

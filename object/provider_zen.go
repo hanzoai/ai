@@ -19,11 +19,9 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"time"
 
-	"golang.org/x/sync/singleflight"
 	"hanzo.ai/ai/conf"
 	"hanzo.ai/dbx"
 )
@@ -110,22 +108,18 @@ type familyRowEntry struct {
 }
 
 var (
-	familyRowCacheMu sync.RWMutex
-	familyRowCache   = make(map[string]familyRowEntry)
-	familyRowGroup   singleflight.Group
-	familyRowTTL     = 5 * time.Second
+	familyRowCache = newLookupCache[familyRowEntry]()
+	familyRowTTL   = 5 * time.Second
 )
 
 // invalidateFamilyRowCache evicts one family's cached admin row (or all when
 // name == "") so admin mutations take effect immediately on this replica.
 func invalidateFamilyRowCache(name string) {
-	familyRowCacheMu.Lock()
 	if name == "" {
-		familyRowCache = make(map[string]familyRowEntry)
+		familyRowCache.invalidate(nil)
 	} else {
-		delete(familyRowCache, name)
+		familyRowCache.remove(name)
 	}
-	familyRowCacheMu.Unlock()
 }
 
 // familyRow is the admin-owned row for a family, or nil when there is none.
@@ -133,68 +127,33 @@ func invalidateFamilyRowCache(name string) {
 // resolves families through familyProvider and would recurse. The store may not
 // exist yet (boot, tests), and then there is no row.
 //
-// Results (including absence) are cached for familyRowTTL and coalesced via
-// singleflight so hot-path catalog builds and per-request routing do not issue
+// Results (including absence) are cached for familyRowTTL and coalesced per key
+// so hot-path catalog builds and per-request routing do not issue
 // thousands of identical dbx.SelectQuery.One queries for the 4 family rows.
 // Transient DB errors are never cached; entries are invalidated on provider
 // writes and automatically miss if the underlying DB handle changes.
 func familyRow(name string) *Provider {
-	if adapter == nil || adapter.db == nil {
+	db, remoteDB := providerDatabases()
+	if db == nil {
 		return nil
 	}
-	db := adapter.db
-	var remoteDB *dbx.DB
-	if providerAdapter != nil {
-		remoteDB = providerAdapter.db
-	}
 
-	familyRowCacheMu.RLock()
-	entry, ok := familyRowCache[name]
-	familyRowCacheMu.RUnlock()
-	if ok && entry.db == db && entry.remoteDB == remoteDB && time.Since(entry.fetchedAt) < familyRowTTL {
-		if entry.row == nil {
-			return nil
-		}
-		cp := *entry.row
-		return &cp
-	}
-
-	v, err, _ := familyRowGroup.Do(name, func() (any, error) {
-		familyRowCacheMu.RLock()
-		e, hit := familyRowCache[name]
-		familyRowCacheMu.RUnlock()
-		if hit && e.db == db && e.remoteDB == remoteDB && time.Since(e.fetchedAt) < familyRowTTL {
-			return e.row, nil
-		}
-
+	entry, err := familyRowCache.get(name, func(e familyRowEntry) bool {
+		return e.db == db && e.remoteDB == remoteDB && time.Since(e.fetchedAt) < familyRowTTL
+	}, func() (familyRowEntry, error) {
 		row, err := getProvider("admin", name)
 		if err != nil {
-			return nil, err
+			return familyRowEntry{}, err
 		}
-		var stored *Provider
-		if row != nil && row.Name == name {
-			cp := *row
-			stored = &cp
+		if row != nil && row.Name != name {
+			row = nil
 		}
-
-		familyRowCacheMu.Lock()
-		familyRowCache[name] = familyRowEntry{
-			row:       stored,
-			fetchedAt: time.Now(),
-			db:        db,
-			remoteDB:  remoteDB,
-		}
-		familyRowCacheMu.Unlock()
-		return stored, nil
+		return familyRowEntry{row: row, db: db, remoteDB: remoteDB, fetchedAt: time.Now()}, nil
 	})
-	if err != nil || v == nil {
+	if err != nil || entry.row == nil {
 		return nil
 	}
-	row := v.(*Provider)
-	if row == nil {
-		return nil
-	}
-	cp := *row
+	cp := *entry.row
 	return &cp
 }
 

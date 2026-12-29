@@ -41,9 +41,9 @@ func TestFamilyRowCache_PositiveNegativeAndInvalidation(t *testing.T) {
 	if got := familyRow("openrouter"); got != nil {
 		t.Fatalf("expected nil before insert, got %+v", got)
 	}
-	familyRowCacheMu.RLock()
-	entry, ok := familyRowCache["openrouter"]
-	familyRowCacheMu.RUnlock()
+	familyRowCache.RLock()
+	entry, ok := familyRowCache.rows["openrouter"]
+	familyRowCache.RUnlock()
 	if !ok || entry.row != nil {
 		t.Fatalf("expected negative cache entry for openrouter, ok=%v entry=%+v", ok, entry)
 	}
@@ -107,10 +107,10 @@ func TestFamilyRowCache_InvalidateProviderNameCacheEvicts(t *testing.T) {
 	_ = familyRow("enso")
 
 	InvalidateProviderNameCache("zen")
-	familyRowCacheMu.RLock()
-	_, hasZen := familyRowCache["zen"]
-	_, hasEnso := familyRowCache["enso"]
-	familyRowCacheMu.RUnlock()
+	familyRowCache.RLock()
+	_, hasZen := familyRowCache.rows["zen"]
+	_, hasEnso := familyRowCache.rows["enso"]
+	familyRowCache.RUnlock()
 	if hasZen {
 		t.Error("expected zen to be evicted by InvalidateProviderNameCache(\"zen\")")
 	}
@@ -119,9 +119,9 @@ func TestFamilyRowCache_InvalidateProviderNameCacheEvicts(t *testing.T) {
 	}
 
 	InvalidateProviderNameCache("")
-	familyRowCacheMu.RLock()
-	n := len(familyRowCache)
-	familyRowCacheMu.RUnlock()
+	familyRowCache.RLock()
+	n := len(familyRowCache.rows)
+	familyRowCache.RUnlock()
 	if n != 0 {
 		t.Errorf("expected empty familyRowCache after flush-all, got %d", n)
 	}

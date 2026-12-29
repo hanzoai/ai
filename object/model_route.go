@@ -15,7 +15,6 @@ package object
 
 import (
 	"fmt"
-	"sync"
 	"time"
 
 	"hanzo.ai/ai/util"
@@ -111,8 +110,7 @@ func AddModelRoute(route *ModelRoute) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	// Invalidate cache on write
-	invalidateModelRouteCache()
+	modelRouteCache.remove(route.Owner)
 	return true, nil
 }
 
@@ -132,8 +130,7 @@ func UpdateModelRoute(owner string, modelName string, route *ModelRoute) (bool, 
 	if err := adapter.db.Model(route).Update(); err != nil {
 		return false, err
 	}
-	// Invalidate cache on write
-	invalidateModelRouteCache()
+	modelRouteCache.remove(route.Owner)
 	return true, nil
 }
 
@@ -142,8 +139,7 @@ func DeleteModelRoute(route *ModelRoute) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	// Invalidate cache on write
-	invalidateModelRouteCache()
+	modelRouteCache.remove(route.Owner)
 	return affected != 0, nil
 }
 
@@ -151,36 +147,34 @@ func DeleteModelRoute(route *ModelRoute) (bool, error) {
 type modelRouteCacheEntry struct {
 	routes    []*ModelRoute
 	fetchedAt time.Time
+	db        *dbx.DB
 }
 
 var (
-	modelRouteCache    = make(map[string]*modelRouteCacheEntry)
-	modelRouteCacheMu  sync.RWMutex
+	modelRouteCache    = newLookupCache[modelRouteCacheEntry]()
 	modelRouteCacheTTL = 60 * time.Second
 )
 
-func invalidateModelRouteCache() {
-	modelRouteCacheMu.Lock()
-	modelRouteCache = make(map[string]*modelRouteCacheEntry)
-	modelRouteCacheMu.Unlock()
-}
-
 // GetCachedModelRoutes returns all model routes for an owner with 60s TTL caching.
 func GetCachedModelRoutes(owner string) ([]*ModelRoute, error) {
-	modelRouteCacheMu.RLock()
-	entry, ok := modelRouteCache[owner]
-	modelRouteCacheMu.RUnlock()
-	if ok && time.Since(entry.fetchedAt) < modelRouteCacheTTL {
-		return entry.routes, nil
+	return cachedModelRoutes(owner, GetModelRoutes)
+}
+
+func cachedModelRoutes(owner string, load func(string) ([]*ModelRoute, error)) ([]*ModelRoute, error) {
+	if adapter == nil || adapter.db == nil {
+		return nil, nil
 	}
-	routes, err := GetModelRoutes(owner)
-	if err != nil {
-		return nil, err
-	}
-	modelRouteCacheMu.Lock()
-	modelRouteCache[owner] = &modelRouteCacheEntry{routes: routes, fetchedAt: time.Now()}
-	modelRouteCacheMu.Unlock()
-	return routes, nil
+	db := adapter.db
+	entry, err := modelRouteCache.get(owner, func(e modelRouteCacheEntry) bool {
+		return e.db == db && time.Since(e.fetchedAt) < modelRouteCacheTTL
+	}, func() (modelRouteCacheEntry, error) {
+		routes, err := load(owner)
+		if err != nil {
+			return modelRouteCacheEntry{}, err
+		}
+		return modelRouteCacheEntry{routes: routes, db: db, fetchedAt: time.Now()}, nil
+	})
+	return entry.routes, err
 }
 
 // ResolveModelRouteFromDB looks up a model route from the database.

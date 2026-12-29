@@ -18,7 +18,6 @@ import (
 	"fmt"
 	"os"
 	"strings"
-	"sync"
 	"time"
 
 	"hanzo.ai/ai/i18n"
@@ -197,50 +196,40 @@ func SetPrimaryModelProvider(name string) error {
 
 // providerByNameEntry caches a provider lookup by name to avoid per-request DB queries.
 type providerByNameEntry struct {
-	provider  *Provider
-	fetchedAt time.Time
+	provider     *Provider
+	fetchedAt    time.Time
+	db, remoteDB *dbx.DB
 }
 
 var (
-	providerByNameCache    = make(map[string]*providerByNameEntry)
-	providerByNameCacheMu  sync.RWMutex
+	providerByNameCache    = newLookupCache[*providerByNameEntry]()
+	orgProviderCache       = newLookupCache[*providerByNameEntry]()
 	providerByNameCacheTTL = 60 * time.Second
-
-	// Per-org BYOK override cache, keyed "org/name" (shares the global TTL). A nil
-	// provider entry negative-caches "this org has no override → use global".
-	orgProviderCache   = make(map[string]*providerByNameEntry)
-	orgProviderCacheMu sync.RWMutex
 )
 
-// InvalidateProviderNameCache evicts a provider (by admin name) from the hot-path
-// resolution caches so a mutation — e.g. an admin enable/disable or set-primary
-// via /v1/admin/ai/providers — takes effect IMMEDIATELY instead of after the 60s
-// TTL. The global (admin) entry is keyed by name; per-org BYOK entries are keyed
-// "org/name", so all org overrides of that provider name are dropped too. Passing
-// an empty name flushes everything (used when a bulk change touched many records).
+// InvalidateProviderNameCache evicts admin and org overrides of one name.
+// An empty name flushes all names after a bulk change.
 func InvalidateProviderNameCache(name string) {
-	providerByNameCacheMu.Lock()
 	if name == "" {
-		providerByNameCache = make(map[string]*providerByNameEntry)
+		providerByNameCache.invalidate(nil)
+		orgProviderCache.invalidate(nil)
 	} else {
-		delete(providerByNameCache, name)
-	}
-	providerByNameCacheMu.Unlock()
-
-	orgProviderCacheMu.Lock()
-	if name == "" {
-		orgProviderCache = make(map[string]*providerByNameEntry)
-	} else {
+		providerByNameCache.remove(name)
 		suffix := "/" + name
-		for k := range orgProviderCache {
-			if strings.HasSuffix(k, suffix) {
-				delete(orgProviderCache, k)
-			}
-		}
+		orgProviderCache.invalidate(func(k string) bool { return strings.HasSuffix(k, suffix) })
 	}
-	orgProviderCacheMu.Unlock()
-
 	invalidateFamilyRowCache(name)
+}
+
+// A tenant write changes only its own override. A global fallback is
+// resolved separately and is never stored as an org's own provider.
+func invalidateProviderRow(owner, name string) {
+	if owner == authz.AdminOrg {
+		providerByNameCache.remove(name)
+		invalidateFamilyRowCache(name)
+	} else {
+		orgProviderCache.remove(owner + "/" + name)
+	}
 }
 
 // ModelProviderUsable reports whether a Model-category provider is currently
@@ -294,51 +283,7 @@ func GetModelProviderByName(name string) (*Provider, error) {
 		return KaiProvider(), nil
 	}
 
-	providerByNameCacheMu.RLock()
-	entry, ok := providerByNameCache[name]
-	providerByNameCacheMu.RUnlock()
-	if ok && time.Since(entry.fetchedAt) < providerByNameCacheTTL {
-		if entry.provider == nil {
-			return nil, nil
-		}
-		// Return a shallow copy so callers can mutate fields (e.g. SubType)
-		// without corrupting the cached value.
-		cp := *entry.provider
-		return &cp, nil
-	}
-	provider, err := getProvider("admin", name)
-	if err != nil {
-		return nil, err
-	}
-	// A disabled Model provider is unavailable — cache and return it as nil so
-	// the toggle takes effect on the hot path (and the negative result is cached
-	// for the TTL, same as a genuinely-missing provider).
-	if !ModelProviderUsable(provider) {
-		provider = nil
-	}
-	if provider != nil {
-		// Resolve KMS-backed secrets (e.g. "kms://DO_AI_API_KEY" → actual key).
-		// When hanzo-egress holds custody for this provider (HANZO_EGRESS_URL set),
-		// an absent plaintext secret is the target secretless state: clear the
-		// unresolved kms:// ref so upstream.Authorize routes via hanzo-egress.
-		if err := ResolveProviderSecret(provider); err != nil {
-			if egressCustodiedProvider(provider) {
-				if strings.HasPrefix(provider.ClientSecret, "kms://") {
-					provider.ClientSecret = ""
-				}
-			} else {
-				return nil, err
-			}
-		}
-	}
-	providerByNameCacheMu.Lock()
-	providerByNameCache[name] = &providerByNameEntry{provider: provider, fetchedAt: time.Now()}
-	providerByNameCacheMu.Unlock()
-	if provider == nil {
-		return nil, nil
-	}
-	cp := *provider
-	return &cp, nil
+	return cachedProvider(providerByNameCache, name, authz.AdminOrg, name)
 }
 
 // GetModelProviderByNameForOrg resolves the provider an org's request should use:
@@ -352,50 +297,61 @@ func GetModelProviderByNameForOrg(orgId, name string) (*Provider, error) {
 		return GetModelProviderByName(name)
 	}
 
-	cacheKey := orgId + "/" + name
-	orgProviderCacheMu.RLock()
-	entry, ok := orgProviderCache[cacheKey]
-	orgProviderCacheMu.RUnlock()
-	if ok && time.Since(entry.fetchedAt) < providerByNameCacheTTL {
-		if entry.provider == nil {
-			return GetModelProviderByName(name) // negative-cached: no override → global
-		}
-		cp := *entry.provider
-		return &cp, nil
+	provider, err := cachedProvider(orgProviderCache, orgId+"/"+name, orgId, name)
+	if err != nil || provider != nil {
+		return provider, err
 	}
+	return GetModelProviderByName(name)
+}
 
-	// The org's own provider record is keyed (Owner=orgId, Name=name).
-	provider, err := getProvider(orgId, name)
-	if err != nil {
-		return nil, err
+func providerDatabases() (db, remoteDB *dbx.DB) {
+	if adapter != nil {
+		db = adapter.db
 	}
-	// A disabled org BYOK override reverts the org to the global built-in — the
-	// same behavior as "no override configured". This makes toggling an org's own
-	// provider off a clean fall-back to platform defaults rather than a hard
-	// failure, and keeps the disabled-provider policy in one predicate.
-	if !ModelProviderUsable(provider) {
-		provider = nil
+	if providerAdapter != nil {
+		remoteDB = providerAdapter.db
 	}
-	if provider != nil {
-		// BYOK key is stored as a kms:// ref (never plaintext); resolve it.
-		if err := ResolveProviderSecret(provider); err != nil {
-			if egressCustodiedProvider(provider) {
-				if strings.HasPrefix(provider.ClientSecret, "kms://") {
-					provider.ClientSecret = ""
+	return db, remoteDB
+}
+
+// Cache only successful lookups, including missing and disabled rows.
+// An org without an override still consults the current global provider.
+func cachedProvider(cache *lookupCache[*providerByNameEntry], key, owner, name string) (*Provider, error) {
+	db, remoteDB := providerDatabases()
+	entry, err := cache.get(key, func(e *providerByNameEntry) bool {
+		return e.db == db && e.remoteDB == remoteDB && time.Since(e.fetchedAt) < providerByNameCacheTTL
+	}, func() (*providerByNameEntry, error) {
+		provider, err := getProvider(owner, name)
+		if err != nil {
+			return nil, err
+		}
+		// A disabled Model provider is unavailable — cache and return it as nil so
+		// the toggle takes effect on the hot path (and the negative result is cached
+		// for the TTL, same as a genuinely-missing provider).
+		if !ModelProviderUsable(provider) {
+			provider = nil
+		}
+		if provider != nil {
+			// Resolve KMS-backed secrets (e.g. "kms://DO_AI_API_KEY" → actual key).
+			// When hanzo-egress holds custody for this provider (HANZO_EGRESS_URL set),
+			// an absent plaintext secret is the target secretless state: clear the
+			// unresolved kms:// ref so upstream.Authorize routes via hanzo-egress.
+			if err := ResolveProviderSecret(provider); err != nil {
+				if egressCustodiedProvider(provider) {
+					if strings.HasPrefix(provider.ClientSecret, "kms://") {
+						provider.ClientSecret = ""
+					}
+				} else {
+					return nil, err
 				}
-			} else {
-				return nil, err
 			}
 		}
+		return &providerByNameEntry{provider: provider, fetchedAt: time.Now(), db: db, remoteDB: remoteDB}, nil
+	})
+	if err != nil || entry.provider == nil {
+		return nil, err
 	}
-	orgProviderCacheMu.Lock()
-	orgProviderCache[cacheKey] = &providerByNameEntry{provider: provider, fetchedAt: time.Now()}
-	orgProviderCacheMu.Unlock()
-
-	if provider == nil {
-		return GetModelProviderByName(name) // no override (or disabled) → global built-in
-	}
-	cp := *provider
+	cp := *entry.provider
 	return &cp, nil
 }
 

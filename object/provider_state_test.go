@@ -95,23 +95,23 @@ func TestInvalidateProviderNameCache_ByName(t *testing.T) {
 	// Seed the hot-path caches directly (no DB) and confirm a named invalidation
 	// drops the global entry AND every per-org BYOK entry for that name, while
 	// leaving unrelated providers cached.
-	providerByNameCacheMu.Lock()
-	providerByNameCache["do-ai"] = &providerByNameEntry{provider: &Provider{Name: "do-ai"}, fetchedAt: time.Now()}
-	providerByNameCache["fireworks"] = &providerByNameEntry{provider: &Provider{Name: "fireworks"}, fetchedAt: time.Now()}
-	providerByNameCacheMu.Unlock()
+	providerByNameCache.Lock()
+	providerByNameCache.rows["do-ai"] = &providerByNameEntry{provider: &Provider{Name: "do-ai"}, fetchedAt: time.Now()}
+	providerByNameCache.rows["fireworks"] = &providerByNameEntry{provider: &Provider{Name: "fireworks"}, fetchedAt: time.Now()}
+	providerByNameCache.Unlock()
 
-	orgProviderCacheMu.Lock()
-	orgProviderCache["maxpower/do-ai"] = &providerByNameEntry{provider: &Provider{Name: "do-ai"}, fetchedAt: time.Now()}
-	orgProviderCache["acme/do-ai"] = &providerByNameEntry{provider: &Provider{Name: "do-ai"}, fetchedAt: time.Now()}
-	orgProviderCache["maxpower/fireworks"] = &providerByNameEntry{provider: &Provider{Name: "fireworks"}, fetchedAt: time.Now()}
-	orgProviderCacheMu.Unlock()
+	orgProviderCache.Lock()
+	orgProviderCache.rows["maxpower/do-ai"] = &providerByNameEntry{provider: &Provider{Name: "do-ai"}, fetchedAt: time.Now()}
+	orgProviderCache.rows["acme/do-ai"] = &providerByNameEntry{provider: &Provider{Name: "do-ai"}, fetchedAt: time.Now()}
+	orgProviderCache.rows["maxpower/fireworks"] = &providerByNameEntry{provider: &Provider{Name: "fireworks"}, fetchedAt: time.Now()}
+	orgProviderCache.Unlock()
 
 	InvalidateProviderNameCache("do-ai")
 
-	providerByNameCacheMu.RLock()
-	_, doai := providerByNameCache["do-ai"]
-	_, fw := providerByNameCache["fireworks"]
-	providerByNameCacheMu.RUnlock()
+	providerByNameCache.RLock()
+	_, doai := providerByNameCache.rows["do-ai"]
+	_, fw := providerByNameCache.rows["fireworks"]
+	providerByNameCache.RUnlock()
 	if doai {
 		t.Error("global do-ai entry should be evicted")
 	}
@@ -119,11 +119,11 @@ func TestInvalidateProviderNameCache_ByName(t *testing.T) {
 		t.Error("unrelated fireworks entry should remain cached")
 	}
 
-	orgProviderCacheMu.RLock()
-	_, mpDoai := orgProviderCache["maxpower/do-ai"]
-	_, acmeDoai := orgProviderCache["acme/do-ai"]
-	_, mpFw := orgProviderCache["maxpower/fireworks"]
-	orgProviderCacheMu.RUnlock()
+	orgProviderCache.RLock()
+	_, mpDoai := orgProviderCache.rows["maxpower/do-ai"]
+	_, acmeDoai := orgProviderCache.rows["acme/do-ai"]
+	_, mpFw := orgProviderCache.rows["maxpower/fireworks"]
+	orgProviderCache.RUnlock()
 	if mpDoai || acmeDoai {
 		t.Error("all per-org do-ai overrides should be evicted")
 	}
@@ -136,21 +136,21 @@ func TestInvalidateProviderNameCache_ByName(t *testing.T) {
 }
 
 func TestInvalidateProviderNameCache_FlushAll(t *testing.T) {
-	providerByNameCacheMu.Lock()
-	providerByNameCache["do-ai"] = &providerByNameEntry{provider: &Provider{Name: "do-ai"}, fetchedAt: time.Now()}
-	providerByNameCacheMu.Unlock()
-	orgProviderCacheMu.Lock()
-	orgProviderCache["maxpower/do-ai"] = &providerByNameEntry{provider: &Provider{Name: "do-ai"}, fetchedAt: time.Now()}
-	orgProviderCacheMu.Unlock()
+	providerByNameCache.Lock()
+	providerByNameCache.rows["do-ai"] = &providerByNameEntry{provider: &Provider{Name: "do-ai"}, fetchedAt: time.Now()}
+	providerByNameCache.Unlock()
+	orgProviderCache.Lock()
+	orgProviderCache.rows["maxpower/do-ai"] = &providerByNameEntry{provider: &Provider{Name: "do-ai"}, fetchedAt: time.Now()}
+	orgProviderCache.Unlock()
 
 	InvalidateProviderNameCache("") // flush everything
 
-	providerByNameCacheMu.RLock()
-	nGlobal := len(providerByNameCache)
-	providerByNameCacheMu.RUnlock()
-	orgProviderCacheMu.RLock()
-	nOrg := len(orgProviderCache)
-	orgProviderCacheMu.RUnlock()
+	providerByNameCache.RLock()
+	nGlobal := len(providerByNameCache.rows)
+	providerByNameCache.RUnlock()
+	orgProviderCache.RLock()
+	nOrg := len(orgProviderCache.rows)
+	orgProviderCache.RUnlock()
 	if nGlobal != 0 || nOrg != 0 {
 		t.Errorf("flush-all left entries: global=%d org=%d, want 0/0", nGlobal, nOrg)
 	}
