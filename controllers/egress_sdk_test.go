@@ -112,6 +112,15 @@ func TestNoSDKClientSendsAKeyOutside(t *testing.T) {
 		for _, r := range direct.take() {
 			t.Errorf("%s: %s %s left the deployment's egress", u.upstream, r.Method, r.URL)
 		}
+		// Retired adapters reject locally before an SDK can reach egress.
+		switch u.upstream {
+		case model.VolcanoEngine, model.AlibabaCloud, model.ChatGLM:
+			want := strings.ToLower(string(u.upstream)) + " model provider removed"
+			if err == nil || err.Error() != want || len(egress.all) != before {
+				t.Errorf("%s: want local retirement error, got %v (egress was sent %d)", u.upstream, err, len(egress.all)-before)
+			}
+			continue
+		}
 		if u.egress == "" {
 			if len(egress.all) != before || err == nil || !strings.Contains(err.Error(), upstream.ErrKeyOutside.Error()) {
 				t.Errorf("%s: not refused by name: %v (egress was sent %d)", u.upstream, err, len(egress.all)-before)

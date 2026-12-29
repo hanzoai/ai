@@ -116,7 +116,7 @@ func source(t *testing.T, fset *token.FileSet, fn *ast.FuncDecl) string {
 // for the eighteen handlers that are one line each.
 func TestEveryHttpWriteSaysWhoseRowItIs(t *testing.T) {
 	says := regexp.MustCompile(`GetScopedOwner\(|RequireSignedIn\(|RequireSessionOwner\(|` +
-		`reaches\(|storeFor\(|applicationFor\(|whose\(|RequireSuperAdmin\(|` +
+		`reaches\(|!filed\(|storeFor\(|applicationFor\(|whose\(|RequireSuperAdmin\(|` +
 		`stored\(c, |replaced\(c, |listed\(c, |ownedBy\(|connectionFor\(|` +
 		`IsCurrentUser\(|requireMemoryIdentity\(|requireMemoryWriter\(|GetSessionUser\(|GetOrg\(|` +
 		`requireIndexAuth\(|recordFor\(|holds\(|RequirePrincipal\(|requireConnectionOrg\(|requireConnectionAdmin\(`)
