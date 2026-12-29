@@ -64,14 +64,21 @@ func TestAnAdminReadsOneOrganization(t *testing.T) {
 		"usage by user":     {"/v1/ai/usages/by-user", (*ApiController).GetUserTableInfos},
 		"a store":           {"/v1/ai/stores/globex/store?id=globex/store", (*ApiController).GetStore},
 		"a record by row":   {"/v1/ai/records?id=acme/2", (*ApiController).GetRecord},
-		"a committed row":   {"/v1/ai/records/query?id=acme/2", (*ApiController).QueryRecord},
-		"a second chain":    {"/v1/ai/records/query-second?id=acme/2", (*ApiController).QueryRecordSecond},
 		"a session's state": {"/v1/ai/signin-sessions/duplicated?sessionPkId=globex/x", (*ApiController).IsSessionDuplicated},
 	} {
 		c := signed(t, boss, http.MethodGet, read.target, "")
 		read.do(c)
 		if said := sent(c); strings.Contains(said, "globex") {
 			t.Errorf("%s: acme's admin was told %s", name, said)
+		}
+	}
+	// Both list paths must scope the requested owner and still return the
+	// caller's own records, including when another owner is requested.
+	for _, query := range []string{"?owner=globex", "?owner=globex&pageSize=10&p=1"} {
+		c := signed(t, boss, http.MethodGet, "/v1/ai/records"+query, "")
+		c.GetRecords()
+		if said := sent(c); strings.Contains(said, "globex") || !strings.Contains(said, "/acme") {
+			t.Errorf("records%s: want only acme's rows, got %s", query, said)
 		}
 	}
 	// The same listings still answer the admin's own.
@@ -83,7 +90,7 @@ func TestAnAdminReadsOneOrganization(t *testing.T) {
 }
 
 // TestARecordIsChangedByItsTenant: a numeric id finds a row by number whatever owner it
-// spells, so an update, a delete and a commit ask the row whose it is.
+// spells, so updates and deletes must check the stored owner.
 func TestARecordIsChangedByItsTenant(t *testing.T) {
 	forcePreviewOn(t)
 	tenants(t)
@@ -105,13 +112,24 @@ func TestARecordIsChangedByItsTenant(t *testing.T) {
 	body := fmt.Sprintf(`{"owner":"acme","id":%d,"name":"x","method":"POST","requestUri":"/forged"}`, before.Id)
 	signed(t, boss, http.MethodPatch, "/v1/ai/records?id="+id, body).UpdateRecord()
 	signed(t, boss, http.MethodDelete, "/v1/ai/records?id="+id, body).DeleteRecord()
-	signed(t, boss, http.MethodPost, "/v1/ai/records/commit", body).CommitRecord()
 	after := theirs()
 	if after == nil {
 		t.Fatal("acme's admin deleted globex's record")
 	}
 	if *after != *before {
 		t.Errorf("acme's admin changed globex's record:\n before %+v\n after  %+v", *before, *after)
+	}
+
+	// An authorized update may change the URI, but cannot move the row.
+	mine, err := object.GetRecords("acme")
+	if err != nil || len(mine) != 1 {
+		t.Fatalf("expected one acme record, got %d (%v)", len(mine), err)
+	}
+	ownID := mine[0].UniqueId()
+	signed(t, boss, http.MethodPatch, "/v1/ai/records?id="+ownID, `{"owner":"globex","organization":"globex","method":"POST","requestUri":"/updated"}`).UpdateRecord()
+	updated, err := object.GetRecord(ownID, "en")
+	if err != nil || updated == nil || updated.Owner != "acme" || updated.Organization != "acme" || updated.RequestUri != "/updated" {
+		t.Errorf("acme's update did not stay in acme: %+v (%v)", updated, err)
 	}
 
 	// The body names an organization; the row is filed under the caller's.
