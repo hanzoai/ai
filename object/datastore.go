@@ -39,11 +39,16 @@ package object
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"net"
+	"net/url"
 	"os"
+	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -52,6 +57,7 @@ import (
 	datastore "github.com/hanzo-ds/go"
 	"github.com/hanzo-ds/go/lib/driver"
 	"hanzo.ai/ai/log"
+	"zap-proto.io/go/transport"
 )
 
 // DatastoreZTDialFunc dials a logical Hanzo Zero Trust (hanzozt) service name
@@ -129,6 +135,10 @@ func parseDatastoreZTAddr(raw string) (service, dialAddr string, isZT bool) {
 	return "", raw, false
 }
 
+const defaultDatastoreTLSDir = "/etc/hanzo/datastore-tls"
+
+var datastoreDefaultTLSDir = defaultDatastoreTLSDir
+
 func datastoreOptions(addr, db, user, pass string) *datastore.Options {
 	opts := &datastore.Options{
 		Addr:        []string{addr},
@@ -144,8 +154,286 @@ func datastoreOptions(addr, db, user, pass string) *datastore.Options {
 			}
 			return fn(ctx, svc)
 		}
+	} else if hp := datastoreDialHostPort(addr); hp != "" {
+		opts.Addr = []string{hp}
+	}
+	if isDatastoreHTTPAddr(addr) {
+		opts.Protocol = datastore.HTTP
+	}
+	if err := configureDatastoreTLS(addr, opts); err != nil {
+		log.Warn("datastore: tls config %s: %v", addr, err)
+		baseDial := opts.DialContext
+		tlsErr := err
+		opts.DialContext = func(context.Context, string) (net.Conn, error) {
+			if baseDial != nil {
+				// Surface configuration failure instead of silently downgrading.
+				return nil, tlsErr
+			}
+			return nil, tlsErr
+		}
 	}
 	return opts
+}
+
+func datastoreDialHostPort(raw string) string {
+	s := strings.TrimSpace(raw)
+	if !strings.Contains(s, "://") {
+		return ""
+	}
+	u, err := url.Parse(s)
+	if err != nil || u.Host == "" {
+		return ""
+	}
+	if _, _, err := net.SplitHostPort(u.Host); err == nil {
+		return u.Host
+	}
+	switch strings.ToLower(u.Scheme) {
+	case "https", "https+zt":
+		return net.JoinHostPort(u.Hostname(), "8443")
+	case "http", "http+zt":
+		return net.JoinHostPort(u.Hostname(), "8123")
+	case "tcps", "tcps+zt", "clickhouses", "clickhouses+zt":
+		return net.JoinHostPort(u.Hostname(), "9440")
+	default:
+		return net.JoinHostPort(u.Hostname(), "9000")
+	}
+}
+
+func isDatastoreSecureAddr(raw string) bool {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return false
+	}
+	if strings.Contains(s, "://") {
+		u, err := url.Parse(s)
+		if err != nil {
+			return false
+		}
+		switch strings.ToLower(u.Scheme) {
+		case "https", "https+zt", "tcps", "tcps+zt", "clickhouses", "clickhouses+zt":
+			return true
+		}
+		q := u.Query()
+		if v := strings.TrimSpace(q.Get("secure")); v != "" {
+			if b, err := strconv.ParseBool(v); err == nil && b {
+				return true
+			}
+		} else if q.Has("secure") {
+			return true
+		}
+		if p := u.Port(); p == "9440" || p == "8443" {
+			return true
+		}
+		return false
+	}
+	if _, port, err := net.SplitHostPort(s); err == nil {
+		return port == "9440" || port == "8443"
+	}
+	return false
+}
+
+func isDatastoreHTTPAddr(raw string) bool {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return false
+	}
+	if strings.Contains(s, "://") {
+		u, err := url.Parse(s)
+		if err != nil {
+			return false
+		}
+		switch strings.ToLower(u.Scheme) {
+		case "http", "https", "http+zt", "https+zt":
+			return true
+		}
+		if p := u.Port(); p == "8123" || p == "8443" {
+			return true
+		}
+		return false
+	}
+	if _, port, err := net.SplitHostPort(s); err == nil {
+		return port == "8123" || port == "8443"
+	}
+	return false
+}
+
+func needsDatastoreTLS(addr string, target string) bool {
+	if isDatastoreSecureAddr(addr) || isDatastoreSecureAddr(target) {
+		return true
+	}
+	if v := strings.TrimSpace(os.Getenv("DATASTORE_TLS")); v != "" {
+		if b, err := strconv.ParseBool(v); err == nil && b {
+			return true
+		}
+	}
+	for _, k := range []string{
+		"HANZO_DATASTORE_TLS_DIR",
+		"HANZO_DATASTORE_TLS_CERT",
+		"HANZO_DATASTORE_TLS_KEY",
+		"HANZO_DATASTORE_TLS_CA",
+	} {
+		if strings.TrimSpace(os.Getenv(k)) != "" {
+			return true
+		}
+	}
+	return false
+}
+
+func configureDatastoreTLS(addr string, opts *datastore.Options) error {
+	target := addr
+	if len(opts.Addr) > 0 && opts.Addr[0] != "" {
+		target = opts.Addr[0]
+	}
+	if !needsDatastoreTLS(addr, target) {
+		return nil
+	}
+	cert, key, ca, err := resolveDatastoreTLSFiles()
+	if err != nil {
+		return err
+	}
+	base := &tls.Config{}
+	if ca != "" {
+		caPEM, err := os.ReadFile(ca)
+		if err != nil {
+			return fmt.Errorf("read CA %s: %w", ca, err)
+		}
+		pool := x509.NewCertPool()
+		if !pool.AppendCertsFromPEM(caPEM) {
+			return fmt.Errorf("no valid certificates in CA %s", ca)
+		}
+		base.RootCAs = pool
+	}
+	var certCN string
+	if cert != "" && key != "" {
+		pair, err := tls.LoadX509KeyPair(cert, key)
+		if err != nil {
+			return fmt.Errorf("load client keypair (%s, %s): %w", cert, key, err)
+		}
+		if len(pair.Certificate) > 0 {
+			leaf, err := x509.ParseCertificate(pair.Certificate[0])
+			if err != nil {
+				return fmt.Errorf("parse client leaf cert %s: %w", cert, err)
+			}
+			pair.Leaf = leaf
+			certCN = strings.TrimSpace(leaf.Subject.CommonName)
+		}
+		base.Certificates = []tls.Certificate{pair}
+	}
+	sn := strings.TrimSpace(os.Getenv("HANZO_DATASTORE_TLS_SERVER_NAME"))
+	if sn == "" {
+		sn = extractDatastoreHost(target)
+		if net.ParseIP(sn) != nil {
+			sn = ""
+		}
+	}
+	base.ServerName = sn
+	tlsCfg := transport.PQTLSConfig(base)
+	opts.TLS = tlsCfg
+	if certCN != "" {
+		user := strings.TrimSpace(opts.Auth.Username)
+		if (user == "" || user == "default") && opts.Auth.Password == "" {
+			opts.Auth.Username = certCN
+		} else if user == certCN {
+			opts.Auth.Password = ""
+		}
+	}
+	// hanzo-ds/go native conn skips tls.DialWithDialer when DialContext is set.
+	if opts.DialContext != nil && opts.Protocol == datastore.Native {
+		baseDial := opts.DialContext
+		opts.DialContext = func(ctx context.Context, dialAddr string) (net.Conn, error) {
+			rawConn, err := baseDial(ctx, dialAddr)
+			if err != nil {
+				return nil, err
+			}
+			cfg := tlsCfg.Clone()
+			if cfg.ServerName == "" {
+				h := extractDatastoreHost(dialAddr)
+				if net.ParseIP(h) == nil {
+					cfg.ServerName = h
+				}
+			}
+			tlsConn := tls.Client(rawConn, cfg)
+			if err := tlsConn.HandshakeContext(ctx); err != nil {
+				_ = rawConn.Close()
+				return nil, err
+			}
+			return tlsConn, nil
+		}
+	}
+	return nil
+}
+
+func resolveDatastoreTLSFiles() (cert, key, ca string, err error) {
+	dir := strings.TrimSpace(os.Getenv("HANZO_DATASTORE_TLS_DIR"))
+	cert = strings.TrimSpace(os.Getenv("HANZO_DATASTORE_TLS_CERT"))
+	key = strings.TrimSpace(os.Getenv("HANZO_DATASTORE_TLS_KEY"))
+	ca = strings.TrimSpace(os.Getenv("HANZO_DATASTORE_TLS_CA"))
+	explicit := dir != "" || cert != "" || key != "" || ca != ""
+	if !explicit {
+		if datastoreDefaultTLSDir == "" {
+			return "", "", "", nil
+		}
+		c := filepath.Join(datastoreDefaultTLSDir, "tls.crt")
+		k := filepath.Join(datastoreDefaultTLSDir, "tls.key")
+		a := filepath.Join(datastoreDefaultTLSDir, "ca.crt")
+		if datastoreFileExists(c) && datastoreFileExists(k) {
+			cert, key = c, k
+		}
+		if datastoreFileExists(a) {
+			ca = a
+		}
+		return cert, key, ca, nil
+	}
+	if dir != "" {
+		if cert == "" {
+			cert = filepath.Join(dir, "tls.crt")
+		}
+		if key == "" {
+			key = filepath.Join(dir, "tls.key")
+		}
+		if ca == "" {
+			cand := filepath.Join(dir, "ca.crt")
+			if datastoreFileExists(cand) {
+				ca = cand
+			}
+		}
+	}
+	if (cert == "") != (key == "") {
+		return "", "", "", fmt.Errorf("both HANZO_DATASTORE_TLS_CERT and HANZO_DATASTORE_TLS_KEY must be set")
+	}
+	if cert != "" {
+		if !datastoreFileExists(cert) {
+			return "", "", "", fmt.Errorf("cert not found: %s", cert)
+		}
+		if !datastoreFileExists(key) {
+			return "", "", "", fmt.Errorf("key not found: %s", key)
+		}
+	}
+	if ca != "" && !datastoreFileExists(ca) {
+		return "", "", "", fmt.Errorf("ca not found: %s", ca)
+	}
+	return cert, key, ca, nil
+}
+
+func datastoreFileExists(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && !info.IsDir()
+}
+
+func extractDatastoreHost(raw string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return ""
+	}
+	if strings.Contains(s, "://") {
+		if u, err := url.Parse(s); err == nil {
+			return u.Hostname()
+		}
+	}
+	if host, _, err := net.SplitHostPort(s); err == nil {
+		return host
+	}
+	return s
 }
 
 // ── Initialization ──────────────────────────────────────────────────────
