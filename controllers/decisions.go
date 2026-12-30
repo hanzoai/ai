@@ -420,7 +420,7 @@ func InitKaiURLs() error {
 }
 
 // parseKaiURLs reads KAI_URLS's pairs: each id a Kai version (kaiVersion), named once,
-// and each url an http or https address with a host and no credential. Blank is nil.
+// and each url an http, https, or Pure Native PQ ZAP address with a host and no credential. Blank is nil.
 func parseKaiURLs(spec string) (*map[string]string, error) {
 	if strings.TrimSpace(spec) == "" {
 		return nil, nil
@@ -439,11 +439,17 @@ func parseKaiURLs(spec string) (*map[string]string, error) {
 			return nil, fmt.Errorf("KAI_URLS: %s is named twice", id)
 		}
 		u, err := url.Parse(raw)
+		scheme := ""
+		if err == nil {
+			scheme = strings.ToLower(strings.TrimSpace(u.Scheme))
+		}
 		switch {
 		case err == nil && u.User != nil:
 			return nil, fmt.Errorf("KAI_URLS: %s: the address carries a credential; KAI_API_KEY is the one Kai sends", id)
-		case err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.RawQuery != "" || u.Fragment != "":
-			return nil, fmt.Errorf("KAI_URLS: %s: %q is not an http or https address", id, raw)
+		case err == nil && upstream.IsZapHTTPScheme(scheme):
+			return nil, fmt.Errorf("KAI_URLS: %s: %w (scheme=%q)", id, upstream.ErrZapHTTPForbidden, scheme)
+		case err != nil || (scheme != "http" && scheme != "https" && !upstream.IsZAPScheme(scheme)) || u.Host == "" || u.RawQuery != "" || u.Fragment != "":
+			return nil, fmt.Errorf("KAI_URLS: %s: %q is not an http, https, or native PQ ZAP address", id, raw)
 		}
 		m[id] = strings.TrimRight(raw, "/")
 	}

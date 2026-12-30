@@ -16,8 +16,9 @@ package controllers
 
 import "hanzo.ai/ai/upstream"
 
-// newZapTransport returns the canonical Pure-PQ mTLS 1.3 ZAP RoundTripper
-// (MLKEM1024 + FIPS 204 ML-DSA-65/87) reading HANZO_ZAP_TLS_{CERT,KEY,CA}.
+// newZapTransport returns the canonical Pure Native Zero-Copy Binary PQ ZAP
+// RoundTripper (0x82/0x83/0x84 over Strict Pure-PQ mTLS 1.3: ML-KEM-1024 +
+// FIPS 204 ML-DSA-65, NextProtos nil) reading HANZO_ZAP_TLS_{CERT,KEY,CA}.
 func newZapTransport() *upstream.PurePQZAPTransport {
 	return upstream.NewPurePQZAPTransportWithEnv(
 		[]string{"HANZO_ZAP_TLS_CERT"},

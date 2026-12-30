@@ -26,7 +26,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/fasthttp/websocket"
+	"github.com/valyala/fasthttp"
 	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/upstream"
 )
 
 // ── Thread Store REST API ─────────────────────────────────────────────────────
@@ -695,6 +698,11 @@ func (c *ApiController) StreamResponse() {
 		}
 	}
 
+	if websocket.FastHTTPIsWebSocketUpgrade(c.Fiber().RequestCtx()) {
+		c.streamResponseBinaryWS(rs, responseID, afterSeq)
+		return
+	}
+
 	ctx := c.Context()
 	c.SetHeader("Content-Type", "text/event-stream")
 	c.SetHeader("Cache-Control", "no-cache")
@@ -724,6 +732,67 @@ func (c *ApiController) StreamResponse() {
 			select {
 			case <-waitCh:
 			case <-ctx.Done():
+				return
+			}
+		}
+	})
+}
+
+var responseStreamWSUpgrader = websocket.FastHTTPUpgrader{
+	ReadBufferSize:  4096,
+	WriteBufferSize: 16384,
+	CheckOrigin: func(*fasthttp.RequestCtx) bool {
+		return true
+	},
+	Subprotocols: []string{"zap-stream-bin", "zap"},
+}
+
+// streamResponseBinaryWS upgrades GET /v1/responses/:id/stream to a native
+// binary WebSocket emitting lux.network/zap StreamFrame (0x84) messages over
+// websocket.BinaryMessage with zero UTF-8 SSE framing overhead.
+func (c *ApiController) streamResponseBinaryWS(rs *ResponseStream, responseID string, afterSeq int64) {
+	c.SetHeader("X-Hanzo-Response-Id", responseID)
+	_ = responseStreamWSUpgrader.Upgrade(c.Fiber().RequestCtx(), func(ws *websocket.Conn) {
+		defer func() { _ = ws.Close() }()
+
+		closed := make(chan struct{})
+		go func() {
+			defer close(closed)
+			for {
+				if _, _, err := ws.ReadMessage(); err != nil {
+					return
+				}
+			}
+		}()
+
+		cursor := afterSeq
+		for {
+			frames, done, waitCh := rs.snapshotAfter(cursor)
+			for _, f := range frames {
+				raw := upstream.BuildStreamFrameBytes(upstream.StreamFrame{
+					StreamID: responseID,
+					Seq:      uint64(f.Seq),
+					Flags:    upstream.StreamFlagData,
+					Data:     f.Data,
+				})
+				if err := ws.WriteMessage(websocket.BinaryMessage, raw); err != nil {
+					return
+				}
+				cursor = f.Seq
+			}
+			if done {
+				endFrame := upstream.BuildStreamFrameBytes(upstream.StreamFrame{
+					StreamID: responseID,
+					Seq:      uint64(cursor + 1),
+					Flags:    upstream.StreamFlagEnd,
+				})
+				_ = ws.WriteMessage(websocket.BinaryMessage, endFrame)
+				_ = ws.WriteMessage(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseNormalClosure, ""))
+				return
+			}
+			select {
+			case <-waitCh:
+			case <-closed:
 				return
 			}
 		}

@@ -957,22 +957,16 @@ var zenDiscoveryClient = &http.Client{
 	Transport: upstream.EgressTransport(reaching(&http.Transport{Proxy: http.ProxyFromEnvironment})),
 }
 
-// reaching is t with the plugin and Pure-PQ ZAP schemes registered on it:
-// plugin://<name> is answered in-process (package plugin), zap:// and zaps://
-// speak zap-proto.io/http over Pure-PQ mTLS 1.3 (MLKEM1024 + ML-DSA-65/87),
-// and every other address uses t. The address decides; the code that relays
-// is the same either way.
+// reaching is t with the plugin and Pure Native Zero-Copy Binary PQ ZAP schemes
+// registered on it: plugin://<name> is answered in-process (package plugin),
+// zap+native+pq://, zap+pq://, zap+purepq://, zap://, zaps://, and zt:// speak
+// Pure Native Binary PQ ZAP (0x82/0x83/0x84) over Strict Pure-PQ mTLS 1.3
+// (ML-KEM-1024 + ML-DSA-65, NextProtos nil), legacy zap-http*:// schemes fail
+// closed, and every other address uses t. The address decides; the code that
+// relays is the same either way.
 func reaching(t *http.Transport) *http.Transport {
 	t.RegisterProtocol(plugin.Scheme, plugin.Transport{Head: t.ResponseHeaderTimeout})
-	zt := newZapTransport()
-	t.RegisterProtocol("zap", zt)
-	t.RegisterProtocol("zaps", zt)
-	t.RegisterProtocol("zap+pq", zt)
-	t.RegisterProtocol("zap+purepq", zt)
-	t.RegisterProtocol("zt", zt)
-	t.RegisterProtocol("zap+pq+zt", zt)
-	t.RegisterProtocol("zap+purepq+zt", zt)
-	t.RegisterProtocol("zap+zt", zt)
+	upstream.RegisterZAPProtocols(t, newZapTransport())
 	return t
 }
 

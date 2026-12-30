@@ -15,40 +15,436 @@
 package upstream
 
 import (
+	"bufio"
 	"bytes"
 	"context"
+	"crypto/ecdh"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
+	"net/textproto"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
 
-	"github.com/valyala/fasthttp"
+	zaplib "lux.network/zap"
 	"zap-proto.io/go/transport"
-	zaphttp "zap-proto.io/http"
+)
+
+// Native zero-copy binary PQ ZAP wire message types (upper byte of ZAP Message
+// Flags). Byte-identical to hanzoai/cloud (sdk/zt/zap_transport.go),
+// hanzo-ingress (pkg/server/service/zap_native_pq.go), and hanzoai/s3
+// (s3/zapserver/wire.go).
+const (
+	MsgTypeOpRequest   uint16 = 0x82
+	MsgTypeOpResponse  uint16 = 0x83
+	MsgTypeStreamFrame uint16 = 0x84
+)
+
+// Edge decision flags carried natively in OpRequest.EdgeFlags / OpResponse.EdgeFlags.
+const (
+	EdgeFlagRateLimitCharged uint32 = 1 << 0
+	EdgeFlagBillingDecided   uint32 = 1 << 1
+	EdgeFlagStreaming        uint32 = 1 << 2
+)
+
+// StreamFrame flags for incremental binary ZAP streaming (zero UTF-8 SSE framing).
+const (
+	StreamFlagData   uint32 = 1 << 0
+	StreamFlagEnd    uint32 = 1 << 1
+	StreamFlagCancel uint32 = 1 << 2
+	StreamFlagSSE    uint32 = 1 << 3
+)
+
+// Fixed aligned offsets for OpRequest / OpResponse / StreamFrame in lux.network/zap.
+const (
+	opReqIsAdmin     = 0  // bool   (1)
+	opReqEdgeFlags   = 4  // uint32 (4)
+	opReqPermissions = 8  // int64  (8)
+	opReqOpID        = 16 // text   (8) -- "METHOD /path?query"
+	opReqTenantID    = 24 // text   (8)
+	opReqUserID      = 32 // text   (8)
+	opReqStreamID    = 40 // text   (8)
+	opReqHeaders     = 48 // bytes  (8) -- binary KV list
+	opReqPayload     = 56 // bytes  (8) -- raw payload bytes
+	opReqSlotSize    = 64
+
+	opRespStatus    = 0  // uint32 (4)
+	opRespEdgeFlags = 4  // uint32 (4)
+	opRespHeaders   = 8  // bytes  (8) -- binary KV list
+	opRespPayload   = 16 // bytes  (8) -- raw payload bytes
+	opRespSlotSize  = 24
+
+	sfSeq      = 0  // uint64 (8)
+	sfFlags    = 8  // uint32 (4)
+	sfStreamID = 16 // text   (8)
+	sfData     = 24 // bytes  (8)
+	sfSlotSize = 32
 )
 
 const (
 	meshInternalSNI = "hanzo-pq-zap.internal"
 
-	// zapStreamALPN negotiates multiplexed zap-proto.io/go v1.9.10 streaming
-	// over Pure-PQ mTLS 1.3 (striped lanes + 256 KiB writeLoop coalescing) on
-	// the same port as legacy zap-proto.io/http servers.
-	zapStreamALPN = "zap-stream/1"
+	// DefaultMaxZAPFrameSize bounds a single native binary ZAP frame (64 MiB).
+	DefaultMaxZAPFrameSize uint32 = 64 << 20
 
-	zapStreamMethodHTTP    uint32 = 1
-	defaultZAPMaxIdleConns        = 512
-	defaultZAPTLSCacheTTL         = 5 * time.Second
+	defaultZAPDialTimeout  = 10 * time.Second
+	defaultZAPMaxIdleConns = 512
+	defaultZAPTLSCacheTTL  = 5 * time.Second
+	zapConnReadBufSize     = 16 << 10
 )
+
+// ErrZapHTTPForbidden is returned fail-closed whenever legacy ZAP-HTTP/1.0
+// schemes (zap-http://, zap+http://, zaphttp://) are requested.
+var ErrZapHTTPForbidden = errors.New("zap transport: legacy ZAP-HTTP/1.0 transport is forbidden; use Pure Native Binary PQ ZAP (zap+native+pq:// or zap+pq://)")
+
+// ErrP256Banned is returned unconditionally whenever NIST P-256 (CurveP256 /
+// SecP256r1MLKEM768 / elliptic.P256()) is encountered.
+var ErrP256Banned = errors.New("zap transport: NIST P-256 (secp256r1) is strictly banned unconditionally")
+
+// HeaderPair is a single binary-framed header key/value pair.
+type HeaderPair struct {
+	Key   string
+	Value string
+}
+
+// OpRequest is the canonical zero-JSON typed binary ZAP operation request (0x82).
+type OpRequest struct {
+	OpID        string
+	TenantID    string
+	UserID      string
+	IsAdmin     bool
+	Permissions int64
+	EdgeFlags   uint32
+	StreamID    string
+	Headers     []HeaderPair
+	Payload     []byte
+}
+
+// OpResponse is the canonical zero-JSON typed binary ZAP operation response (0x83).
+type OpResponse struct {
+	Status    uint32
+	EdgeFlags uint32
+	Headers   []HeaderPair
+	Payload   []byte
+}
+
+// StreamFrame is one incremental streaming chunk on a typed binary ZAP stream (0x84).
+type StreamFrame struct {
+	StreamID string
+	Seq      uint64
+	Flags    uint32
+	Data     []byte
+}
+
+// EncodeHeadersBinary packs headers as [u16 count][u16 klen][key][u16 vlen][val]...
+func EncodeHeadersBinary(dst []byte, pairs []HeaderPair) []byte {
+	n := len(pairs)
+	if n > 0xffff {
+		n = 0xffff
+	}
+	dst = binary.LittleEndian.AppendUint16(dst, uint16(n))
+	for i := 0; i < n; i++ {
+		k, v := pairs[i].Key, pairs[i].Value
+		if len(k) > 0xffff {
+			k = k[:0xffff]
+		}
+		if len(v) > 0xffff {
+			v = v[:0xffff]
+		}
+		dst = binary.LittleEndian.AppendUint16(dst, uint16(len(k)))
+		dst = append(dst, k...)
+		dst = binary.LittleEndian.AppendUint16(dst, uint16(len(v)))
+		dst = append(dst, v...)
+	}
+	return dst
+}
+
+// DecodeHeadersBinary unpacks a binary header buffer produced by EncodeHeadersBinary.
+func DecodeHeadersBinary(src []byte) ([]HeaderPair, error) {
+	if len(src) == 0 {
+		return nil, nil
+	}
+	if len(src) < 2 {
+		return nil, errors.New("zap transport: truncated binary headers count")
+	}
+	count := int(binary.LittleEndian.Uint16(src[:2]))
+	off := 2
+	out := make([]HeaderPair, 0, count)
+	for i := 0; i < count; i++ {
+		if off+2 > len(src) {
+			return nil, errors.New("zap transport: truncated header key length")
+		}
+		kl := int(binary.LittleEndian.Uint16(src[off : off+2]))
+		off += 2
+		if off+kl+2 > len(src) {
+			return nil, errors.New("zap transport: truncated header key")
+		}
+		k := string(src[off : off+kl])
+		off += kl
+		vl := int(binary.LittleEndian.Uint16(src[off : off+2]))
+		off += 2
+		if off+vl > len(src) {
+			return nil, errors.New("zap transport: truncated header value")
+		}
+		v := string(src[off : off+vl])
+		off += vl
+		out = append(out, HeaderPair{Key: k, Value: v})
+	}
+	return out, nil
+}
+
+// BuildOpRequestBytes encodes req into raw lux.network/zap binary bytes (0x82).
+func BuildOpRequestBytes(req OpRequest) []byte {
+	hdrBytes := EncodeHeadersBinary(make([]byte, 0, len(req.Headers)*32+2), req.Headers)
+	b := zaplib.NewBuilder(opReqSlotSize + len(req.OpID) + len(req.TenantID) + len(req.UserID) + len(req.StreamID) + len(hdrBytes) + len(req.Payload) + 64)
+	ob := b.StartObject(opReqSlotSize)
+	ob.SetBool(opReqIsAdmin, req.IsAdmin)
+	ob.SetUint32(opReqEdgeFlags, req.EdgeFlags)
+	ob.SetInt64(opReqPermissions, req.Permissions)
+	ob.SetText(opReqOpID, req.OpID)
+	ob.SetText(opReqTenantID, req.TenantID)
+	ob.SetText(opReqUserID, req.UserID)
+	ob.SetText(opReqStreamID, req.StreamID)
+	if len(hdrBytes) > 0 {
+		ob.SetBytes(opReqHeaders, hdrBytes)
+	}
+	if len(req.Payload) > 0 {
+		ob.SetBytes(opReqPayload, req.Payload)
+	}
+	ob.FinishAsRoot()
+	return b.FinishWithFlags(MsgTypeOpRequest << 8)
+}
+
+// ReadOpRequest decodes an OpRequest (0x82) from a parsed lux.network/zap Message.
+func ReadOpRequest(msg *zaplib.Message) (OpRequest, error) {
+	if msg == nil {
+		return OpRequest{}, errors.New("zap transport: nil ZAP message")
+	}
+	if mt := msg.Flags() >> 8; mt != MsgTypeOpRequest {
+		return OpRequest{}, fmt.Errorf("zap transport: unexpected message type 0x%02x, want MsgTypeOpRequest (0x%02x)", mt, MsgTypeOpRequest)
+	}
+	root := msg.Root()
+	hdrs, err := DecodeHeadersBinary(root.Bytes(opReqHeaders))
+	if err != nil {
+		return OpRequest{}, err
+	}
+	return OpRequest{
+		IsAdmin:     root.Bool(opReqIsAdmin),
+		EdgeFlags:   root.Uint32(opReqEdgeFlags),
+		Permissions: root.Int64(opReqPermissions),
+		OpID:        root.Text(opReqOpID),
+		TenantID:    root.Text(opReqTenantID),
+		UserID:      root.Text(opReqUserID),
+		StreamID:    root.Text(opReqStreamID),
+		Headers:     hdrs,
+		Payload:     root.Bytes(opReqPayload),
+	}, nil
+}
+
+// BuildOpResponseBytes encodes resp into raw lux.network/zap binary bytes (0x83).
+func BuildOpResponseBytes(resp OpResponse) []byte {
+	status := resp.Status
+	if status == 0 {
+		status = http.StatusOK
+	}
+	hdrBytes := EncodeHeadersBinary(make([]byte, 0, len(resp.Headers)*32+2), resp.Headers)
+	b := zaplib.NewBuilder(opRespSlotSize + len(hdrBytes) + len(resp.Payload) + 64)
+	ob := b.StartObject(opRespSlotSize)
+	ob.SetUint32(opRespStatus, status)
+	ob.SetUint32(opRespEdgeFlags, resp.EdgeFlags)
+	if len(hdrBytes) > 0 {
+		ob.SetBytes(opRespHeaders, hdrBytes)
+	}
+	if len(resp.Payload) > 0 {
+		ob.SetBytes(opRespPayload, resp.Payload)
+	}
+	ob.FinishAsRoot()
+	return b.FinishWithFlags(MsgTypeOpResponse << 8)
+}
+
+// ReadOpResponse decodes an OpResponse (0x83) from a parsed lux.network/zap Message.
+func ReadOpResponse(msg *zaplib.Message) (OpResponse, error) {
+	if msg == nil {
+		return OpResponse{}, errors.New("zap transport: nil ZAP message")
+	}
+	if mt := msg.Flags() >> 8; mt != MsgTypeOpResponse {
+		return OpResponse{}, fmt.Errorf("zap transport: unexpected message type 0x%02x, want MsgTypeOpResponse (0x%02x)", mt, MsgTypeOpResponse)
+	}
+	root := msg.Root()
+	hdrs, err := DecodeHeadersBinary(root.Bytes(opRespHeaders))
+	if err != nil {
+		return OpResponse{}, err
+	}
+	return OpResponse{
+		Status:    root.Uint32(opRespStatus),
+		EdgeFlags: root.Uint32(opRespEdgeFlags),
+		Headers:   hdrs,
+		Payload:   root.Bytes(opRespPayload),
+	}, nil
+}
+
+// BuildStreamFrameBytes encodes f into raw lux.network/zap binary bytes (0x84).
+func BuildStreamFrameBytes(f StreamFrame) []byte {
+	b := zaplib.NewBuilder(sfSlotSize + len(f.StreamID) + len(f.Data) + 32)
+	ob := b.StartObject(sfSlotSize)
+	ob.SetUint64(sfSeq, f.Seq)
+	ob.SetUint32(sfFlags, f.Flags)
+	ob.SetText(sfStreamID, f.StreamID)
+	if len(f.Data) > 0 {
+		ob.SetBytes(sfData, f.Data)
+	}
+	ob.FinishAsRoot()
+	return b.FinishWithFlags(MsgTypeStreamFrame << 8)
+}
+
+// ReadStreamFrame decodes a StreamFrame (0x84) from a parsed lux.network/zap Message.
+func ReadStreamFrame(msg *zaplib.Message) (StreamFrame, error) {
+	if msg == nil {
+		return StreamFrame{}, errors.New("zap transport: nil ZAP message")
+	}
+	if mt := msg.Flags() >> 8; mt != MsgTypeStreamFrame {
+		return StreamFrame{}, fmt.Errorf("zap transport: unexpected message type 0x%02x, want MsgTypeStreamFrame (0x%02x)", mt, MsgTypeStreamFrame)
+	}
+	root := msg.Root()
+	return StreamFrame{
+		Seq:      root.Uint64(sfSeq),
+		Flags:    root.Uint32(sfFlags),
+		StreamID: root.Text(sfStreamID),
+		Data:     root.Bytes(sfData),
+	}, nil
+}
+
+// ReadZapFrameInto reads one [4-byte big-endian uint32 len][lux.network/zap bytes]
+// frame from r into buf, reusing buf when capacity permits.
+func ReadZapFrameInto(r *bufio.Reader, buf []byte, maxFrame uint32) ([]byte, error) {
+	if maxFrame == 0 {
+		maxFrame = DefaultMaxZAPFrameSize
+	}
+	hdr, err := r.Peek(4)
+	if err != nil {
+		return buf, err
+	}
+	n := binary.BigEndian.Uint32(hdr)
+	if _, err := r.Discard(4); err != nil {
+		return buf, err
+	}
+	if n == 0 {
+		return buf, errors.New("zap transport: zero-length frame")
+	}
+	if n > maxFrame {
+		return buf, fmt.Errorf("zap transport: frame size %d exceeds max=%d", n, maxFrame)
+	}
+	if uint32(cap(buf)) < n {
+		buf = make([]byte, n)
+	} else {
+		buf = buf[:n]
+	}
+	if _, err := io.ReadFull(r, buf); err != nil {
+		return buf, err
+	}
+	return buf, nil
+}
+
+// WriteZapFrame writes [4-byte big-endian uint32 len][raw] to w in a single write.
+func WriteZapFrame(w io.Writer, wbuf []byte, raw []byte) ([]byte, error) {
+	if len(raw) == 0 || uint64(len(raw)) > uint64(DefaultMaxZAPFrameSize) {
+		return wbuf, fmt.Errorf("zap transport: invalid outgoing frame size %d", len(raw))
+	}
+	wbuf = wbuf[:0]
+	wbuf = binary.BigEndian.AppendUint32(wbuf, uint32(len(raw)))
+	wbuf = append(wbuf, raw...)
+	_, err := w.Write(wbuf)
+	return wbuf, err
+}
+
+var nativeZAPSchemes = []string{
+	"zap",
+	"zaps",
+	"zap+pq",
+	"zap+purepq",
+	"zap+native",
+	"zap+native+pq",
+	"zt",
+	"zap+pq+zt",
+	"zap+purepq+zt",
+	"zap+native+pq+zt",
+	"zap+zt",
+}
+
+var forbiddenZAPHTTPSchemes = []string{
+	"zap-http",
+	"zap+http",
+	"zaphttp",
+	"zap-http+pq",
+	"zap+http+pq",
+	"zaphttp+pq",
+}
+
+// IsZapHTTPScheme reports whether scheme names the deleted legacy ZAP-HTTP/1.0
+// protocol, which is rejected fail-closed unconditionally.
+func IsZapHTTPScheme(scheme string) bool {
+	s := strings.ToLower(strings.TrimSpace(scheme))
+	for _, f := range forbiddenZAPHTTPSchemes {
+		if s == f {
+			return true
+		}
+	}
+	return false
+}
+
+// IsZAPScheme reports whether scheme targets Pure Native Zero-Copy Binary PQ ZAP
+// (zap+native+pq://, zap+native://, zap+pq://, zap+purepq://, zt://,
+// zap+pq+zt://, zap+purepq+zt://, zap+native+pq+zt://, zap://, zaps://, zap+zt://).
+func IsZAPScheme(scheme string) bool {
+	switch strings.ToLower(strings.TrimSpace(scheme)) {
+	case "zap", "zaps", "zap+pq", "zap+purepq", "zap+native", "zap+native+pq",
+		"zt", "zap+pq+zt", "zap+purepq+zt", "zap+native+pq+zt", "zap+zt":
+		return true
+	default:
+		return false
+	}
+}
+
+func isZAPScheme(scheme string) bool { return IsZAPScheme(scheme) }
+
+type rejectZapHTTPRoundTripper struct{}
+
+func (rejectZapHTTPRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
+	scheme := ""
+	if req != nil && req.URL != nil {
+		scheme = req.URL.Scheme
+	}
+	return nil, fmt.Errorf("%w: scheme=%q", ErrZapHTTPForbidden, scheme)
+}
+
+// RegisterZAPProtocols registers every Pure Native Binary PQ ZAP scheme on tr
+// routed to zt, and registers every legacy zap-http* scheme to fail closed with
+// ErrZapHTTPForbidden.
+func RegisterZAPProtocols(tr *http.Transport, zt http.RoundTripper) {
+	if tr == nil || zt == nil {
+		return
+	}
+	for _, s := range nativeZAPSchemes {
+		tr.RegisterProtocol(s, zt)
+	}
+	rej := rejectZapHTTPRoundTripper{}
+	for _, s := range forbiddenZAPHTTPSchemes {
+		tr.RegisterProtocol(s, rej)
+	}
+}
 
 // ZTDialFunc dials a logical Hanzo Zero Trust (hanzozt) fabric service name
 // (e.g. "egress", "zen", "enso") and returns the underlying zero-trust circuit.
@@ -60,8 +456,8 @@ var (
 )
 
 // RegisterZTDialer registers the process-wide Hanzo Zero Trust fabric dialer
-// (hanzo.ai/cloud/sdk/zt.DialContext) so zt://, zap+pq+zt://, and *.zt
-// upstreams share one IAM-authenticated hanzozt context with zero duplication.
+// (hanzo.ai/cloud/sdk/zt.DialContext) so zt://, zap+pq+zt://, zap+native+pq+zt://,
+// and *.zt upstreams share one IAM-authenticated hanzozt context with zero duplication.
 func RegisterZTDialer(fn ZTDialFunc) {
 	ztDialMu.Lock()
 	defaultZTDial = fn
@@ -75,26 +471,19 @@ func registeredZTDialer() ZTDialFunc {
 	return fn
 }
 
-type zapPeerMode int
+type nativePQPooledConn struct {
+	c    net.Conn
+	br   *bufio.Reader
+	wbuf []byte
+	rbuf []byte
+}
 
-const (
-	zapPeerUnknown zapPeerMode = iota
-	zapPeerMuxStream
-	zapPeerLegacyHTTP
-)
-
-type zapPoolEntry struct {
+type nativeZAPPool struct {
 	addr  string
 	ztSvc string
 
-	tr         *zaphttp.Transport
-	epoch      atomic.Uint64
-	prefetched chan net.Conn // 1-slot handoff of an already-handshaked legacy *tls.Conn
-
-	dialMu  sync.Mutex
-	dialing chan struct{} // single-flight gate: zero mutex held across network I/O
-	mode    zapPeerMode
-	mux     transport.Conn
+	mu   sync.Mutex
+	idle []*nativePQPooledConn
 }
 
 type cachedPQTLS struct {
@@ -105,32 +494,28 @@ type cachedPQTLS struct {
 	cfg                                   *tls.Config
 }
 
-var zapReqBufPool = sync.Pool{
-	New: func() any {
-		b := make([]byte, 0, 4096)
-		return &b
-	},
-}
-
-// PurePQZAPTransport implements http.RoundTripper for zap://, zaps://,
-// zap+pq://, zap+purepq://, zt://, zap+pq+zt://, zap+purepq+zt://, and
-// zap+zt:// upstreams (e.g. zt://egress, zt://zen, zt://enso) over Pure-PQ
-// mTLS 1.3 (MLKEM1024 + FIPS 204 ML-DSA-65/87).
+// PurePQZAPTransport is a pooled http.RoundTripper carrying zero-JSON Pure
+// Native Binary PQ ZAP (MsgTypeOpRequest 0x82 / MsgTypeOpResponse 0x83 /
+// MsgTypeStreamFrame 0x84) directly over Strict Pure-PQ mTLS 1.3
+// (ML-KEM-1024 + FIPS 204 ML-DSA-65, NextProtos nil, SessionTicketsDisabled
+// true, unconditional NIST P-256 ban).
 //
-// When the peer negotiates ALPN "zap-stream/1" (zap-proto.io/go v1.9.10), all
-// concurrent unary and SSE streaming requests multiplex over a persistent
-// striped Pure-PQ mTLS 1.3 pool (DefaultLanes connections total, 256 KiB
-// coalesced framing, zero per-request handshakes, transparent reconnect on
-// peer drop). Legacy zap-proto.io/http peers transparently fall back to a
-// persistent pooled zaphttp.Transport (maxIdleConns=512, cached TLS config).
+// Targets on *.zt, zt://, zap+pq+zt://, zap+purepq+zt://, zap+native+pq+zt://,
+// and zap+zt:// dial over the Hanzo Zero Trust fabric via RegisterZTDialer
+// before performing the Pure-PQ mTLS 1.3 handshake. Unary and incremental
+// binary streaming (EdgeFlagStreaming + StreamFrame 0x84 chunks) are both
+// supported with zero buffering-until-EOF, zero UTF-8 SSE overhead, and
+// immediate context cancellation.
 //
-// Fails closed if the configured client cert, key, or CA paths are missing or
-// invalid — never falls back to plaintext or classical TLS curves.
+// Fails closed if credentials are missing/invalid, if legacy zap-http*:// is
+// requested, or if any peer/cert negotiates classical TLS or NIST P-256.
 type PurePQZAPTransport struct {
 	mu           sync.RWMutex
-	pools        map[string]*zapPoolEntry
+	pools        map[string]*nativeZAPPool
 	maxIdleConns int
-	lanes        int
+	maxFrame     uint32
+	dialTimeout  time.Duration
+	streamSeq    atomic.Uint64
 	certEnvs     []string
 	keyEnvs      []string
 	caEnvs       []string
@@ -142,7 +527,7 @@ type PurePQZAPTransport struct {
 	tlsLoads    atomic.Int64
 }
 
-// NewPurePQZAPTransport returns a Pure-PQ mTLS 1.3 ZAP RoundTripper reading
+// NewPurePQZAPTransport returns a Pure Native Binary PQ ZAP RoundTripper reading
 // client credentials from EGRESS_TLS_{CERT,KEY,CA} with fallback to
 // HANZO_ZAP_TLS_{CERT,KEY,CA} and HANZO_PQ_TLS_DIR.
 func NewPurePQZAPTransport() *PurePQZAPTransport {
@@ -153,13 +538,14 @@ func NewPurePQZAPTransport() *PurePQZAPTransport {
 	)
 }
 
-// NewPurePQZAPTransportWithEnv returns a Pure-PQ mTLS 1.3 ZAP RoundTripper
+// NewPurePQZAPTransportWithEnv returns a Pure Native Binary PQ ZAP RoundTripper
 // resolving cert, key, and CA paths from the given env var precedence lists.
 func NewPurePQZAPTransportWithEnv(certEnvs, keyEnvs, caEnvs []string) *PurePQZAPTransport {
 	return &PurePQZAPTransport{
-		pools:        make(map[string]*zapPoolEntry),
+		pools:        make(map[string]*nativeZAPPool),
 		maxIdleConns: defaultZAPMaxIdleConns,
-		lanes:        transport.DefaultLanes(),
+		maxFrame:     DefaultMaxZAPFrameSize,
+		dialTimeout:  defaultZAPDialTimeout,
 		certEnvs:     append([]string(nil), certEnvs...),
 		keyEnvs:      append([]string(nil), keyEnvs...),
 		caEnvs:       append([]string(nil), caEnvs...),
@@ -175,178 +561,88 @@ func (z *PurePQZAPTransport) resolveZTDialer() ZTDialFunc {
 	return registeredZTDialer()
 }
 
-func (z *PurePQZAPTransport) poolFor(addr, ztSvc string) *zapPoolEntry {
+func (z *PurePQZAPTransport) frameLimit() uint32 {
+	if z.maxFrame > 0 {
+		return z.maxFrame
+	}
+	return DefaultMaxZAPFrameSize
+}
+
+func (z *PurePQZAPTransport) poolFor(addr, ztSvc string) *nativeZAPPool {
 	key := addr
 	if ztSvc != "" {
-		key = "zt://" + ztSvc
+		key = "zt://" + ztSvc + "|" + addr
 	}
 	z.mu.RLock()
-	if entry, ok := z.pools[key]; ok {
+	if p, ok := z.pools[key]; ok {
 		z.mu.RUnlock()
-		return entry
+		return p
 	}
 	z.mu.RUnlock()
 
 	z.mu.Lock()
 	defer z.mu.Unlock()
-	if entry, ok := z.pools[key]; ok {
-		return entry
+	if p, ok := z.pools[key]; ok {
+		return p
 	}
-	tr := zaphttp.Dial("tcp", key)
-	tr.SetReadTimeout(0)
+	p := &nativeZAPPool{addr: addr, ztSvc: ztSvc}
+	z.pools[key] = p
+	return p
+}
+
+func (z *PurePQZAPTransport) acquireConn(ctx context.Context, pool *nativeZAPPool) (*nativePQPooledConn, bool, error) {
+	pool.mu.Lock()
+	if n := len(pool.idle); n > 0 {
+		pc := pool.idle[n-1]
+		pool.idle[n-1] = nil
+		pool.idle = pool.idle[:n-1]
+		pool.mu.Unlock()
+		return pc, true, nil
+	}
+	pool.mu.Unlock()
+
+	conn, err := z.dialPurePQ(ctx, pool.addr, pool.ztSvc)
+	if err != nil {
+		return nil, false, err
+	}
+	return &nativePQPooledConn{
+		c:  conn,
+		br: bufio.NewReaderSize(conn, zapConnReadBufSize),
+	}, false, nil
+}
+
+func (z *PurePQZAPTransport) releaseConn(pool *nativeZAPPool, pc *nativePQPooledConn) {
 	maxIdle := z.maxIdleConns
 	if maxIdle <= 0 {
 		maxIdle = defaultZAPMaxIdleConns
 	}
-	tr.SetMaxIdleConns(maxIdle)
-	entry := &zapPoolEntry{addr: addr, ztSvc: ztSvc, tr: tr, prefetched: make(chan net.Conn, 1)}
-	tr.SetDialContext(func(ctx context.Context, network, dialAddr string) (net.Conn, error) {
-		select {
-		case c := <-entry.prefetched:
-			return c, nil
-		default:
-			return z.dialPurePQZAP(ctx, network, dialAddr, ztSvc, nil)
-		}
-	})
-	z.pools[key] = entry
-	return entry
+	pool.mu.Lock()
+	if len(pool.idle) >= maxIdle {
+		pool.mu.Unlock()
+		_ = pc.c.Close()
+		return
+	}
+	pool.idle = append(pool.idle, pc)
+	pool.mu.Unlock()
 }
 
-func (z *PurePQZAPTransport) acquireMux(ctx context.Context, entry *zapPoolEntry) (transport.Conn, bool, error) {
-	for {
-		entry.dialMu.Lock()
-		if entry.mode == zapPeerLegacyHTTP {
-			entry.dialMu.Unlock()
-			return nil, false, nil
-		}
-		if entry.mux != nil && !entry.mux.IsClosed() {
-			c := entry.mux
-			entry.dialMu.Unlock()
-			return c, true, nil
-		}
-		if ch := entry.dialing; ch != nil {
-			entry.dialMu.Unlock()
-			select {
-			case <-ch:
-				continue
-			case <-ctx.Done():
-				return nil, false, context.Cause(ctx)
-			}
-		}
-		ch := make(chan struct{})
-		entry.dialing = ch
-		entry.dialMu.Unlock()
-
-		conn, mode, err := z.dialStripedMux(ctx, entry)
-
-		entry.dialMu.Lock()
-		if err == nil {
-			entry.mode = mode
-			entry.mux = conn
-		}
-		entry.dialing = nil
-		close(ch)
-		entry.dialMu.Unlock()
-
-		if err != nil {
-			return nil, false, err
-		}
-		return conn, mode == zapPeerMuxStream, nil
-	}
-}
-
-func (z *PurePQZAPTransport) dialOneMuxLane(ctx context.Context, addr, ztSvc string, alpnCfg *tls.Config) (transport.Conn, error) {
-	if ztSvc == "" {
-		return transport.DialContextPurePQ(ctx, "tcp", addr, alpnCfg)
-	}
-	tc, err := z.dialPurePQZAP(ctx, "tcp", addr, ztSvc, []string{zapStreamALPN})
-	if err != nil {
-		return nil, err
-	}
-	return transport.NewStreamConn(tc, nil, nil), nil
-}
-
-func (z *PurePQZAPTransport) dialStripedMux(ctx context.Context, entry *zapPoolEntry) (transport.Conn, zapPeerMode, error) {
-	addr, ztSvc := entry.addr, entry.ztSvc
-	tlsCfg, err := z.loadClientTLS(addr, ztSvc)
-	if err != nil {
-		return nil, zapPeerUnknown, err
-	}
-	alpnCfg := tlsCfg.Clone()
-	alpnCfg.NextProtos = []string{zapStreamALPN}
-
-	// Probe lane 0 at the raw Pure-PQ *tls.Conn layer so a legacy zaphttp peer
-	// reuses the already-handshaked connection with zero wasted dial.
-	rawFirst, err := z.dialPurePQZAP(ctx, "tcp", addr, ztSvc, []string{zapStreamALPN})
-	if err != nil {
-		return nil, zapPeerUnknown, err
-	}
-	tc := rawFirst.(*tls.Conn)
-	if tc.ConnectionState().NegotiatedProtocol != zapStreamALPN {
-		select {
-		case entry.prefetched <- tc:
-		default:
-			_ = tc.Close()
-		}
-		return nil, zapPeerLegacyHTTP, nil
-	}
-	first := transport.NewStreamConn(tc, nil, nil)
-
-	lanes := z.lanes
-	if lanes <= 0 {
-		lanes = transport.DefaultLanes()
-	}
-	if lanes == 1 {
-		return first, zapPeerMuxStream, nil
-	}
-
-	conns := make([]transport.Conn, lanes)
-	conns[0] = first
-	var wg sync.WaitGroup
-	for i := 1; i < lanes; i++ {
-		wg.Add(1)
-		go func(idx int) {
-			defer wg.Done()
-			conns[idx], _ = z.dialOneMuxLane(ctx, addr, ztSvc, alpnCfg)
-		}(i)
-	}
-	wg.Wait()
-
-	live := make([]transport.Conn, 0, lanes)
-	for _, c := range conns {
-		if c != nil {
-			live = append(live, c)
-		}
-	}
-	return transport.NewStripedConn(live...), zapPeerMuxStream, nil
-}
-
-func (z *PurePQZAPTransport) evictMux(entry *zapPoolEntry, dead transport.Conn) {
-	entry.dialMu.Lock()
-	if entry.mux == dead {
-		entry.mux = nil
-		_ = dead.Close()
-	}
-	entry.dialMu.Unlock()
-}
-
-// CloseIdleConnections closes every idle Pure-PQ ZAP connection across all
-// target pools. Active streaming responses are unaffected.
+// CloseIdleConnections closes all idle pooled native PQ ZAP connections.
 func (z *PurePQZAPTransport) CloseIdleConnections() {
 	z.mu.RLock()
-	entries := make([]*zapPoolEntry, 0, len(z.pools))
-	for _, e := range z.pools {
-		entries = append(entries, e)
+	pools := make([]*nativeZAPPool, 0, len(z.pools))
+	for _, p := range z.pools {
+		pools = append(pools, p)
 	}
 	z.mu.RUnlock()
-	for _, e := range entries {
-		e.tr.CloseIdleConnections()
-		e.dialMu.Lock()
-		if e.mux != nil {
-			_ = e.mux.Close()
-			e.mux = nil
+
+	for _, p := range pools {
+		p.mu.Lock()
+		conns := p.idle
+		p.idle = nil
+		p.mu.Unlock()
+		for _, pc := range conns {
+			_ = pc.c.Close()
 		}
-		e.dialMu.Unlock()
 	}
 }
 
@@ -359,324 +655,338 @@ func (z *PurePQZAPTransport) Close() error {
 	return nil
 }
 
+// RoundTrip sends req as a zero-JSON typed binary OpRequest (0x82) over Strict
+// Pure-PQ mTLS 1.3 and decodes either a unary OpResponse (0x83) or an
+// incremental streaming OpResponse(EdgeFlagStreaming) + StreamFrame (0x84) body.
 func (z *PurePQZAPTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if req == nil || req.URL == nil {
-		return nil, fmt.Errorf("zap transport: nil request or URL")
+		return nil, errors.New("zap transport: nil request or URL")
+	}
+	if IsZapHTTPScheme(req.URL.Scheme) {
+		return nil, fmt.Errorf("%w: scheme=%q", ErrZapHTTPForbidden, req.URL.Scheme)
 	}
 	addr := req.URL.Host
 	if addr == "" {
 		return nil, fmt.Errorf("zap transport: empty host in %q", req.URL.String())
 	}
-	ztSvc, _ := ztServiceName(req.URL.Scheme, addr)
+	ctx := req.Context()
+	if err := ctx.Err(); err != nil {
+		return nil, context.Cause(ctx)
+	}
 
-	freq := fasthttp.AcquireRequest()
-	defer fasthttp.ReleaseRequest(freq)
+	opReq, err := z.httpRequestToOp(req)
+	if err != nil {
+		return nil, err
+	}
+	wireBytes := BuildOpRequestBytes(opReq)
+	if len(wireBytes) == 0 || uint64(len(wireBytes)) > uint64(z.frameLimit()) {
+		return nil, fmt.Errorf("zap transport: invalid request frame size %d", len(wireBytes))
+	}
+
+	ztSvc, _ := ztServiceName(req.URL.Scheme, addr)
+	pool := z.poolFor(addr, ztSvc)
+
+	for attempt := 0; attempt < 2; attempt++ {
+		pc, reused, err := z.acquireConn(ctx, pool)
+		if err != nil {
+			return nil, err
+		}
+		resp, stale, err := z.roundTripOnce(ctx, req, pool, pc, wireBytes)
+		if err == nil {
+			return resp, nil
+		}
+		if attempt == 0 && reused && stale && ctx.Err() == nil {
+			continue
+		}
+		return nil, err
+	}
+	return nil, errors.New("zap transport: exhausted retries")
+}
+
+func (z *PurePQZAPTransport) roundTripOnce(
+	ctx context.Context,
+	req *http.Request,
+	pool *nativeZAPPool,
+	pc *nativePQPooledConn,
+	wireBytes []byte,
+) (*http.Response, bool, error) {
+	stop := context.AfterFunc(ctx, func() { _ = pc.c.Close() })
+	abort := func(err error) (*http.Response, bool, error) {
+		stop()
+		_ = pc.c.Close()
+		if ctx.Err() != nil {
+			return nil, false, context.Cause(ctx)
+		}
+		return nil, isStaleZAPConnErr(err), err
+	}
+
+	if d, ok := ctx.Deadline(); ok {
+		_ = pc.c.SetWriteDeadline(d)
+	} else {
+		_ = pc.c.SetWriteDeadline(time.Time{})
+	}
+	var err error
+	pc.wbuf, err = WriteZapFrame(pc.c, pc.wbuf, wireBytes)
+	if err != nil {
+		return abort(fmt.Errorf("zap transport: write op request: %w", err))
+	}
+
+	if d, ok := ctx.Deadline(); ok {
+		_ = pc.c.SetReadDeadline(d)
+	} else {
+		_ = pc.c.SetReadDeadline(time.Time{})
+	}
+	pc.rbuf, err = ReadZapFrameInto(pc.br, pc.rbuf, z.frameLimit())
+	if err != nil {
+		return abort(fmt.Errorf("zap transport: read op response: %w", err))
+	}
+	respMsg, err := zaplib.Parse(pc.rbuf)
+	if err != nil {
+		return abort(fmt.Errorf("zap transport: parse op response: %w", err))
+	}
+	opResp, err := ReadOpResponse(respMsg)
+	if err != nil {
+		return abort(err)
+	}
+
+	status := int(opResp.Status)
+	if status == 0 {
+		status = http.StatusOK
+	}
+	hdr := make(http.Header, len(opResp.Headers))
+	for _, kv := range opResp.Headers {
+		k := textproto.CanonicalMIMEHeaderKey(kv.Key)
+		hdr[k] = append(hdr[k], kv.Value)
+	}
+
+	if opResp.EdgeFlags&EdgeFlagStreaming != 0 {
+		sb := &nativeZAPStreamBody{
+			z:       z,
+			pool:    pool,
+			pc:      pc,
+			ctx:     ctx,
+			stop:    stop,
+			pending: append([]byte(nil), opResp.Payload...),
+		}
+		return &http.Response{
+			StatusCode:    status,
+			Status:        fmt.Sprintf("%d %s", status, http.StatusText(status)),
+			Proto:         "ZAP/1.0",
+			ProtoMajor:    1,
+			ProtoMinor:    0,
+			Header:        hdr,
+			Body:          sb,
+			ContentLength: -1,
+			Request:       req,
+		}, false, nil
+	}
+
+	var bodyReader io.ReadCloser = http.NoBody
+	payloadLen := len(opResp.Payload)
+	if payloadLen > 0 {
+		payload := make([]byte, payloadLen)
+		copy(payload, opResp.Payload)
+		bodyReader = io.NopCloser(bytes.NewReader(payload))
+	}
+	if !stop() {
+		_ = pc.c.Close()
+		return nil, false, context.Cause(ctx)
+	}
+	_ = pc.c.SetDeadline(time.Time{})
+	z.releaseConn(pool, pc)
+
+	return &http.Response{
+		StatusCode:    status,
+		Status:        fmt.Sprintf("%d %s", status, http.StatusText(status)),
+		Proto:         "ZAP/1.0",
+		ProtoMajor:    1,
+		ProtoMinor:    0,
+		Header:        hdr,
+		Body:          bodyReader,
+		ContentLength: int64(payloadLen),
+		Request:       req,
+	}, false, nil
+}
+
+type nativeZAPStreamBody struct {
+	z       *PurePQZAPTransport
+	pool    *nativeZAPPool
+	pc      *nativePQPooledConn
+	ctx     context.Context
+	stop    func() bool
+	pending []byte
+	eof     bool
+	closed  bool
+	mu      sync.Mutex
+}
+
+func (b *nativeZAPStreamBody) Read(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	if len(b.pending) > 0 {
+		n := copy(p, b.pending)
+		b.pending = b.pending[n:]
+		return n, nil
+	}
+	if b.eof {
+		return 0, io.EOF
+	}
+	if b.closed {
+		return 0, io.ErrClosedPipe
+	}
+	if err := b.ctx.Err(); err != nil {
+		b.abortLocked()
+		return 0, context.Cause(b.ctx)
+	}
+
+	for {
+		if d, ok := b.ctx.Deadline(); ok {
+			_ = b.pc.c.SetReadDeadline(d)
+		} else {
+			_ = b.pc.c.SetReadDeadline(time.Time{})
+		}
+		var err error
+		b.pc.rbuf, err = ReadZapFrameInto(b.pc.br, b.pc.rbuf, b.z.frameLimit())
+		if err != nil {
+			b.abortLocked()
+			if b.ctx.Err() != nil {
+				return 0, context.Cause(b.ctx)
+			}
+			return 0, err
+		}
+		msg, err := zaplib.Parse(b.pc.rbuf)
+		if err != nil {
+			b.abortLocked()
+			return 0, err
+		}
+		frame, err := ReadStreamFrame(msg)
+		if err != nil {
+			b.abortLocked()
+			return 0, err
+		}
+		if frame.Flags&StreamFlagCancel != 0 {
+			b.abortLocked()
+			return 0, context.Canceled
+		}
+		if len(frame.Data) > 0 {
+			n := copy(p, frame.Data)
+			if n < len(frame.Data) {
+				b.pending = append(b.pending[:0], frame.Data[n:]...)
+			}
+			if frame.Flags&StreamFlagEnd != 0 {
+				b.finishCleanLocked()
+			}
+			return n, nil
+		}
+		if frame.Flags&StreamFlagEnd != 0 {
+			b.finishCleanLocked()
+			return 0, io.EOF
+		}
+	}
+}
+
+func (b *nativeZAPStreamBody) finishCleanLocked() {
+	if b.eof {
+		return
+	}
+	b.eof = true
+	if b.pc != nil {
+		if b.stop != nil && !b.stop() {
+			_ = b.pc.c.Close()
+		} else {
+			_ = b.pc.c.SetDeadline(time.Time{})
+			b.z.releaseConn(b.pool, b.pc)
+		}
+		b.pc = nil
+	}
+}
+
+func (b *nativeZAPStreamBody) abortLocked() {
+	b.closed = true
+	b.eof = true
+	if b.stop != nil {
+		b.stop()
+	}
+	if b.pc != nil {
+		_ = b.pc.c.Close()
+		b.pc = nil
+	}
+}
+
+func (b *nativeZAPStreamBody) Close() error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.closed {
+		return nil
+	}
+	if b.eof {
+		b.closed = true
+		return nil
+	}
+	b.abortLocked()
+	return nil
+}
+
+func (z *PurePQZAPTransport) httpRequestToOp(req *http.Request) (OpRequest, error) {
+	maxBody := int64(z.frameLimit())
+	var payload []byte
+	if req.Body != nil && req.Body != http.NoBody {
+		b, err := io.ReadAll(io.LimitReader(req.Body, maxBody+1))
+		_ = req.Body.Close()
+		if err != nil {
+			return OpRequest{}, fmt.Errorf("zap transport: read request body: %w", err)
+		}
+		if int64(len(b)) > maxBody {
+			return OpRequest{}, fmt.Errorf("zap transport: request body exceeds max=%d", maxBody)
+		}
+		payload = b
+	}
 
 	method := req.Method
 	if method == "" {
 		method = http.MethodGet
 	}
-	freq.Header.SetMethod(method)
-	freq.SetRequestURI(req.URL.RequestURI())
+	opID := method + " " + req.URL.RequestURI()
+
+	var edgeFlags uint32
+	if strings.Contains(req.Header.Get("Accept"), "text/event-stream") ||
+		strings.Contains(req.URL.RawQuery, "stream=true") ||
+		bytes.Contains(payload, []byte(`"stream":true`)) ||
+		bytes.Contains(payload, []byte(`"stream": true`)) {
+		edgeFlags |= EdgeFlagStreaming
+	}
+
+	pairs := make([]HeaderPair, 0, len(req.Header)+1)
 	host := req.Host
 	if host == "" {
-		host = addr
+		host = req.URL.Host
 	}
-	freq.Header.SetHost(host)
-
+	if host != "" {
+		pairs = append(pairs, HeaderPair{Key: "Host", Value: host})
+	}
 	for k, vals := range req.Header {
-		for i, v := range vals {
-			if i == 0 {
-				freq.Header.Set(k, v)
-			} else {
-				freq.Header.Add(k, v)
-			}
-		}
-	}
-
-	if req.Body != nil {
-		body, err := io.ReadAll(req.Body)
-		_ = req.Body.Close()
-		if err != nil {
-			return nil, fmt.Errorf("zap transport: read request body: %w", err)
-		}
-		freq.SetBodyRaw(body)
-	}
-
-	entry := z.poolFor(addr, ztSvc)
-
-	muxConn, ok, err := z.acquireMux(req.Context(), entry)
-	if err != nil {
-		return nil, err
-	}
-	if ok {
-		return z.roundTripMux(req, entry, muxConn, freq)
-	}
-	return z.roundTripLegacy(req, entry, freq)
-}
-
-func (z *PurePQZAPTransport) roundTripMux(req *http.Request, entry *zapPoolEntry, conn transport.Conn, freq *fasthttp.Request) (*http.Response, error) {
-	bp := zapReqBufPool.Get().(*[]byte)
-	reqBytes, err := zaphttp.AppendRequest((*bp)[:0], freq)
-	if err != nil {
-		*bp = (*bp)[:0]
-		zapReqBufPool.Put(bp)
-		return nil, fmt.Errorf("zap transport: marshal request: %w", err)
-	}
-	defer func() {
-		if cap(reqBytes) <= 1<<20 {
-			*bp = reqBytes[:0]
-			zapReqBufPool.Put(bp)
-		}
-	}()
-
-	var stream transport.Stream
-	var head []byte
-	var stop func() bool
-
-	for attempt := 0; attempt < 2; attempt++ {
-		if attempt > 0 {
-			var ok bool
-			conn, ok, err = z.acquireMux(req.Context(), entry)
-			if err != nil {
-				return nil, err
-			}
-			if !ok {
-				return z.roundTripLegacy(req, entry, freq)
-			}
-		}
-		stream, err = conn.OpenStream(zapStreamMethodHTTP, reqBytes)
-		if err != nil {
-			if attempt == 0 && req.Context().Err() == nil && isStaleZAPConnErr(err) {
-				z.evictMux(entry, conn)
-				continue
-			}
-			return nil, err
-		}
-		stop = context.AfterFunc(req.Context(), func() { _ = stream.CloseSend() })
-		head, err = stream.Recv()
-		if err != nil {
-			stop()
-			_ = stream.CloseSend()
-			if attempt == 0 && req.Context().Err() == nil && isStaleZAPConnErr(err) {
-				z.evictMux(entry, conn)
-				continue
-			}
-			if req.Context().Err() != nil {
-				return nil, context.Cause(req.Context())
-			}
-			return nil, err
-		}
-		break
-	}
-
-	ft, err := zaphttp.FrameTypeOf(head)
-	if err != nil {
-		stop()
-		_ = stream.CloseSend()
-		return nil, fmt.Errorf("zap transport: response frame type: %w", err)
-	}
-
-	fresp := fasthttp.AcquireResponse()
-	defer fasthttp.ReleaseResponse(fresp)
-
-	if ft == zaphttp.FrameResponseHead {
-		if err := zaphttp.UnmarshalResponseHead(head, fresp); err != nil {
-			stop()
-			_ = stream.CloseSend()
-			return nil, fmt.Errorf("zap transport: unmarshal response head: %w", err)
-		}
-		hdr := make(http.Header)
-		fresp.Header.VisitAll(func(k, v []byte) {
-			hdr.Add(string(k), string(v))
-		})
-		status := fresp.StatusCode()
-		return &http.Response{
-			Status:        fmt.Sprintf("%d %s", status, http.StatusText(status)),
-			StatusCode:    status,
-			Proto:         "ZAP/1.0",
-			ProtoMajor:    1,
-			ProtoMinor:    0,
-			Header:        hdr,
-			ContentLength: -1,
-			Request:       req,
-			Body: &zapMuxStreamBody{
-				s:    stream,
-				stop: stop,
-			},
-		}, nil
-	}
-
-	stop()
-	_ = stream.CloseSend()
-	if err := zaphttp.UnmarshalResponse(head, fresp); err != nil {
-		return nil, fmt.Errorf("zap transport: unmarshal response: %w", err)
-	}
-	hdr := make(http.Header)
-	fresp.Header.VisitAll(func(k, v []byte) {
-		hdr.Add(string(k), string(v))
-	})
-	status := fresp.StatusCode()
-	body := append([]byte(nil), fresp.Body()...)
-	return &http.Response{
-		Status:        fmt.Sprintf("%d %s", status, http.StatusText(status)),
-		StatusCode:    status,
-		Proto:         "ZAP/1.0",
-		ProtoMajor:    1,
-		ProtoMinor:    0,
-		Header:        hdr,
-		ContentLength: int64(len(body)),
-		Request:       req,
-		Body:          io.NopCloser(bytes.NewReader(body)),
-	}, nil
-}
-
-func (z *PurePQZAPTransport) roundTripLegacy(req *http.Request, entry *zapPoolEntry, freq *fasthttp.Request) (*http.Response, error) {
-	fresp := fasthttp.AcquireResponse()
-	gen := entry.epoch.Load()
-	err := entry.tr.DoContext(req.Context(), freq, fresp)
-	if err != nil && req.Context().Err() == nil && isStaleZAPConnErr(err) {
-		if entry.epoch.CompareAndSwap(gen, gen+1) {
-			entry.tr.CloseIdleConnections()
-		}
-		fresp.Reset()
-		err = entry.tr.DoContext(req.Context(), freq, fresp)
-	}
-	if err != nil {
-		fasthttp.ReleaseResponse(fresp)
-		return nil, err
-	}
-
-	hdr := make(http.Header)
-	fresp.Header.VisitAll(func(k, v []byte) {
-		hdr.Add(string(k), string(v))
-	})
-
-	status := fresp.StatusCode()
-	resp := &http.Response{
-		Status:        fmt.Sprintf("%d %s", status, http.StatusText(status)),
-		StatusCode:    status,
-		Proto:         "ZAP/1.0",
-		ProtoMajor:    1,
-		ProtoMinor:    0,
-		Header:        hdr,
-		ContentLength: -1,
-		Request:       req,
-	}
-
-	if fresp.IsBodyStream() {
-		resp.Body = &zapStreamBody{
-			rc:   fresp.BodyStream(),
-			resp: fresp,
-		}
-		return resp, nil
-	}
-
-	body := append([]byte(nil), fresp.Body()...)
-	fasthttp.ReleaseResponse(fresp)
-	resp.ContentLength = int64(len(body))
-	resp.Body = io.NopCloser(bytes.NewReader(body))
-	return resp, nil
-}
-
-type zapMuxStreamBody struct {
-	s         transport.Stream
-	stop      func() bool
-	rest      []byte
-	done      bool
-	err       error
-	closeOnce sync.Once
-}
-
-func (b *zapMuxStreamBody) Read(p []byte) (int, error) {
-	if len(b.rest) > 0 {
-		n := copy(p, b.rest)
-		b.rest = b.rest[n:]
-		return n, nil
-	}
-	if b.done {
-		return 0, io.EOF
-	}
-	if b.err != nil {
-		return 0, b.err
-	}
-	for {
-		chunk, err := b.s.Recv()
-		if err != nil {
-			if errors.Is(err, io.EOF) {
-				b.done = true
-				return 0, io.EOF
-			}
-			b.err = err
-			return 0, err
-		}
-		if len(chunk) == 0 {
+		ck := textproto.CanonicalMIMEHeaderKey(k)
+		if ck == "Host" && host != "" {
 			continue
 		}
-		n := copy(p, chunk)
-		if n < len(chunk) {
-			b.rest = chunk[n:]
+		for _, v := range vals {
+			pairs = append(pairs, HeaderPair{Key: ck, Value: v})
 		}
-		return n, nil
 	}
-}
 
-func (b *zapMuxStreamBody) Close() error {
-	var err error
-	b.closeOnce.Do(func() {
-		if b.stop != nil {
-			b.stop()
-		}
-		if b.s != nil {
-			err = b.s.CloseSend()
-		}
-	})
-	return err
-}
+	var streamID string
+	if edgeFlags&EdgeFlagStreaming != 0 {
+		streamID = "s-" + strconv.FormatUint(z.streamSeq.Add(1), 10)
+	}
 
-func isStaleZAPConnErr(err error) bool {
-	if err == nil {
-		return false
-	}
-	if errors.Is(err, transport.ErrClosed) ||
-		errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) ||
-		errors.Is(err, net.ErrClosed) || errors.Is(err, syscall.EPIPE) ||
-		errors.Is(err, syscall.ECONNRESET) {
-		return true
-	}
-	msg := err.Error()
-	return strings.Contains(msg, "EOF") ||
-		strings.Contains(msg, "broken pipe") ||
-		strings.Contains(msg, "connection reset") ||
-		strings.Contains(msg, "use of closed network connection")
-}
-
-type zapStreamBody struct {
-	rc     io.Reader
-	resp   *fasthttp.Response
-	closed bool
-}
-
-func (b *zapStreamBody) Read(p []byte) (int, error) {
-	if b.rc == nil {
-		return 0, io.EOF
-	}
-	return b.rc.Read(p)
-}
-
-func (b *zapStreamBody) Close() error {
-	if b.closed {
-		return nil
-	}
-	b.closed = true
-	var err error
-	if c, ok := b.rc.(io.Closer); ok {
-		err = c.Close()
-	}
-	fasthttp.ReleaseResponse(b.resp)
-	b.resp = nil
-	b.rc = nil
-	return err
+	return OpRequest{
+		OpID:      opID,
+		EdgeFlags: edgeFlags,
+		StreamID:  streamID,
+		Headers:   pairs,
+		Payload:   payload,
+	}, nil
 }
 
 func (z *PurePQZAPTransport) loadClientTLS(addr, ztSvc string) (*tls.Config, error) {
@@ -695,7 +1005,8 @@ func (z *PurePQZAPTransport) loadClientTLS(addr, ztSvc string) (*tls.Config, err
 		}
 	}
 	if certFile == "" || keyFile == "" || caFile == "" {
-		return nil, fmt.Errorf("zap transport: Pure-PQ mTLS requires %s, %s, and %s",
+		return nil, fmt.Errorf("%w: zap transport: Pure-PQ mTLS requires %s, %s, and %s",
+			transport.ErrPurePQRequired,
 			strings.Join(z.certEnvs, "/"),
 			strings.Join(z.keyEnvs, "/"),
 			strings.Join(z.caEnvs, "/"))
@@ -781,14 +1092,32 @@ func (z *PurePQZAPTransport) loadClientTLS(addr, ztSvc string) (*tls.Config, err
 		}
 	}
 	base := &tls.Config{
-		Certificates: []tls.Certificate{cert},
-		RootCAs:      pool,
-		ServerName:   serverName,
-		VerifyConnection: func(cs tls.ConnectionState) error {
-			return verifyStrictPurePQTLSState(&cs)
-		},
+		MinVersion:             tls.VersionTLS13,
+		MaxVersion:             tls.VersionTLS13,
+		CurvePreferences:       []tls.CurveID{tls.MLKEM1024},
+		Certificates:           []tls.Certificate{cert},
+		RootCAs:                pool,
+		ServerName:             serverName,
+		SessionTicketsDisabled: true,
+		NextProtos:             nil,
 	}
 	cfg := transport.PurePQTLSConfig(base)
+	cfg.MaxVersion = tls.VersionTLS13
+	cfg.SessionTicketsDisabled = true
+	cfg.NextProtos = nil
+	prevVerify := cfg.VerifyConnection
+	cfg.VerifyConnection = func(cs tls.ConnectionState) error {
+		if err := checkZAPTLSStateNoP256(&cs); err != nil {
+			return fmt.Errorf("%w: %w", transport.ErrPurePQRequired, err)
+		}
+		if err := verifyStrictPurePQTLSState(&cs); err != nil {
+			return err
+		}
+		if prevVerify != nil {
+			return prevVerify(cs)
+		}
+		return nil
+	}
 	z.tlsLoads.Add(1)
 	z.tlsCache[cacheKey] = &cachedPQTLS{
 		certFile:   certFile,
@@ -816,36 +1145,35 @@ func resolveMeshServerName(ztSvc string, cert tls.Certificate) string {
 	return ztSvc
 }
 
-func (z *PurePQZAPTransport) dialPurePQZAP(ctx context.Context, network, addr, ztSvc string, nextProtos []string) (net.Conn, error) {
+func (z *PurePQZAPTransport) dialPurePQ(ctx context.Context, addr, ztSvc string) (net.Conn, error) {
 	tlsCfg, err := z.loadClientTLS(addr, ztSvc)
 	if err != nil {
 		return nil, err
 	}
-	if len(nextProtos) > 0 {
-		tlsCfg = tlsCfg.Clone()
-		tlsCfg.NextProtos = nextProtos
+
+	dialTimeout := z.dialTimeout
+	if dialTimeout <= 0 {
+		dialTimeout = defaultZAPDialTimeout
 	}
-	var tc *tls.Conn
+	dctx, cancel := context.WithTimeout(ctx, dialTimeout)
+	defer cancel()
+
+	var rawConn net.Conn
 	if ztSvc != "" {
 		dialZT := z.resolveZTDialer()
 		if dialZT == nil {
 			return nil, fmt.Errorf("zap transport: zt://%s requires a registered hanzozt dialer", ztSvc)
 		}
-		rawConn, err := dialZT(ctx, ztSvc)
+		rawConn, err = dialZT(dctx, ztSvc)
 		if err != nil {
 			return nil, fmt.Errorf("zap transport: zt dial %s: %w", ztSvc, err)
 		}
-		tc = tls.Client(rawConn, tlsCfg)
-		if err := tc.HandshakeContext(ctx); err != nil {
-			_ = rawConn.Close()
-			return nil, err
-		}
 	} else {
 		nd := &net.Dialer{
-			Timeout:   10 * time.Second,
+			Timeout:   dialTimeout,
 			KeepAlive: 30 * time.Second,
 		}
-		rawConn, err := nd.DialContext(ctx, network, addr)
+		rawConn, err = nd.DialContext(dctx, "tcp", addr)
 		if err != nil {
 			return nil, err
 		}
@@ -854,13 +1182,18 @@ func (z *PurePQZAPTransport) dialPurePQZAP(ctx context.Context, network, addr, z
 			_ = tcp.SetKeepAlive(true)
 			_ = tcp.SetKeepAlivePeriod(30 * time.Second)
 		}
-		tc = tls.Client(rawConn, tlsCfg)
-		if err := tc.HandshakeContext(ctx); err != nil {
-			_ = rawConn.Close()
-			return nil, err
-		}
+	}
+
+	tc := tls.Client(rawConn, tlsCfg)
+	if err := tc.HandshakeContext(dctx); err != nil {
+		_ = rawConn.Close()
+		return nil, err
 	}
 	cs := tc.ConnectionState()
+	if err := checkZAPTLSStateNoP256(&cs); err != nil {
+		_ = tc.Close()
+		return nil, fmt.Errorf("%w: %w", transport.ErrPurePQRequired, err)
+	}
 	if err := verifyStrictPurePQTLSState(&cs); err != nil {
 		_ = tc.Close()
 		return nil, fmt.Errorf("zap transport: pure-pq verification failed: %w", err)
@@ -888,18 +1221,51 @@ func ztServiceName(scheme, host string) (string, bool) {
 		return name, true
 	}
 	switch strings.ToLower(strings.TrimSpace(scheme)) {
-	case "zt", "zap+pq+zt", "zap+purepq+zt", "zap+zt":
+	case "zt", "zap+pq+zt", "zap+purepq+zt", "zap+native+pq+zt", "zap+zt":
 		return h, true
 	default:
 		return "", false
 	}
 }
 
-func isZAPScheme(scheme string) bool {
-	switch strings.ToLower(strings.TrimSpace(scheme)) {
-	case "zap", "zaps", "zap+pq", "zap+purepq", "zt", "zap+pq+zt", "zap+purepq+zt", "zap+zt":
-		return true
+func isBannedP256PubKey(pub any) bool {
+	switch k := pub.(type) {
+	case *ecdsa.PublicKey:
+		return k != nil && k.Curve == elliptic.P256()
+	case *ecdh.PublicKey:
+		return k != nil && k.Curve() == ecdh.P256()
 	default:
 		return false
 	}
+}
+
+func checkZAPTLSStateNoP256(st *tls.ConnectionState) error {
+	if st == nil {
+		return nil
+	}
+	if st.CurveID == tls.CurveP256 || st.CurveID == tls.SecP256r1MLKEM768 {
+		return fmt.Errorf("%w: negotiated curve %v", ErrP256Banned, st.CurveID)
+	}
+	for i, cert := range st.PeerCertificates {
+		if cert != nil && isBannedP256PubKey(cert.PublicKey) {
+			return fmt.Errorf("%w: peer certificate[%d] uses NIST P-256", ErrP256Banned, i)
+		}
+	}
+	return nil
+}
+
+func isStaleZAPConnErr(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) ||
+		errors.Is(err, net.ErrClosed) || errors.Is(err, syscall.EPIPE) ||
+		errors.Is(err, syscall.ECONNRESET) {
+		return true
+	}
+	msg := err.Error()
+	return strings.Contains(msg, "EOF") ||
+		strings.Contains(msg, "broken pipe") ||
+		strings.Contains(msg, "connection reset") ||
+		strings.Contains(msg, "use of closed network connection")
 }

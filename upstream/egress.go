@@ -274,6 +274,9 @@ func parseStrictMLDSA65CAPool(pemBytes []byte) (*x509.CertPool, error) {
 		if err != nil {
 			return nil, fmt.Errorf("upstream: parse CA cert: %w", err)
 		}
+		if isBannedP256PubKey(cert.PublicKey) {
+			return nil, fmt.Errorf("%w: upstream: CA cert %q uses NIST P-256", ErrP256Banned, cert.Subject.CommonName)
+		}
 		if !isStrictMLDSA65Cert(cert) {
 			return nil, fmt.Errorf("upstream: CA cert %q uses %v/%v, require strict ML-DSA-65",
 				cert.Subject.CommonName, cert.PublicKeyAlgorithm, cert.SignatureAlgorithm)
@@ -297,6 +300,9 @@ func verifyStrictMLDSA65TLSCert(pair *tls.Certificate, label string) error {
 		if err != nil {
 			return fmt.Errorf("upstream: parse %s cert[%d]: %w", label, i, err)
 		}
+		if isBannedP256PubKey(cert.PublicKey) {
+			return fmt.Errorf("%w: upstream: %s cert[%d] uses NIST P-256", ErrP256Banned, label, i)
+		}
 		if !isStrictMLDSA65Cert(cert) {
 			return fmt.Errorf("upstream: %s cert[%d] uses %v/%v, require strict ML-DSA-65",
 				label, i, cert.PublicKeyAlgorithm, cert.SignatureAlgorithm)
@@ -306,6 +312,9 @@ func verifyStrictMLDSA65TLSCert(pair *tls.Certificate, label string) error {
 }
 
 func verifyStrictPurePQTLSState(st *tls.ConnectionState) error {
+	if err := checkZAPTLSStateNoP256(st); err != nil {
+		return fmt.Errorf("%w: %w", transport.ErrPurePQRequired, err)
+	}
 	if err := transport.VerifyPurePQTLSState(st); err != nil {
 		return err
 	}
@@ -334,9 +343,11 @@ func EgressTLSConfig() (*tls.Config, error) {
 		return nil, fmt.Errorf("upstream: EGRESS_TLS_CERT and EGRESS_TLS_KEY must both be set")
 	}
 	cfg := &tls.Config{
-		MinVersion:       tls.VersionTLS13,
-		MaxVersion:       tls.VersionTLS13,
-		CurvePreferences: []tls.CurveID{tls.MLKEM1024},
+		MinVersion:             tls.VersionTLS13,
+		MaxVersion:             tls.VersionTLS13,
+		CurvePreferences:       []tls.CurveID{tls.MLKEM1024},
+		SessionTicketsDisabled: true,
+		NextProtos:             nil,
 		VerifyConnection: func(cs tls.ConnectionState) error {
 			return verifyStrictPurePQTLSState(&cs)
 		},
@@ -366,9 +377,10 @@ func EgressTLSConfig() (*tls.Config, error) {
 }
 
 // EgressTransport wraps base so requests routed to the configured egress relay
-// use Pure-PQ mTLS 1.3 ZAP (zap://, zaps://, zap+pq://) or the PQ TLS 1.3 HTTP
-// transport when EGRESS_TLS_* are set, while all other requests continue using
-// base unchanged.
+// use Pure Native Zero-Copy Binary PQ ZAP (0x82/0x83/0x84 over zap+native+pq://,
+// zap+pq://, zap+purepq://, zap://, zaps://, zt://) or the PQ TLS 1.3 HTTP
+// transport when EGRESS_TLS_* are set, while legacy zap-http*:// fails closed
+// and all other requests continue using base unchanged.
 func EgressTransport(base http.RoundTripper) http.RoundTripper {
 	if base == nil {
 		base = http.DefaultTransport
@@ -404,7 +416,10 @@ func (e *egressRoundTripper) RoundTrip(req *http.Request) (*http.Response, error
 
 // hop sends req on the transport its address asks for.
 func (e *egressRoundTripper) hop(req *http.Request) (*http.Response, error) {
-	if req != nil && req.URL != nil && isZAPScheme(req.URL.Scheme) {
+	if req != nil && req.URL != nil && IsZapHTTPScheme(req.URL.Scheme) {
+		return nil, fmt.Errorf("%w: scheme=%q", ErrZapHTTPForbidden, req.URL.Scheme)
+	}
+	if req != nil && req.URL != nil && IsZAPScheme(req.URL.Scheme) {
 		e.zapOnce.Do(func() {
 			e.zap = NewPurePQZAPTransport()
 		})
@@ -679,7 +694,10 @@ func parseEgressURLs(raw string) (baseURL, relayURL *url.URL, err error) {
 		return nil, nil, fmt.Errorf("upstream: invalid egress URL %q", raw)
 	}
 	u.Scheme = strings.ToLower(u.Scheme)
-	if u.Scheme != "http" && u.Scheme != "https" && !isZAPScheme(u.Scheme) {
+	if IsZapHTTPScheme(u.Scheme) {
+		return nil, nil, fmt.Errorf("%w: egress URL %q", ErrZapHTTPForbidden, raw)
+	}
+	if u.Scheme != "http" && u.Scheme != "https" && !IsZAPScheme(u.Scheme) {
 		return nil, nil, fmt.Errorf("upstream: invalid egress URL %q", raw)
 	}
 	u.RawQuery = ""

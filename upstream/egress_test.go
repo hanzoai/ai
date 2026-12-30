@@ -15,7 +15,6 @@
 package upstream
 
 import (
-	"bufio"
 	"context"
 	"crypto/ed25519"
 	"crypto/mldsa"
@@ -38,10 +37,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/valyala/fasthttp"
 	"hanzo.ai/ai/object"
 	"zap-proto.io/go/transport"
-	zaphttp "zap-proto.io/http"
 )
 
 func TestAuthorizeRoutesThroughEgressWithIAMJWT(t *testing.T) {
@@ -375,44 +372,60 @@ func TestAuthorizeAndTransportPurePQZAPEgress(t *testing.T) {
 		t.Fatal(err)
 	}
 	ln := tls.NewListener(rawLn, pki.serverTLS)
-	srv := &zaphttp.Server{Handler: func(ctx *fasthttp.RequestCtx) {
-		if string(ctx.Path()) != "/v1/relay" {
-			ctx.SetStatusCode(fasthttp.StatusNotFound)
-			return
+	headerVal := func(hdrs []HeaderPair, name string) string {
+		for _, kv := range hdrs {
+			if strings.EqualFold(kv.Key, name) {
+				return kv.Value
+			}
 		}
-		if got := string(ctx.Request.Header.Peek("Authorization")); got != "Bearer pq-zap-jwt" {
-			ctx.SetStatusCode(fasthttp.StatusUnauthorized)
-			return
+		return ""
+	}
+	serveNativePQZAPConn(ln, func(req OpRequest, writeResp func(OpResponse) error, writeFrame func(StreamFrame) error) error {
+		if req.OpID != "POST /v1/relay" {
+			return writeResp(OpResponse{Status: http.StatusNotFound})
 		}
-		if got := string(ctx.Request.Header.Peek(HeaderEgressProvider)); got != "OpenRouter" {
-			ctx.SetStatusCode(fasthttp.StatusBadRequest)
-			return
+		if got := headerVal(req.Headers, "Authorization"); got != "Bearer pq-zap-jwt" {
+			return writeResp(OpResponse{Status: http.StatusUnauthorized})
 		}
-		if got := string(ctx.Request.Header.Peek(HeaderEgressLabel)); got != "key-2" {
-			ctx.SetStatusCode(fasthttp.StatusBadRequest)
-			return
+		if got := headerVal(req.Headers, HeaderEgressProvider); got != "OpenRouter" {
+			return writeResp(OpResponse{Status: http.StatusBadRequest})
 		}
-		if got := string(ctx.Request.Header.Peek(HeaderEgressPath)); got != "/api/v1/chat/completions" {
-			ctx.SetStatusCode(fasthttp.StatusBadRequest)
-			return
+		if got := headerVal(req.Headers, HeaderEgressLabel); got != "key-2" {
+			return writeResp(OpResponse{Status: http.StatusBadRequest})
 		}
-		if strings.Contains(string(ctx.PostBody()), `"stream":true`) {
-			ctx.Response.Header.Set("Content-Type", "text/event-stream")
-			ctx.SetBodyStreamWriter(func(w *bufio.Writer) {
-				_, _ = w.WriteString("data: {\"choices\":[{\"delta\":{\"content\":\"pq-ok\"}}]}\n\n")
-				_ = w.Flush()
-				_, _ = w.WriteString("data: [DONE]\n\n")
-				_ = w.Flush()
+		if got := headerVal(req.Headers, HeaderEgressPath); got != "/api/v1/chat/completions" {
+			return writeResp(OpResponse{Status: http.StatusBadRequest})
+		}
+		if strings.Contains(string(req.Payload), `"stream":true`) {
+			if err := writeResp(OpResponse{
+				Status:    http.StatusOK,
+				EdgeFlags: EdgeFlagStreaming,
+				Headers:   []HeaderPair{{Key: "Content-Type", Value: "text/event-stream"}},
+			}); err != nil {
+				return err
+			}
+			if err := writeFrame(StreamFrame{
+				StreamID: req.StreamID,
+				Seq:      1,
+				Flags:    StreamFlagData,
+				Data:     []byte("data: {\"choices\":[{\"delta\":{\"content\":\"pq-ok\"}}]}\n\n"),
+			}); err != nil {
+				return err
+			}
+			return writeFrame(StreamFrame{
+				StreamID: req.StreamID,
+				Seq:      2,
+				Flags:    StreamFlagData | StreamFlagEnd,
+				Data:     []byte("data: [DONE]\n\n"),
 			})
-			return
 		}
-		ctx.Response.Header.Set("Content-Type", "application/json")
-		ctx.SetStatusCode(fasthttp.StatusOK)
-		ctx.SetBodyString(`{"id":"cmpl-pq","choices":[{"message":{"content":"ok"}}]}`)
-	}}
-	go func() { _ = srv.Serve(ln) }()
+		return writeResp(OpResponse{
+			Status:  http.StatusOK,
+			Headers: []HeaderPair{{Key: "Content-Type", Value: "application/json"}},
+			Payload: []byte(`{"id":"cmpl-pq","choices":[{"message":{"content":"ok"}}]}`),
+		})
+	})
 	defer func() {
-		_ = srv.Close()
 		_ = ln.Close()
 	}()
 
@@ -513,10 +526,10 @@ func TestAuthorizeAndTransportPurePQZAPEgress(t *testing.T) {
 		MinVersion:   tls.VersionTLS13,
 		Certificates: []tls.Certificate{{Certificate: [][]byte{cDER}, PrivateKey: priv}},
 	})
-	cSrv := &zaphttp.Server{Handler: func(ctx *fasthttp.RequestCtx) { ctx.SetStatusCode(fasthttp.StatusOK) }}
-	go func() { _ = cSrv.Serve(cLn) }()
+	serveNativePQZAPConn(cLn, func(req OpRequest, writeResp func(OpResponse) error, _ func(StreamFrame) error) error {
+		return writeResp(OpResponse{Status: http.StatusOK})
+	})
 	defer func() {
-		_ = cSrv.Close()
 		_ = cLn.Close()
 	}()
 
@@ -626,9 +639,11 @@ func TestZTEgressServiceParsingAndPurePQDial(t *testing.T) {
 		{"zt", "egress.zt", "egress", true},
 		{"zap+pq+zt", "egress", "egress", true},
 		{"zap+purepq+zt", "egress", "egress", true},
+		{"zap+native+pq+zt", "egress", "egress", true},
 		{"zap+zt", "zen", "zen", true},
 		{"zap+pq", "egress.zt", "egress", true},
 		{"zap+pq", "egress.zt:9653", "egress", true},
+		{"zap+native+pq", "egress.zt:9653", "egress", true},
 		{"zap+pq", "hanzo-egress.hanzo.svc.cluster.local:9653", "", false},
 		{"https", "api.hanzo.ai", "", false},
 	}
@@ -714,14 +729,14 @@ func TestZTEgressServiceParsingAndPurePQDial(t *testing.T) {
 		t.Fatal(err)
 	}
 	ln := tls.NewListener(rawLn, serverTLS)
-	srv := &zaphttp.Server{Handler: func(ctx *fasthttp.RequestCtx) {
-		ctx.Response.Header.Set("Content-Type", "application/json")
-		ctx.SetStatusCode(fasthttp.StatusOK)
-		ctx.SetBodyString(`{"id":"zt-egress-ok"}`)
-	}}
-	go func() { _ = srv.Serve(ln) }()
+	serveNativePQZAPConn(ln, func(req OpRequest, writeResp func(OpResponse) error, _ func(StreamFrame) error) error {
+		return writeResp(OpResponse{
+			Status:  http.StatusOK,
+			Headers: []HeaderPair{{Key: "Content-Type", Value: "application/json"}},
+			Payload: []byte(`{"id":"zt-egress-ok"}`),
+		})
+	})
 	defer func() {
-		_ = srv.Close()
 		_ = ln.Close()
 	}()
 

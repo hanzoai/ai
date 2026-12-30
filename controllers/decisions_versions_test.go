@@ -216,11 +216,14 @@ func TestKaiURLsMalformedRefusesBoot(t *testing.T) {
 		"zenlm/zen6=http://zen":                       "is no Kai version",
 		"kai-01.4=http://a":                           "is no Kai version",
 		"=http://a":                                   "is no Kai version",
-		"kai-1.4=":                                    "is not an http or https address",
-		"kai-1.4=kai-1-4.hanzo.svc:8080":              "is not an http or https address",
-		"kai-1.4=ftp://a":                             "is not an http or https address",
-		"kai-1.4=http://":                             "is not an http or https address",
-		"kai-1.4=http://a?x=1":                        "is not an http or https address",
+		"kai-1.4=":                                    "is not an http, https, or native PQ ZAP address",
+		"kai-1.4=kai-1-4.hanzo.svc:8080":              "is not an http, https, or native PQ ZAP address",
+		"kai-1.4=ftp://a":                             "is not an http, https, or native PQ ZAP address",
+		"kai-1.4=http://":                             "is not an http, https, or native PQ ZAP address",
+		"kai-1.4=http://a?x=1":                        "is not an http, https, or native PQ ZAP address",
+		"kai-1.4=zap-http://kai-1-4.hanzo.svc:9653":   "legacy ZAP-HTTP/1.0 transport is forbidden",
+		"kai-1.4=zap+http://kai-1-4.hanzo.svc:9653":   "legacy ZAP-HTTP/1.0 transport is forbidden",
+		"kai-1.4=zaphttp://kai-1-4.hanzo.svc:9653":    "legacy ZAP-HTTP/1.0 transport is forbidden",
 		"kai-1.4=http://u:p@a":                        "carries a credential",
 		"kai-1.4=http://a,kai-1.4=http://b":           "kai-1.4 is named twice",
 		"kai-1.4=http://a, kai-1.5=http://b, bogus=x": "entry 3",
@@ -234,7 +237,7 @@ func TestKaiURLsMalformedRefusesBoot(t *testing.T) {
 			t.Errorf("the refusal repeats the credential: %v", err)
 		}
 	}
-	t.Setenv("KAI_URLS", " kai-1.4 = http://kai-1-4.hanzo.svc:8080/ , kai-0834a74f2d14=https://kai-a7.hanzo.svc ")
+	t.Setenv("KAI_URLS", " kai-1.4 = http://kai-1-4.hanzo.svc:8080/ , kai-0834a74f2d14=https://kai-a7.hanzo.svc , kai-1.5=zap+native+pq://kai-1-5.hanzo.svc:9653/ , kai-1.6=zap+pq://kai-1-6.hanzo.svc:9653 , kai-1.7=zap+purepq://kai-1-7.zt:9653 ")
 	if err := InitKaiURLs(); err != nil {
 		t.Fatal(err)
 	}
@@ -243,6 +246,15 @@ func TestKaiURLsMalformedRefusesBoot(t *testing.T) {
 	}
 	if u, ok := kaiURL("kai-0834a74f2d14"); !ok || u != "https://kai-a7.hanzo.svc" {
 		t.Fatalf("kai-0834a74f2d14 at %q, %v", u, ok)
+	}
+	if u, ok := kaiURL("kai-1.5"); !ok || u != "zap+native+pq://kai-1-5.hanzo.svc:9653" {
+		t.Fatalf("kai-1.5 at %q, %v", u, ok)
+	}
+	if u, ok := kaiURL("kai-1.6"); !ok || u != "zap+pq://kai-1-6.hanzo.svc:9653" {
+		t.Fatalf("kai-1.6 at %q, %v", u, ok)
+	}
+	if u, ok := kaiURL("kai-1.7"); !ok || u != "zap+purepq://kai-1-7.zt:9653" {
+		t.Fatalf("kai-1.7 at %q, %v", u, ok)
 	}
 	if _, ok := kaiURL("kai"); ok {
 		t.Fatal("kai has an address of its own")

@@ -19,6 +19,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -26,9 +27,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/fasthttp/websocket"
 	"hanzo.ai/account"
 	iam "hanzo.ai/ai/internal/iam"
 	"hanzo.ai/ai/object"
+	"hanzo.ai/ai/upstream"
+	zaplib "lux.network/zap"
 	"zap-proto.io/zip"
 )
 
@@ -543,5 +547,82 @@ func TestPipeToFamily_LinkedComputeAndThreadHeadersOnlyGoToFirstParty(t *testing
 	if leakThread != "" || leakKV != "" || leakURL != "" || leakKey != "" || leakModel != "" {
 		t.Fatalf("first-party headers leaked to OpenRouter: thread=%q kv=%q url=%q key=%q model=%q",
 			leakThread, leakKV, leakURL, leakKey, leakModel)
+	}
+}
+
+func TestStreamResponse_BinaryWebSocketZAPFrames(t *testing.T) {
+	withStore(t)
+	people := withIAM(t)
+	app, _ := setupThreadTestApp(t)
+
+	aliceTok := people.signedInOrgs(t, &iam.User{Owner: "acme", Name: "alice"}, account.OrgRef{Org: "acme", Role: "owner"})
+
+	rs := DefaultResponseStreamHub().Register("resp_ws_bin_1", "acme", "alice", "")
+	rs.Append("response.output_text.delta", []byte(`{"delta":"tok-1"}`))
+	rs.Append("response.output_text.delta", []byte(`{"delta":"tok-2"}`))
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	go func() { _ = app.Fiber().Listener(ln) }()
+	t.Cleanup(func() {
+		_ = app.Fiber().Shutdown()
+		_ = ln.Close()
+	})
+
+	hdr := http.Header{}
+	hdr.Set("Authorization", "Bearer "+aliceTok)
+	wsURL := "ws://" + ln.Addr().String() + "/v1/responses/resp_ws_bin_1/stream?after_seq=1"
+	ws, resp, err := websocket.DefaultDialer.Dial(wsURL, hdr)
+	if err != nil {
+		t.Fatalf("websocket dial %s: %v", wsURL, err)
+	}
+	defer func() { _ = ws.Close() }()
+	if resp.Header.Get("X-Hanzo-Response-Id") != "resp_ws_bin_1" {
+		t.Fatalf("X-Hanzo-Response-Id = %q, want resp_ws_bin_1", resp.Header.Get("X-Hanzo-Response-Id"))
+	}
+
+	// Emit a live chunk after upgrade and then complete the stream.
+	go func() {
+		time.Sleep(15 * time.Millisecond)
+		rs.Append("response.output_text.delta", []byte(`{"delta":"tok-3"}`))
+		rs.Complete()
+	}()
+
+	var gotFrames []upstream.StreamFrame
+	for {
+		mt, raw, err := ws.ReadMessage()
+		if err != nil {
+			t.Fatalf("ReadMessage: %v", err)
+		}
+		if mt != websocket.BinaryMessage {
+			t.Fatalf("message type = %d, want websocket.BinaryMessage (%d)", mt, websocket.BinaryMessage)
+		}
+		msg, err := zaplib.Parse(raw)
+		if err != nil {
+			t.Fatalf("zap.Parse: %v", err)
+		}
+		frame, err := upstream.ReadStreamFrame(msg)
+		if err != nil {
+			t.Fatalf("ReadStreamFrame: %v", err)
+		}
+		gotFrames = append(gotFrames, frame)
+		if frame.Flags&upstream.StreamFlagEnd != 0 {
+			break
+		}
+	}
+
+	if len(gotFrames) != 3 {
+		t.Fatalf("got %d binary frames, want 3 (seq 2, seq 3, end): %+v", len(gotFrames), gotFrames)
+	}
+	if gotFrames[0].Seq != 2 || string(gotFrames[0].Data) != `{"delta":"tok-2"}` || gotFrames[0].Flags != upstream.StreamFlagData {
+		t.Fatalf("frame[0] = %+v", gotFrames[0])
+	}
+	if gotFrames[1].Seq != 3 || string(gotFrames[1].Data) != `{"delta":"tok-3"}` || gotFrames[1].Flags != upstream.StreamFlagData {
+		t.Fatalf("frame[1] = %+v", gotFrames[1])
+	}
+	if gotFrames[2].Flags&upstream.StreamFlagEnd == 0 || gotFrames[2].StreamID != "resp_ws_bin_1" {
+		t.Fatalf("end frame = %+v", gotFrames[2])
 	}
 }
