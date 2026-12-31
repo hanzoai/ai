@@ -1515,23 +1515,18 @@ read and written at the Go zen's `/v1/admin/zen/*`, enso at the engine's `/v1/ad
   sentence as `refused`, so it shows before anyone confirms. Without it an edit that put
   an arm over its model's price applied cleanly and the model answered 503 within a
   minute, when the guard re-read the route.
-- **Convergence leaves a new deployment standing.** Each version records `boot`, the
-  `deployment` digest of the catalog its run of versions was made over: the catalog less
-  every field the admin view derives (`keyPresent`; `effectiveMargin`, `minTier`, `funding`;
-  a rung's `retail` and `profit`), so a key that resolves or an engine that derives another
-  figure is no new deployment. A version made while the family served the newest keeps the
-  newest's `boot`, one made over anything else starts a run. `converge` (under `routingMu`,
-  one step with any apply) re-applies the newest version only when the family serves that
-  `boot` (it restarted onto the file the run was made over); a family that restarted onto a
-  new release of its file is left serving it, warned once, and the read says
-  `redeployed: true` beside `drift`. Before, the first stored version would have been pushed
-  over every later release of the family's file, a minute after each restart.
-- **An edit over a restart waits.** An apply made while the family serves the newest
-  version's `boot` but not the version itself (restarted, not yet converged) is refused 409:
-  made from what serves, it would drop the newest version's own edits. Convergence sends the
-  version `bare` (less its derived fields, which a family that dropped or renamed one would
-  refuse), and once it has failed on a deployment (`unconverged`) an edit is let through, so
-  a version the family will no longer take never locks edits out.
+- **The newest version is what a family serves** (zen and enso). `converge` (under
+  `routingMu`, one step with any apply) applies it at boot and on each routing event,
+  over whatever file the family restarted onto. The file serves only a family no version
+  was ever applied to, so a model added to the file after that reaches the family through
+  an edit here.
+- **An edit over a restart waits.** An apply made while the family serves something other
+  than the newest version (restarted, not yet converged) is refused 409: made from what
+  serves, it would drop that version's own edits. Both sides are compared less every field
+  the admin view derives (`digest`: `keyPresent`; `effectiveMargin`, `minTier`,
+  `funding`; a rung's `retail` and `profit`). Convergence sends the version `bare` of
+  them, and once it has failed to serve it (`unconverged`) an edit is let through, so a
+  version the family will no longer take never locks edits out.
 - The engine's admin view carries no `long` price, so neither the guard nor `guardRefuses`
   sees a rung's long-prompt price; both read the same view, so they agree.
 - `RoutingRead`, `RoutingPropose` and `RoutingApply` are the one implementation, exported
