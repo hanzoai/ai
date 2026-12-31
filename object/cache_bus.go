@@ -61,8 +61,10 @@ func InitCacheBus() {
 }
 
 // runCacheBus latches the publish client, then subscribes and flushes on every
-// broadcast. The kv-go PubSub channel reconnects internally, so the range ends
-// only when the client is closed (process shutdown).
+// broadcast. When KV_URL targets a transport without pub/sub (e.g. Pure-PQ
+// binary ZAP zap+pq:// to hanzod :9182) or the subscription closes, runCacheBus
+// clears the bus client and exits cleanly without retrying so the pod stays on
+// its per-pod TTL with zero panic or retry spin.
 func runCacheBus(url string) {
 	opts, err := kv.ParseURL(url)
 	if err != nil {
@@ -70,15 +72,31 @@ func runCacheBus(url string) {
 		return
 	}
 	client := kv.NewClient(opts)
+	sub := client.Subscribe(context.Background(), cacheBusChannel)
+	defer func() {
+		_ = sub.Close()
+		cacheBusMu.Lock()
+		if cacheBusClient == client {
+			cacheBusClient = nil
+			cacheBusMu.Unlock()
+			_ = client.Close()
+			return
+		}
+		cacheBusMu.Unlock()
+	}()
+
 	cacheBusMu.Lock()
 	cacheBusClient = client
 	cacheBusMu.Unlock()
 	log.Info("cache bus: enabled — broadcasting cache invalidations over KV pub/sub (%s)", cacheBusChannel)
 
-	sub := client.Subscribe(context.Background(), cacheBusChannel)
 	for msg := range sub.Channel() {
+		if msg == nil {
+			continue
+		}
 		applyInvalidation(msg.Payload)
 	}
+	log.Info("cache bus: pub/sub subscription closed or unsupported, staying on per-pod TTL")
 }
 
 // applyInvalidation flushes the LOCAL cache named by a broadcast payload. It never

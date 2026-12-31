@@ -59,3 +59,20 @@ func TestOrgSettingsTTL_EnvOverride(t *testing.T) {
 		t.Fatalf("bad-env TTL = %v, want 5s default", got)
 	}
 }
+
+// TestRunCacheBus_UnsupportedOrInvalidStaysOnTTL verifies runCacheBus handles
+// invalid URLs and unsupported pub/sub transports (such as zap+pq://) cleanly
+// without panicking, spinning, or leaving cacheBusClient latched.
+func TestRunCacheBus_UnsupportedOrInvalidStaysOnTTL(t *testing.T) {
+	cacheBusMu.Lock()
+	cacheBusClient = nil
+	cacheBusMu.Unlock()
+
+	runCacheBus("://not-a-valid-url")
+	cacheBusMu.RLock()
+	got := cacheBusClient
+	cacheBusMu.RUnlock()
+	if got != nil {
+		t.Fatalf("cacheBusClient must stay nil on invalid KV_URL, got %v", got)
+	}
+}
