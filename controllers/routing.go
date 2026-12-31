@@ -34,13 +34,11 @@ package controllers
 // guard would refuse it, if it would), then applied against the version it was made
 // from: a catalog the guard would refuse is not sent, the family takes the rest or
 // refuses it with the reason, and a version row records the catalog, who applied it,
-// when, the diff, and the deployment its run of versions was made over (Boot).
-// Rolling back applies an older version's catalog as a new version. An applied
-// version goes on the host's bus (object.RoutingChanged), and each replica serves the
-// newest version of the family on that event and once at boot: wherever the family
-// restarted onto the deployment the version was made over, it is applied again; a
-// family that serves another (a new release of its file) is left standing, and its
-// read says so. No clock decides when.
+// when and the diff. Rolling back applies an older version's catalog as a new version.
+// The newest version is what a family serves: an applied version goes on the host's bus
+// (object.RoutingChanged), and each replica serves it on that event and once at boot,
+// whatever file the family restarted onto. The file only serves a family no version was
+// ever applied to. No clock decides when.
 //
 // Everything here is SuperAdmin only (zapMiscSuperAdmin): the catalogs name the
 // upstreams behind every SKU, which no other caller is shown.
@@ -200,17 +198,15 @@ func remoteRouting(base, prefix string) *RoutingHost {
 // derived are the fields a family's admin view computes rather than holds
 // (hanzoai/engine admin.rs): whether a key resolves, the margin in effect, the
 // tier floor and funding a model's providers imply, and each rung's retail and
-// profit. They move with a key or an engine release, never with the deployment.
+// profit. They move with a key or an engine release, never with an edit.
 var derived = struct{ provider, model, rung []string }{
 	provider: []string{"keyPresent"},
 	model:    []string{"effectiveMargin", "minTier", "funding"},
 	rung:     []string{"retail", "profit"},
 }
 
-// deployment is the digest of what a family serves less every derived field: the
-// catalog its deployment and the edits made to it say, which a restart onto the
-// same file reproduces whatever key resolved or engine reads it.
-func deployment(catalog string) string {
+// digest is the sum of what a catalog says, less every derived field.
+func digest(catalog string) string {
 	return object.CatalogSum(bare(catalog))
 }
 
@@ -345,11 +341,7 @@ type RoutingView struct {
 	Version  *object.RoutingVersion   `json:"version"`         // the newest applied version, nil before the first edit
 	Versions []*object.RoutingVersion `json:"versions"`        // history, newest first (catalogs left out)
 	Drift    bool                     `json:"drift"`           // the family serves something other than its newest version
-	// Redeployed is drift on a deployment the newest version was not made over (a
-	// new release of the family's file): convergence leaves it standing, so the
-	// newest version serves again only when it is applied again.
-	Redeployed bool   `json:"redeployed"`
-	Error      string `json:"error,omitempty"`
+	Error    string                   `json:"error,omitempty"`
 }
 
 // The typed HTTP bindings of /v1/ai/router/catalog: one handler per operation, so
@@ -526,7 +518,6 @@ func RoutingRead(ctx context.Context, family string) RoutingView {
 	if v.Version != nil && len(snap) > 0 {
 		if live, err := canonicalJSON(snap); err == nil {
 			v.Drift = object.CatalogSum(live) != v.Version.Sum
-			v.Redeployed = v.Drift && deployment(live) != v.Version.Boot
 			// A replica serving another order than the newest version's has drifted too.
 			if orderedFamilies[family] && !slices.Equal(TierOrder(), orderOf(v.Version.Catalog)) {
 				v.Drift = true
@@ -647,19 +638,12 @@ func applyRouting(ctx context.Context, family string, catalog json.RawMessage, b
 		return nil, http.StatusBadGateway, err
 	}
 	live, _ := canonicalJSON(snap)
-	// The run this version joins: the newest's, when the family serves the newest;
-	// else what the family serves now, a deployment of its own.
-	boot := deployment(live)
-	if latest != nil && latest.Boot != "" {
-		switch {
-		case object.CatalogSum(live) == latest.Sum:
-			boot = latest.Boot
-		case boot == latest.Boot && unconverged[family] != boot:
-			// Restarted onto the deployment the newest version was made over, and
-			// not yet served it again: an edit made from what serves now would drop
-			// the newest version's own edits. Once convergence has failed to serve
-			// it on this deployment, an edit is the way forward and is let through.
-			return nil, http.StatusConflict, fmt.Errorf("%s restarted and serves its deployment, not version %d yet; it serves it again when this replica hears the version applied: reload and edit again", family, latestID)
+	// Restarted onto its file and not yet served the newest version again: an edit
+	// made from what serves now would drop that version's own edits. Once convergence
+	// has failed to serve it over this catalog, an edit is the way forward.
+	if latest != nil {
+		if d := digest(live); d != digest(latest.Catalog) && unconverged[family] != d {
+			return nil, http.StatusConflict, fmt.Errorf("%s restarted and serves its file, not version %d yet; reload and edit again", family, latestID)
 		}
 	}
 	if err := h.Apply(ctx, served); err != nil {
@@ -681,7 +665,7 @@ func applyRouting(ctx context.Context, family string, catalog json.RawMessage, b
 	recorded := edited(family, []byte(applied), order)
 	v, err := object.AddRoutingVersion(&object.RoutingVersion{
 		Family: family, Catalog: recorded, Sum: object.CatalogSum(applied), Base: base, Actor: actor, Note: note,
-		Diff: lineDiff(withCurrentOrder(family, live), recorded), Boot: boot,
+		Diff: lineDiff(withCurrentOrder(family, live), recorded),
 	})
 	if err != nil {
 		return nil, http.StatusInternalServerError, fmt.Errorf("%s applied the catalog, and its version was not recorded: %v", family, err)
@@ -742,8 +726,7 @@ func routingTest(ctx context.Context, family, model string) (*routingProbe, erro
 }
 
 // ConvergeRouting serves each of families' newest version, or every family's when
-// none is named, wherever the family restarted onto the deployment that version was
-// made over. The host calls it at boot and, with the family, on each
+// none is named. The host calls it at boot and, with the family, on each
 // object.RoutingChanged.
 func ConvergeRouting(ctx context.Context, families ...string) {
 	if len(families) == 0 {
@@ -754,32 +737,12 @@ func ConvergeRouting(ctx context.Context, families ...string) {
 	}
 }
 
-// unconverged is, per family, the deployment convergence last failed to serve its
-// newest version on; held under routingMu.
+// unconverged is, per family, the digest of the catalog it was left serving when
+// convergence last failed to serve its newest version; held under routingMu.
 var unconverged = map[string]string{}
 
-// stood is the catalog each family was last left serving over its newest version,
-// so the warning is written once a deployment, not once an event.
-var (
-	stoodMu sync.Mutex
-	stood   = map[string]string{}
-)
-
-func leftStanding(family string, version int64, sum string) {
-	stoodMu.Lock()
-	defer stoodMu.Unlock()
-	if stood[family] == sum {
-		return
-	}
-	stood[family] = sum
-	log.Warn("routing: %s serves a deployment version %d was not made over; left standing until it is applied again", family, version)
-}
-
-// converge applies family's newest version when the family serves the deployment
-// that version's run was made over, and nothing else. A family serving another
-// catalog (a new release of its file, or an edit made around this surface) is left
-// standing: overwriting it would undo a deployment nobody here edited, so it serves
-// the newest version again only when that is applied again.
+// converge applies family's newest version over whatever the family serves. A family
+// with no version serves its file.
 func converge(ctx context.Context, family string) {
 	// One step with any apply: an edit made between this read and this apply would
 	// otherwise be written over by the version it replaced.
@@ -809,16 +772,18 @@ func converge(ctx context.Context, family string) {
 	if object.CatalogSum(live) == latest.Sum {
 		return
 	}
-	d := deployment(live)
-	if d != latest.Boot {
-		leftStanding(family, latest.Id, d)
-		return
-	}
 	if err := h.Apply(ctx, []byte(bare(latest.Catalog))); err != nil {
-		unconverged[family] = d
+		unconverged[family] = digest(live)
 		log.Warn("routing: %s did not take version %d: %v; an edit made from what it serves is let through", family, latest.Id, err)
 		return
 	}
 	delete(unconverged, family)
-	log.Info("routing: %s serves version %d again", family, latest.Id)
+	// A family that reads the version back differently (a field it has since dropped)
+	// still takes the next edit.
+	if after, err := h.Snapshot(ctx); err == nil {
+		if c, err := canonicalJSON(after); err == nil && digest(c) != digest(latest.Catalog) {
+			unconverged[family] = digest(c)
+		}
+	}
+	log.Info("routing: %s serves version %d", family, latest.Id)
 }

@@ -369,16 +369,19 @@ func TestACatalogTheGuardWouldRefuseIsNotApplied(t *testing.T) {
 	}
 }
 
-// Convergence serves the newest version again on the deployment it was made over,
-// and never over another: a family that restarted onto a changed catalog (a new
-// release of its file) keeps serving that, and the read says so.
-func TestConvergenceLeavesANewDeploymentStanding(t *testing.T) {
+// The newest version is what a family serves, over any file it restarted onto. A
+// family no version was applied to serves its file.
+func TestTheNewestVersionWinsOverTheFile(t *testing.T) {
 	withStore(t)
 	t.Setenv("ZEN_URL", "")
 	f := &fakeZen{cat: `{"models":{"zen6":{"route":[{"upstream":"a:free"}]}}}`}
 	Zen = f.host()
 	t.Cleanup(func() { Zen = nil })
 	ctx := context.Background()
+	converge(ctx, "zen")
+	if !strings.Contains(f.cat, "a:free") {
+		t.Fatalf("with no version, the family serves %s", f.cat)
+	}
 	v1, _, err := RoutingApply(ctx, "zen", json.RawMessage(`{"models":{"zen6":{"route":[{"upstream":"b:free"}]}}}`), 0, "admin/a", "b leads")
 	if err != nil {
 		t.Fatal(err)
@@ -387,38 +390,14 @@ func TestConvergenceLeavesANewDeploymentStanding(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v2.Boot != v1.Boot || v1.Boot == "" {
-		t.Fatalf("a version made from the newest keeps its deployment: %q then %q", v1.Boot, v2.Boot)
-	}
-
-	// Restarted onto the same file: the newest version again.
-	f.cat = `{"models":{"zen6":{"route":[{"upstream":"a:free"}]}}}`
-	converge(ctx, "zen")
-	if !strings.Contains(f.cat, "c:free") {
-		t.Fatalf("restarted onto its file, the family serves %s", f.cat)
-	}
-
-	// Restarted onto a new release of its file: that stands.
+	// Restarted onto a new release of its file: the newest version still.
 	f.cat = `{"models":{"zen6":{"route":[{"upstream":"d:free"}]},"zen7":{"route":[{"upstream":"e:free"}]}}}`
 	converge(ctx, "zen")
-	if !strings.Contains(f.cat, "d:free") || !strings.Contains(f.cat, "zen7") {
-		t.Fatalf("a new deployment was overwritten: %s", f.cat)
+	if !strings.Contains(f.cat, "c:free") || strings.Contains(f.cat, "zen7") {
+		t.Fatalf("the family serves %s, not version %d", f.cat, v2.Id)
 	}
-	view := RoutingRead(ctx, "zen")
-	if !view.Drift || !view.Redeployed {
-		t.Fatalf("drift %v redeployed %v", view.Drift, view.Redeployed)
-	}
-
-	// An edit made from what serves then starts over on the new deployment.
-	v3, _, err := RoutingApply(ctx, "zen", json.RawMessage(`{"models":{"zen6":{"route":[{"upstream":"f:free"}]},"zen7":{"route":[{"upstream":"e:free"}]}}}`), v2.Id, "admin/a", "f leads")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if v3.Boot == v2.Boot {
-		t.Fatal("an edit over a new deployment kept the old one's")
-	}
-	if view = RoutingRead(ctx, "zen"); view.Drift || view.Redeployed {
-		t.Fatalf("after the edit: drift %v redeployed %v", view.Drift, view.Redeployed)
+	if view := RoutingRead(ctx, "zen"); view.Drift {
+		t.Fatal("drift after convergence")
 	}
 }
 
@@ -473,10 +452,10 @@ func TestAnEditOverARestartWaitsForTheNewestVersion(t *testing.T) {
 }
 
 // What a family's admin view derives (a key that resolves, a rung's retail and
-// profit, the margin in effect) is no part of its deployment: a restart that turns
+// profit, the margin in effect) is no part of an edit: a restart that turns
 // a key on or off, or an engine that derives another figure, still serves the
 // newest version again.
-func TestADerivedFieldIsNoNewDeployment(t *testing.T) {
+func TestADerivedFieldIsNoEdit(t *testing.T) {
 	withStore(t)
 	t.Setenv("ZEN_URL", "")
 	file := `{"providers":{"or":{"keyPresent":true}},"models":{"zen6":{"effectiveMargin":"3","route":[{"upstream":"a:free","retail":{"in":"1"}}]}}}`
@@ -488,8 +467,8 @@ func TestADerivedFieldIsNoNewDeployment(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.cat = `{"providers":{"or":{"keyPresent":false}},"models":{"zen6":{"effectiveMargin":"2.5","route":[{"upstream":"a:free","retail":{"in":"0.9"},"profit":{"in":"0"}}]}}}`
-	if v := RoutingRead(ctx, "zen"); !v.Drift || v.Redeployed {
-		t.Fatalf("drift %v redeployed %v: a derived field read as a new deployment", v.Drift, v.Redeployed)
+	if v := RoutingRead(ctx, "zen"); !v.Drift {
+		t.Fatal("no drift over another file")
 	}
 	converge(ctx, "zen")
 	if !strings.Contains(f.cat, "b:free") {
