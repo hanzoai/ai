@@ -20,5 +20,15 @@ test:
   - name: build-and-vet
     run: |
       set -e
+      export GOPRIVATE="${GOPRIVATE:+$GOPRIVATE,}github.com/hanzokv/*"
+      export GONOSUMDB="${GONOSUMDB:+$GONOSUMDB,}github.com/hanzokv/*"
+      FORGE_TOK="${HANZO_API_TOKEN:-${GIT_AUTH_TOKEN:-${PACKAGE_TOKEN:-${GITHUB_TOKEN:-}}}}"
+      if [ -n "$FORGE_TOK" ]; then
+        export GIT_CONFIG_COUNT=2 \
+          GIT_CONFIG_KEY_0="url.https://x:${FORGE_TOK}@git.hanzo.ai/hanzoai/kv-go.git.insteadOf" \
+          GIT_CONFIG_VALUE_0="https://github.com/hanzokv/go.git" \
+          GIT_CONFIG_KEY_1="url.https://x:${FORGE_TOK}@git.hanzo.ai/hanzoai/kv-go.insteadOf" \
+          GIT_CONFIG_VALUE_1="https://github.com/hanzokv/go"
+      fi
       go build ./...
       go vet ./...

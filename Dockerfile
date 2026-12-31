@@ -24,15 +24,27 @@ WORKDIR /go/src/hanzo-cloud
 # and the rest — comes through the module proxy, which holds each version
 # immutably and verifies it against the checksum database, so a tag that moves
 # upstream cannot change the bytes this build compiles.
-ENV GOPRIVATE=github.com/hanzoai/*
+ENV GOPRIVATE=github.com/hanzoai/*,github.com/hanzokv/* \
+    GONOSUMDB=github.com/hanzoai/*,github.com/hanzokv/*
 COPY go.mod go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=secret,id=gh_token \
+    --mount=type=secret,id=GIT_AUTH_TOKEN \
+    --mount=type=secret,id=package_token \
+    n=0; \
     if [ -s /run/secrets/gh_token ]; then \
-      export GIT_CONFIG_COUNT=1 \
-             GIT_CONFIG_KEY_0="url.https://x-access-token:$(cat /run/secrets/gh_token)@github.com/.insteadOf" \
+      export GIT_CONFIG_KEY_0="url.https://x-access-token:$(cat /run/secrets/gh_token)@github.com/.insteadOf" \
              GIT_CONFIG_VALUE_0="https://github.com/"; \
+      n=1; \
     fi; \
+    FORGE_TOK=""; \
+    if [ -s /run/secrets/GIT_AUTH_TOKEN ]; then FORGE_TOK=$(cat /run/secrets/GIT_AUTH_TOKEN); \
+    elif [ -s /run/secrets/package_token ]; then FORGE_TOK=$(cat /run/secrets/package_token); fi; \
+    if [ -n "$FORGE_TOK" ]; then \
+      eval "export GIT_CONFIG_KEY_${n}='url.https://x:${FORGE_TOK}@git.hanzo.ai/hanzoai/kv-go.git.insteadOf' GIT_CONFIG_VALUE_${n}='https://github.com/hanzokv/go.git'"; n=$((n+1)); \
+      eval "export GIT_CONFIG_KEY_${n}='url.https://x:${FORGE_TOK}@git.hanzo.ai/hanzoai/kv-go.insteadOf' GIT_CONFIG_VALUE_${n}='https://github.com/hanzokv/go'"; n=$((n+1)); \
+    fi; \
+    if [ "$n" -gt 0 ]; then export GIT_CONFIG_COUNT=$n; fi; \
     go mod download
 COPY . .
 RUN --mount=type=cache,target=/go/pkg/mod \

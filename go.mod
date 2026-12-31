@@ -1,6 +1,6 @@
 module hanzo.ai/ai
 
-go 1.27.1
+go 1.27.5
 
 // v1.832.18 seals the SECRET MASK as a provider key.
 //
@@ -39,7 +39,7 @@ require (
 	github.com/hanzoai/search-go v0.36.0
 	github.com/hanzoai/thinking v0.1.1
 	github.com/hanzoai/voice v0.1.1
-	github.com/hanzokv/go/v9 v9.22.0
+	github.com/hanzokv/go/v9 v9.23.0
 	github.com/hanzos3/go v1.0.2
 	github.com/henomis/lingoose v0.1.0
 	github.com/hupe1980/go-huggingface v0.0.15
